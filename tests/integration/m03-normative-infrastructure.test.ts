@@ -1753,6 +1753,104 @@ it("A01/J02: exact typed columns, bounded CHECKs, value refusal and additive evo
 },120000);
 
 
+// One case per fresh cluster: physical restore replaces its sole primary.
+describe.skipIf(!process.env.M03_NORMATIVE_BACKFILL_PHYSICAL)("M03 normative interrupted BACKFILL physical outcomes",()=>{
+  it("NORM-PHY-BACKFILL: retained or rewound interrupted chunks are observed, never replayed",async()=>{
+    physical("assert-owned");
+    const scenario=process.env.M03_NORMATIVE_BACKFILL_PHYSICAL;
+    if(scenario!=="retained"&&scenario!=="rewound"&&scenario!=="target-drift")throw Error("invalid BACKFILL recovery scenario");
+    const rewind=scenario==="rewound";
+    const f=await lab("backfill_physical","reference-backfill"),old=crm(f),next=crm(f,"website");
+    await apply(f,old,approval(f,null,old));
+    const revision=approval(f,old,next);await apply(f,next,revision);
+    const customers=table(f,next,"customers"),physicalDigest=compileProvisioningContract(next,f.scope).digest;
+    const [firstId,secondId,otherId]=[randomUUID(),randomUUID(),randomUUID()].sort();
+    await f.admin.query("INSERT INTO "+customers+"(tenant_id,id,code,name) VALUES('tenant-a',$1,'first','First'),('tenant-a',$2,'second','Second'),('tenant-b',$3,'other','Other')",[firstId,secondId,otherId]);
+    const issue=()=>{
+      const s=f.authority.authenticatedSnapshot();
+      const e:ExperimentalBackfillApproval={version:1,installationId:f.scope.installationId,applicationId:f.scope.applicationId,databaseName:f.name,databaseOid:f.oid,epoch:s.epoch,ledgerId:s.ledgerId,authorityHead:s.head,authoritySequence:s.sequence,revision:next.digest,physicalDigest,operationId:randomUUID(),tenantId:"tenant-a",resourceId:"customers",column:"website",value:"recovered.example",limit:1};
+      const message=experimentalBackfillMessage(e);
+      return {e,message,signature:sign(null,Buffer.from(message),credentials.privateKey).toString("base64url")};
+    };
+    const run=(a:ReturnType<typeof issue>,port?:number)=>{
+      const target=new URL(dbUrl(f.name,f.installer));if(port)target.port=String(port);
+      return runExperimentalBackfillChunk(target.toString(),a.message,a.signature,f.authority,port);
+    };
+    const data=()=>f.admin.query("SELECT tenant_id,id::text,website FROM "+customers+" ORDER BY id").then(r=>r.rows);
+    const journal=()=>f.admin.query("SELECT operation_id::text,evidence,signature,affected,ids FROM public.platform_schema_backfill_chunks_v1 ORDER BY ids").then(r=>r.rows);
+    const progress=()=>f.admin.query("SELECT tenant_id,resource_id,column_name,chunks,affected_total::text,complete FROM public.platform_schema_backfill_targets_v1").then(r=>r.rows);
+    const migrations=()=>root.query("SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id").then(r=>r.rows);
+    const history=()=>f.admin.query("SELECT revision_digest,operation_id,signature FROM public.platform_schema_revisions_v1 ORDER BY applied_at").then(r=>r.rows);
+    const target=async()=>(await root.query<{segment:string}>("SELECT pg_walfile_name(pg_create_restore_point('vibress_component_target')) AS segment")).rows[0]!.segment;
+    const originalMigrations=await migrations(),originalHistory=await history();
+    expect(originalMigrations.length).toBeGreaterThan(0);
+    physical("backup");
+    await root.query("SELECT pg_create_restore_point('vibress_component_padding')");await root.query("SELECT pg_switch_wal()");
+    const first=issue();expect(await run(first)).toMatchObject({status:"COMMITTED",affected:1,ids:[firstId],complete:false});
+    let segment=rewind?await target():"";
+    const interrupted=issue();
+    const proxy=await startTransactionAckFaultProxy("COMMIT","DROP");
+    try{
+      await Promise.all([expect(run(interrupted,proxy.port)).rejects.toThrow("M03_INSTALLER_COMMIT_UNKNOWN_NO_RETRY"),proxy.serverCommitObserved]);
+    }finally{await proxy.close();}
+    const expectedJournal=(a:ReturnType<typeof issue>,id:string)=>({operation_id:a.e.operationId,evidence:a.message,signature:a.signature,affected:1,ids:[id]});
+    const retainedJournal=[expectedJournal(first,firstId),expectedJournal(interrupted,secondId)];
+    expect(await journal()).toEqual(retainedJournal);
+    expect(f.authority.authenticatedSnapshot().pending).toBe(true);
+    await expect(run(interrupted)).rejects.toThrow();
+    // Quiesce writes and bind an operator-signed checkpoint to the authority
+    // held outside PostgreSQL's backup and WAL directories.
+    await f.pool.end();await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
+    const snapshot=()=>f.authority.authenticatedSnapshot();
+    const collect=(restored=false)=>collectExperimentalProvisioningCheckpoint(f.admin,snapshot().provisioningOperations!,revision.e.operationId,restored);
+    const checkpoint=await collect(),checkpointWire=JSON.stringify(checkpoint);
+    const authorize=(action:string,message:string)=>sign(null,recoveryAdministrationMessage(snapshot(),action,message),adminKeys.privateKey).toString("base64url");
+    await f.authority.recordExperimentalProvisioningCheckpoint(f.admin,checkpointWire,authorize("PROVISIONING_CHECKPOINT_V1",checkpointWire));
+    if(!rewind)segment=await target();
+    await root.query("SELECT pg_switch_wal()");physical("archive",segment);
+    const anchored=snapshot();
+    f.authority.close();await f.admin.end();await root.end();
+    physical("restore","");
+    root=await connect("vibress");await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS true");
+    f.admin=await connect(f.name);f.pool=new Pool({connectionString:dbUrl(f.name,f.runtime),max:1});
+    f.authority=DisposableDurableRecoveryAuthority.open(f.dir,epochKeys.privateKey,f.anchor,adminKeys.publicKey);
+    expect(snapshot()).toEqual(anchored);
+    // The pending authority, not just a disabled database connection, denies
+    // both the old replay and a newly signed operation while recovery is open.
+    await expect(run(interrupted)).rejects.toThrow();await expect(run(issue())).rejects.toThrow();
+    await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
+    expect(await migrations()).toEqual(originalMigrations);expect(await history()).toEqual(originalHistory);
+    expect(await data()).toEqual([
+      {tenant_id:"tenant-a",id:firstId,website:"recovered.example"},
+      {tenant_id:"tenant-a",id:secondId,website:rewind?null:"recovered.example"},
+      {tenant_id:"tenant-b",id:otherId,website:null},
+    ]);
+    expect(await journal()).toEqual(rewind?retainedJournal.slice(0,1):retainedJournal);
+    expect(await progress()).toEqual([{tenant_id:"tenant-a",resource_id:"customers",column_name:"website",chunks:rewind?1:2,affected_total:rewind?"1":"2",complete:false}]);
+    if(scenario==="target-drift"){
+      // Disposable owner updates counters only; resource and chunk data stay unchanged.
+      expect((await f.admin.query("UPDATE public.platform_schema_backfill_targets_v1 SET chunks=chunks+1")).rowCount).toBe(1);
+    }
+    const observed=await collect(true);
+    expect(observed.timeline).toBeGreaterThan(checkpoint.timeline);
+    expect(observed).toMatchObject({databaseOid:checkpoint.databaseOid,systemIdentifier:checkpoint.systemIdentifier,historyDigest:checkpoint.historyDigest});
+    const reattest=JSON.stringify({version:1,newEpoch:randomUUID(),approvalId:randomUUID(),intent:anchored.intent,previous:checkpoint,observed});
+    const verifyReattestation=()=>f.authority.reattestExperimentalProvisioningRecovery(f.admin,reattest,authorize("PROVISIONING_REATTEST_V1",reattest));
+    if(rewind||scenario==="target-drift"){
+      await expect(verifyReattestation()).rejects.toThrow();
+      if(scenario==="target-drift")expect({...observed.dataDigests,"@backfill-targets":checkpoint.dataDigests["@backfill-targets"]}).toEqual(checkpoint.dataDigests);
+      expect(observed.dataDigests["@backfill-targets"]).not.toBe(checkpoint.dataDigests["@backfill-targets"]);
+      expect(snapshot()).toEqual(anchored);
+    }else{
+      expect(observed.dataDigests).toEqual(checkpoint.dataDigests);
+      await verifyReattestation();
+      expect(snapshot()).toMatchObject({pending:true,provisioningOperations:anchored.provisioningOperations});
+    }
+    expect(await history()).toEqual(originalHistory);
+    console.info("M03_PHYSICAL_INTERRUPTED_BACKFILL="+scenario+":SAFE_NO_RESUME");
+  },300000);
+});
+
 // Physical recovery must never convert a missing business witness into rollback.
 describe.skipIf(process.env.M03_NORMATIVE_BUSINESS_PHYSICAL!=="1")("M03 normative business physical outcomes",()=>{
   it("NORM-PHY: lost business COMMIT is observed only with retained signed witness after PITR",async()=>{
