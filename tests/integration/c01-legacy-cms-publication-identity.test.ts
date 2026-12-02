@@ -19,6 +19,7 @@ import {
   readLegacyCmsPublicationMapping,
   verifyLegacyCmsIdentityMapping,
 } from "../../packages/database/src/legacy-cms-compatibility";
+import { m03LogicalArchive, m03PhysicalCommand } from "../fixtures/m03-recovery-fixture";
 
 const baseUrl =
   process.env.DATABASE_URL ??
@@ -471,6 +472,8 @@ describe("C01 legacy CMS additive application/installation identity", () => {
         installationId: otherInstallation,
       }),
     ).rejects.toThrow(/only trusted DB provisioning/);
+    expect((await runtime.query("SELECT has_table_privilege(current_user,'public.platform_legacy_cms_publications','TRUNCATE') AS allowed")).rows).toEqual([{allowed:false}]);
+    await expect(runtime.query("TRUNCATE public.platform_legacy_cms_publications")).rejects.toMatchObject({code:"42501"});
     const leaked = await cms.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM platform_legacy_cms_installations WHERE installation_id = $1`,
       [otherInstallation],
@@ -542,4 +545,53 @@ describe("C01 legacy CMS additive application/installation identity", () => {
       }),
     ).resolves.toEqual([]);
   }, 30000);
+
+  it.skipIf(process.env.M03_C01_LOGICAL_RESTORE !== "1")("C01: logical PG16 restore preserves content, identity mapping and effective privileges", async () => {
+    m03PhysicalCommand("assert-owned");
+    const inventory = await inventoryLegacyCms(cms);
+    const mapped = await mapLegacyCmsIdentity(cms, {applicationId, installationId, expectedInventoryDigest: inventory.digest});
+    expect(["MAPPED", "UNCHANGED"]).toContain(mapped.status);
+    const mapping = await readLegacyCmsPublicationMapping(cms, {installationId});
+    const content = async (db: Client) => {
+      const snapshots: Record<string, unknown> = {};
+      for (const table of ["posts", "pages", "content_entries", "content_translations", "revisions", "media_assets", "outbox_events"]) {
+        snapshots[table] = (await db.query(`SELECT to_jsonb(t) AS row FROM ${db.escapeIdentifier(table)} t ORDER BY id`)).rows;
+      }
+      return snapshots;
+    };
+    const originalContent = await content(cms);
+    const archive = m03LogicalArchive("dump", databaseName);
+    expect(archive.status, archive.stderr?.toString()).toBe(0);
+    expect(archive.stdout.length).toBeGreaterThan(1024);
+    const restoredName = `${databaseName}_restore`;
+    await admin.query(`CREATE DATABASE ${admin.escapeIdentifier(restoredName)}`);
+    let restored: Client | undefined;
+    let nonOwner: Client | undefined;
+    try {
+      const load = m03LogicalArchive("load", restoredName, archive.stdout);
+      expect(load.status, load.stderr?.toString()).toBe(0);
+      restored = await connect(restoredName);
+      expect(await inventoryLegacyCms(restored)).toEqual(inventory);
+      expect(await content(restored)).toEqual(originalContent);
+      expect(await readLegacyCmsPublicationMapping(restored, {installationId})).toEqual(mapping);
+      expect((await verifyLegacyCmsIdentityMapping(restored, {applicationId, installationId})).inventoryDigest).toBe(inventory.digest);
+      expect((await mapLegacyCmsIdentity(restored, {applicationId, installationId, expectedInventoryDigest: inventory.digest})).status).toBe("UNCHANGED");
+      await expect(mapLegacyCmsIdentity(restored, {applicationId:otherApplication, installationId})).rejects.toMatchObject({code:"LEGACY_CMS_INSTALLATION_MISMATCH"});
+      const acl = await restored.query<{owner:string;security_definer:boolean;settings:string[]}>(
+        "SELECT pg_get_userbyid(proowner) AS owner,prosecdef AS security_definer,proconfig AS settings FROM pg_proc WHERE oid='public.platform_legacy_cms_identity_guard()'::regprocedure",
+      );
+      expect(acl.rows).toEqual([{owner:"vibress",security_definer:true,settings:["search_path=pg_catalog, pg_temp"]}]);
+      nonOwner = await connect(restoredName, runtimeRole);
+      expect(await readLegacyCmsPublicationMapping(nonOwner, {installationId})).toEqual(mapping);
+      await expect(nonOwner.query("TRUNCATE public.platform_legacy_cms_installations")).rejects.toMatchObject({code:"42501"});
+      await expect(nonOwner.query("UPDATE public.platform_legacy_cms_installations SET mapped_by=mapped_by")).rejects.toMatchObject({code:"42501"});
+      await expect(restored.query("DELETE FROM public.platform_legacy_cms_publications WHERE publication_id='pub_alpha'")).rejects.toMatchObject({code:"42501"});
+      await restored.query("UPDATE publications SET slug='changed-after-restore' WHERE id='pub_alpha'");
+      await expect(verifyLegacyCmsIdentityMapping(restored, {applicationId, installationId})).rejects.toMatchObject({code:"LEGACY_CMS_IDENTITY_DRIFT"});
+    } finally {
+      await nonOwner?.end();
+      await restored?.end();
+      await admin.query(`DROP DATABASE ${admin.escapeIdentifier(restoredName)} WITH (FORCE)`);
+    }
+  }, 180000);
 });

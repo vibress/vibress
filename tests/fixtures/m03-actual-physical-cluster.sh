@@ -74,7 +74,8 @@ assert-owned)
  assert_cluster
  ;;
 dump|load)
- [[ "$mode" == local && "$2" =~ ^vibress_s03_[a-z0-9]+_[0-9a-f]{8}$ ]]
+ [[ "$mode" == local ]]
+ [[ "$2" =~ ^(vibress_s03_[a-z0-9]+|vibress_c01)_[0-9a-f]{8}$ || ( "$1" == load && "$2" =~ ^vibress_c01_[0-9a-f]{8}_restore$ ) ]]
  assert_cluster
  if [[ "$1" == dump ]]; then
    pg_dump -p 5433 -h /tmp/m03-physical -U vibress --format=custom --dbname "$2"
