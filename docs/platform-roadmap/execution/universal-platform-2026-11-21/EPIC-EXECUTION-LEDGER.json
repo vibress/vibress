@@ -3186,7 +3186,7 @@
         "url": null
       },
       "blockers": [
-        "Separate D-01 principal/tenant design, D-02 executable Backfill recovery with retained/rewound PITR, and D-03 immutable identity governance. V1 permits AI technical review; owner decisions and any genuine operational approvals remain pending."
+        "D-02 remains open after bounded retained/rewound/drift PITR with the actual installer and external file anchor at 157ed0d0e753844363e5f7baef7772889387510f (see LOCAL-VERIFICATION-REGISTER.json). Historical reattestation stays fenced; per-operation anchored process-death attribution and approved executable forward-fix are unresolved. D-01 principal/tenant design and D-03 immutable identity governance remain separate. V1 permits AI technical review; owner decisions and genuine operational approvals remain pending."
       ]
     },
     {
@@ -3350,7 +3350,7 @@
         "url": null
       },
       "blockers": [
-        "D-02 physical Backfill PITR evidence is limited to its executed scope. Signed operator recovery and supported rolling compatibility remain unresolved; D-03 trusted owner correction is separate."
+        "D-02 bounded local evidence at 157ed0d0e753844363e5f7baef7772889387510f covers actual interrupted BACKFILL WAL/PITR and refuses rewound or changed target state; recovery-ready admission and approved forward-fix are not proven. Functional mixed-version and operator checks passed at b72d38fe851fd9d78b30860136c215fbbc171661, but production rolling compatibility remains unresolved. D-03 trusted owner correction is separate."
       ]
     },
     {
@@ -3374,11 +3374,16 @@
         "branch": null
       },
       "evidence": {
-        "sourcePaths": [],
-        "testNames": [],
+        "sourcePaths": [
+          "tests/integration/c01-legacy-cms-publication-identity.test.ts"
+        ],
+        "testNames": [
+          "C01: logical PG16 restore preserves content, identity mapping and effective privileges"
+        ],
         "ciRunUrls": [],
         "notes": [
-          "Post-integration pin reconciliation: No pinned accepted implementation of the final topology and legacy compatibility matrix. Keep F-012 and 0061 mapping decisions distinct from fixture migrations."
+          "Post-integration pin reconciliation: No pinned accepted implementation of the final topology and legacy compatibility matrix. Keep F-012 and 0061 mapping decisions distinct from fixture migrations.",
+          "Local P01: C01 logical suite 6/6 at b72d38fe851fd9d78b30860136c215fbbc171661. Real migrated backup/restore preserved content, publication mappings and tested effective non-owner denials; verified drift refusal. No changes to 0061, no adoption of historical classifier or owner trust-profile decision."
         ]
       },
       "independentReview": {

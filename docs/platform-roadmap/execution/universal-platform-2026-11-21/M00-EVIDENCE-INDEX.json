@@ -3,7 +3,7 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "4e9a1dee52a50e4b6d36ed1fe4c88058f83f4d2a9de5b69f1d2e70eb078cc718"
+      "sha256": "7511abdc7550ee4511404fb2acae50845ada3e51ad2acbd45dd6e0e36a93a39b"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
@@ -485,6 +485,7 @@
       "tests/architecture/m00-boundary-contract.test.ts",
       "tests/e2e-platform/reference-app.spec.ts",
       "tests/fixtures/cms-studio/fixture-pack.ts",
+      "tests/integration/c01-legacy-cms-publication-identity.test.ts",
       "tests/integration/documentation-truth.test.ts",
       "tests/integration/dr-e2e-recovery-drill.test.ts",
       "tests/integration/full-installation-dr.test.ts",

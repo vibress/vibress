@@ -1,7 +1,12 @@
 {
   "schemaVersion": 1,
   "scope": "LOCAL_ONLY",
-  "remoteActions": "NONE",
+  "remoteActions": "TRACKER_COMMENTS_ONLY_NO_PUSH_OR_RELEASE",
+  "trackerComments": [
+    "https://github.com/vibress/vibress/issues/197#issuecomment-7353912546",
+    "https://github.com/vibress/vibress/issues/154#issuecomment-7353912580",
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7353919139"
+  ],
   "entries": [
     {
       "id": "M02A-UNIT",
@@ -193,6 +198,91 @@
       "exitCode": 0,
       "environment": "isolated Linux arm64 Node v24.22.3, pnpm 11.22.0; lockfile includes argon2@0.45.2 and node-addon-api@8.9.2",
       "notes": "Frozen install completed with native Argon2 build script; production dependency audit reported no known vulnerabilities. A redundant post-network-isolation audit retry failed with EAI_AGAIN because the isolated environment had no network; the pre-isolation audit above completed successfully."
+    },
+    {
+      "id": "P00-CANONICAL-BASELINE-PROVENANCE",
+      "candidateSha": "0a3ea408ed62537d1fc19311f55c364ca87abfe6",
+      "candidateTree": "5a51cb56f4d2e65dfdd11d35c81d9b8466b61b36",
+      "command": "git fetch origin refs/heads/readiness/production-go; git rev-parse FETCH_HEAD 'FETCH_HEAD^{tree}'; git diff --name-status 2697f328 0a3ea408; git rev-parse <ref>:<path> for three selected PR #245 blobs",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "GitHub branch and accepted main matched; PR #219 has ancestry; PR #244 is main baseline 2697f328e2696fa17594cf9ed82785a7f9df32b9. PR #245 import is the byte-identical Argon2 manifest, test, and lockfile, not a PR merge. The lock delta is Argon2 0.45.2 and node-addon-api 8.9.2; ws 8.23.1 unchanged. Historical #242 offered the same Argon2 change with a superseded ws override. Historical #213's isolated C01 restore test was adapted; its strict outbox classifier changes persisted V1 digest inputs and only knows selected envelope types, so it was not imported without compatibility proof. Repository inventory check: 6 apps, 71 private packages, 0 boundary violations, no structural regeneration necessary. Traceability: 140 original Epics, 0 formally closed."
+    },
+    {
+      "id": "P00-ARGON2-LINUX-NATIVE-RECHECK",
+      "candidateSha": "e45a5c89a8c77d5f1b63cb1deec48c64e81837a0",
+      "candidateTree": "8c6744fafbcf2303c58693fb305dab4cde7f8505",
+      "command": "pnpm install --frozen-lockfile; pnpm audit --prod --audit-level high; pnpm exec vitest run --no-file-parallelism --passWithNoTests=false packages/security/src/__tests__/argon2-phc-compatibility.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Linux arm64, Node 24.22.3, pnpm 11.22.0, PostgreSQL 16.16",
+      "counts": {"testsPassed": 10, "testsSkipped": 0},
+      "notes": "Dependency install/audit ran against 22c7d8bc (dependency files identical); Argon2 build completed and audit found no known vulnerabilities. First Vitest invocation without started PG exited 1 at global setup; rerun on the owned PG fixture passed. Exact built API image existing-credential authentication remains unverified."
+    },
+    {
+      "id": "P01-POSTGRES-LOGICAL-AND-PHYSICAL-COMPONENT",
+      "candidateSha": "e45a5c89a8c77d5f1b63cb1deec48c64e81837a0",
+      "candidateTree": "8c6744fafbcf2303c58693fb305dab4cde7f8505",
+      "command": "tests/fixtures/m03-recovery-fixture.md: selected P06-E2E-18/47/50 and independently provisioned PHY-M03 plus normative provisioning/business physical scenarios",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Disposable Linux arm64 container per physical case, loopback PG16.16, all capabilities dropped, no host mounts, Docker socket, or network during execution",
+      "counts": {"logicalTestsPassed": 3, "physicalTestsPassed": 8, "failed": 0, "nonselectedTestInvocations": 896},
+      "logSha256": "15e25fe58dfab6105ea812c4eaf9640e7db4656d2ff25b9a85e6840e936e6211",
+      "notes": "P06-E2E-18/47/50 were pg_dump/pg_restore (logical). PHY-M03-01/02/03/07 passed, including corrupted base backup and missing target WAL refusal. Normative provisioning and business cases each passed retained and rewound targets. Physical restore availability in these small fixtures was 1.50–4.49 s, not a production RTO. Skips reflect explicit test selection (152 + 4×154 + 4×32). This replaced no existing CI guard or workspace and is not GitHub CI evidence."
+    },
+    {
+      "id": "P01-BACKFILL-PHYSICAL-RED-GREEN",
+      "candidateSha": "157ed0d0e753844363e5f7baef7772889387510f",
+      "candidateTree": "0c146946c55fa0e24664d72208043bc4a6709c07",
+      "command": "tests/fixtures/m03-recovery-fixture.md: NORM-PHY-BACKFILL with M03_NORMATIVE_BACKFILL_PHYSICAL=retained, rewound, target-drift (separate invocations)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"testsPassed": 3, "nonselectedTestInvocations": 99},
+      "logSha256": "4d65ad57de836e613467c4547d6ab7fd0f0221bad2b212748f4d5c95f3c13f81",
+      "notes": "RED with test-only staged tree 10c7f1fd3937e64b53d7363f0628cea822c2bdd1: target-counter drift incorrectly reattested (1 failed, 33 nonselected, exit 1, log SHA-256 e3819901ae94e7f93ba9df95a28ebb8e5740e29d374198ec0dea5261ad905778). GREEN: checkpoint binds target progress, chunk receipts and scoped rows after real WAL/PITR. Retained signed history is reattestable but stays pending; rewound/drift cases refuse reattestation. No automatic replay or normal admission. Per-operation pre-COMMIT anchored intent, process-death attribution, and approved executable forward-fix are still not verified or delivered; D-02 remains open."
+    },
+    {
+      "id": "P01-PG16-OPERATOR-NORMATIVE-FAULT-C01",
+      "candidateSha": "b72d38fe851fd9d78b30860136c215fbbc171661",
+      "candidateTree": "b8d877a9c77d0ed1099ece0ea3603d33f0be0f24",
+      "command": "tests/fixtures/m03-recovery-fixture.md: functional four-file run including C01 logical restore; pnpm --filter @vibress/database typecheck; focused ESLint; pnpm verify:explicit-any",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Linux arm64 Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16 and Redis 7.4.12",
+      "counts": {"testsPassed": 209, "physicalOnlyTestsSkipped": 7, "testFilesPassed": 4, "explicitAny": 193},
+      "logSha256": "6ab99a599e280ef848ebf4dbaadfcf0d6386c86f7405d6caff6d9d657d112df0",
+      "notes": "Ran with exact executable inputs; runner guide was documentation-only. Seven physical-only definitions were exercised in separate containers above; dedicated CI-only real service restart not enabled. C01 first draft failed on a wrong fixture table name (exit 1); corrected version passed including restored content/metadata/role denials/drift. ESLint completed without source warnings; Nx reported missing project graph for its boundary rule. 0061/0065 are blob-identical to main. D-01 general READY V2 and D-03 topology/privileged operator policy are not accepted by fixture results."
+    },
+    {
+      "id": "P01-RECOVERY-FIXTURE-REVIEW-REMEDIATION",
+      "candidateSha": "a014623b73ef9a1da1951f475cdce94f3873f8e2",
+      "candidateTree": "9b8b9f669bfa0ce07ab6e6111975c70e4eac810e",
+      "command": "Guard negative probes and focused Vitest rechecks (-t PHY-M03-07, -t NORM-PHY-BACKFILL with retained target, -t 'logical PG16 restore') using tests/fixtures/m03-recovery-fixture.md",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"testsPassed": 3, "nonselectedTestInvocations": 192, "negativeProbesRefusedWithExitOne": 4},
+      "notes": "Before any migration/seed: incomplete normative and C01 selectors refused. The local shell fixture refused network-enabled and separately mounted scratch containers. Valid lab rechecks passed corrupt/missing archive refusal, retained BACKFILL, and standalone C01 restore independent of prior test grants. Matrix recipe propagates failures. Earlier full functional results are not represented as an exact rerun."
+    },
+    {
+      "id": "P00-P02-AUTH-COMPATIBILITY-INTEGRATION",
+      "candidateSha": "a014623b73ef9a1da1951f475cdce94f3873f8e2",
+      "candidateTree": "9b8b9f669bfa0ce07ab6e6111975c70e4eac810e",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/auth-database.test.ts tests/security/auth-api.test.ts apps/api/src/__tests__/staff-auth-lifecycle.test.ts packages/security/src/__tests__/argon2-phc-compatibility.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Disposable Linux arm64 Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, Redis 7.4.12",
+      "counts": {"testsPassed": 44, "testFilesPassed": 4, "testsSkipped": 0},
+      "logSha256": "d84caa2cb9bcde9b870761f5296748641c15b4aa9fabeefa2208a462c8f4edd5",
+      "notes": "Includes real PostgreSQL credential checks and native PHC verification. Does not certify a built distribution image, external IdP or complete Core phase."
     }
+  ],
+  "independentSessions": [
+    {"role":"Agent 10","sessionId":"01a237d9-16ce-7657-b440-f76f5857a4ec","reviewedSha":"22c7d8bc673510f88789a23070c9b2687bfc1db7","scope":"P00 source provenance verified; final build acceptance pending"},
+    {"role":"Agent 02","sessionId":"01a237d9-16ba-70c4-a25a-6954e71167aa","reviewedSha":"22c7d8bc673510f88789a23070c9b2687bfc1db7","scope":"P01 database design review; missing physical interrupted BACKFILL and external per-operation admission identified"},
+    {"role":"Agent 04","sessionId":"01a237e5-9e39-7077-96fc-cff25d4058cb","reviewedSha":"157ed0d0e753844363e5f7baef7772889387510f","scope":"APPROVE_WITH_CONDITIONS for bounded recovery evidence only; D-02 and production recovery blocked"},
+    {"role":"Agent 05","sessionId":"01a237e5-9e4d-77fa-acbb-dfe3ffe37253","reviewedSha":"157ed0d0e753844363e5f7baef7772889387510f","scope":"Restricted operator evidence only; D-01 general READY V2 and D-03 trusted owner policy remain pending"},
+    {"role":"Agent 06","sessionId":"01a237e7-80a6-7693-b9aa-28db18a2055a","reviewedSha":"b72d38fe851fd9d78b30860136c215fbbc171661","scope":"Independent read-only source and raw log review; bounded evidence accepted, P01 certification withheld pending fixture fixes and unresolved operator recovery."},
+    {"role":"Agent 06","sessionId":"01a237e7-80a6-7693-b9aa-28db18a2055a","reviewedSha":"a014623b73ef9a1da1951f475cdce94f3873f8e2","scope":"Separate reassessment found all prior fixture findings fixed. Reviewed source and saved targeted Vitest outputs; independently executed a stubbed matrix to check exit propagation. Did not rerun Vitest or independently verify mount/network probe exit statuses. Full P01 certification withheld."}
   ]
 }
