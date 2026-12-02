@@ -7,6 +7,8 @@ if [[ "${M03_LOCAL_FIXTURE:-}" == I_CONFIRM_ISOLATED_LINUX_CONTAINER ]]; then
  [[ "${GITHUB_ACTIONS:-}" != true && -f /.dockerenv && "$(uname -s)" == Linux && "$(id -un)" == postgres ]]
  [[ ! -S /var/run/docker.sock && ! -S /run/docker.sock ]]
  awk '/^CapBnd:/ {if ($2 ~ /^0+$/) ok=1} END {exit !ok}' /proc/self/status
+ # Source and PostgreSQL scratch must not be shared with the caller.
+ awk '$5 ~ "^/(candidate|tmp)(/|$)" {exit 1}' /proc/self/mountinfo
  global_addresses="$(ip -o addr show scope global)"
  ipv4_routes="$(ip route show)"
  ipv6_routes="$(ip -6 route show default)"
@@ -84,6 +86,7 @@ dump|load)
  fi
  ;;
 backup)
+ assert_cluster
  fixture_exec bash -euc '
  r=/tmp/m03-physical
  start=$(cut -d " " -f1 /proc/uptime)
@@ -95,6 +98,7 @@ backup)
  ;;
 archive)
  [[ "$2" =~ ^[0-9A-F]{24}$ ]]
+ assert_cluster
  fixture_exec bash -euc '
  start=$(cut -d " " -f1 /proc/uptime)
  for ((i=0;i<120;i++)); do [[ -s /tmp/m03-physical/archive/$1 ]] && break; sleep 1; done
@@ -103,6 +107,7 @@ archive)
  ' -- "$2"
  ;;
 invalid-backup)
+ assert_cluster
  fixture_exec bash -euc '
  r=/tmp/m03-physical
  cp -a "$r/backup" "$r/invalid"
@@ -114,6 +119,7 @@ invalid-backup)
  ;;
 restore)
  [[ -z "$2" || "$2" =~ ^[0-9A-F]{24}$ ]]
+ assert_cluster
  fixture_exec bash -euc '
  r=/tmp/m03-physical
  pg_ctl -D "$r/primary" -m fast -w stop

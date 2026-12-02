@@ -244,6 +244,15 @@ afterAll(async () => {
   }
 });
 
+async function grantRuntimeFixtureAccess() {
+  await cms.query(`GRANT CONNECT ON DATABASE "${databaseName}" TO "${runtimeRole}"`);
+  await cms.query(
+    `GRANT USAGE ON SCHEMA public TO "${runtimeRole}";
+     GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${runtimeRole}";
+     GRANT SELECT, INSERT, UPDATE, DELETE ON platform_legacy_cms_installations, platform_legacy_cms_publications TO "${runtimeRole}"`,
+  );
+}
+
 describe("C01 legacy CMS additive application/installation identity", () => {
   it("inventories publications as independent business concepts with no implicit pub_default substitution", async () => {
     const inventory = await inventoryLegacyCms(cms);
@@ -442,14 +451,7 @@ describe("C01 legacy CMS additive application/installation identity", () => {
   }, 30000);
 
   it("keeps identity writes operator-only while allowing a read-only compatibility adapter", async () => {
-    await cms.query(
-      `GRANT CONNECT ON DATABASE "${databaseName}" TO "${runtimeRole}"`,
-    );
-    await cms.query(
-      `GRANT USAGE ON SCHEMA public TO "${runtimeRole}";
-       GRANT SELECT ON ALL TABLES IN SCHEMA public TO "${runtimeRole}";
-       GRANT SELECT, INSERT, UPDATE, DELETE ON platform_legacy_cms_installations, platform_legacy_cms_publications TO "${runtimeRole}"`,
-    );
+    await grantRuntimeFixtureAccess();
     runtime = await connect(databaseName, runtimeRole);
     const readable = await readLegacyCmsPublicationMapping(runtime, {
       installationId,
@@ -548,6 +550,7 @@ describe("C01 legacy CMS additive application/installation identity", () => {
 
   it.skipIf(process.env.M03_C01_LOGICAL_RESTORE !== "1")("C01: logical PG16 restore preserves content, identity mapping and effective privileges", async () => {
     m03PhysicalCommand("assert-owned");
+    await grantRuntimeFixtureAccess();
     const inventory = await inventoryLegacyCms(cms);
     const mapped = await mapLegacyCmsIdentity(cms, {applicationId, installationId, expectedInventoryDigest: inventory.digest});
     expect(["MAPPED", "UNCHANGED"]).toContain(mapped.status);

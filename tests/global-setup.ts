@@ -4,6 +4,13 @@ import { isLocalM03Fixture, m03PhysicalCommand } from "./fixtures/m03-recovery-f
 
 export async function setup() {
   const physical = process.env.M03_PHYSICAL_COMPONENT === "1";
+  const normative = process.env.M03_NORMATIVE_PHYSICAL === "1" ||
+    process.env.M03_NORMATIVE_BUSINESS_PHYSICAL === "1" ||
+    Boolean(process.env.M03_NORMATIVE_BACKFILL_PHYSICAL);
+  const c01 = process.env.M03_C01_LOGICAL_RESTORE === "1";
+  if ((normative && !physical) || (c01 && !isLocalM03Fixture)) {
+    throw new Error("M03 recovery scenario requires the dedicated fixture");
+  }
   if (isLocalM03Fixture || physical) {
     if (process.env.DATABASE_URL !== "postgresql://vibress:vibress@127.0.0.1:5433/vibress") {
       throw new Error("M03 recovery requires the owned fixture's canonical loopback URL");

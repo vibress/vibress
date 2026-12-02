@@ -38,12 +38,14 @@ run_m03() {
 Each invocation creates a new primary. Never select multiple physical scenarios in one invocation: physical restore replaces that primary. Archive and restore logs retain the named target, promotion timeline, and fixture timings. Nonselected Vitest cases appear as skips; run the functional suite separately.
 
 ```bash
+(
+set -e
 for scenario in PHY-M03-01 PHY-M03-02 PHY-M03-03 PHY-M03-07; do
   run_m03 -e M03_PHYSICAL_COMPONENT=1 m03-local:"$candidate" -ec '
     bash tests/fixtures/m03-actual-physical-cluster.sh start
     pnpm exec vitest run --no-file-parallelism --passWithNoTests=false \
       tests/integration/platform-schema-migration-operator.test.ts -t "$1"
-  ' -- "$scenario" || break
+  ' -- "$scenario"
 done
 
 for scenario in retained rewound target-drift; do
@@ -52,8 +54,9 @@ for scenario in retained rewound target-drift; do
       bash tests/fixtures/m03-actual-physical-cluster.sh start
       pnpm exec vitest run --no-file-parallelism --passWithNoTests=false \
         tests/integration/m03-normative-infrastructure.test.ts -t NORM-PHY-BACKFILL
-    ' || break
+    '
 done
+)
 ```
 
 For normative provisioning and business physical recovery, run that same integration file with `-t 'NORM-PHY:'` instead, and replace `M03_NORMATIVE_BACKFILL_PHYSICAL` with `M03_NORMATIVE_PHYSICAL=1` (provisioning) or `M03_NORMATIVE_BUSINESS_PHYSICAL=1` (business). Run each once with `M03_NORMATIVE_REWIND=0` and once with `M03_NORMATIVE_REWIND=1`.
