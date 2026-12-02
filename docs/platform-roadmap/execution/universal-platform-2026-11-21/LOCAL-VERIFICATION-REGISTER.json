@@ -131,6 +131,68 @@
       "result": "PASS",
       "exitCode": 0,
       "notes": "tenancy 82/82; queue/worker/database have no test script"
+    },
+    {
+      "id": "M03-P01-RELATION-LOCK-UNIT",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false packages/security/src/__tests__/argon2-phc-compatibility.test.ts && pnpm --filter @vibress/schema-engine test",
+      "result": "PASS",
+      "exitCode": 0,
+      "environment": "isolated Linux arm64 Node v24.22.3, pnpm 11.22.0, PostgreSQL 16.16 and disposable Redis; container network detached after frozen install/audit",
+      "counts": {
+        "argon2CompatibilityTests": 10,
+        "schemaEngineTestFiles": 13,
+        "schemaEngineTests": 131
+      }
+    },
+    {
+      "id": "M03-P01-RELATION-LOCK-PG16",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts tests/integration/c01-legacy-cms-publication-identity.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "isolated Linux arm64 Node v24.22.3, PostgreSQL 16.16 (server_version_num=160016), disposable database/installations and runtime roles",
+      "counts": {
+        "files": 2,
+        "testsPassed": 36,
+        "testsSkipped": 2,
+        "relationRaceConcurrencyTests": 1,
+        "independentInstallationTests": 1
+      },
+      "notes": "The two skips are guarded physical-component recovery tests; this is functional PG16 evidence, not application PITR/physical recovery certification."
+    },
+    {
+      "id": "M03-P01-D02-DISPOSABLE-WAL-PITR-DRILL",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "VIBRESS_DRILL_CONFIRM=1 VIBRESS_DRILL_PORT=25441 bash scripts/platform/m03/backfill-pitr-drill.sh",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "isolated Docker-disposable PostgreSQL 16.16; unique container, port and temporary WAL/base-backup/recovery directories; fixed disposable authority fixture",
+      "counts": {
+        "assertions": 9
+      },
+      "notes": "Proves this bounded SQL fixture's retained/rewound chunks, UNKNOWN commit, external anchor, replay prevention and operator forward-fix only; not application D-02 acceptance. An initial run reported its guarded primary as unhealthy; a rerun passed with disposable diagnostics, so do not conceal the first failure or claim broader recovery acceptance."
+    },
+    {
+      "id": "M03-P01-RELATION-LOCK-STATIC",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm exec eslint packages/database/src/schema-operator-experimental-versioned-resource.ts tests/integration/m03-normative-infrastructure.test.ts && pnpm --filter @vibress/database typecheck && pnpm typecheck",
+      "result": "PASS",
+      "exitCode": 0,
+      "counts": {
+        "databaseTypecheck": 1,
+        "monorepoTypecheckProjects": 76
+      },
+      "notes": "ESLint, focused database typecheck and pnpm typecheck all passed; Nx reported successful typecheck for 76 of 78 workspace projects."
+    },
+    {
+      "id": "M03-P00-ARGON2-DEPENDENCIES",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm install --frozen-lockfile && pnpm audit --prod --audit-level high",
+      "result": "PASS",
+      "exitCode": 0,
+      "environment": "isolated Linux arm64 Node v24.22.3, pnpm 11.22.0; lockfile includes argon2@0.45.2 and node-addon-api@8.9.2",
+      "notes": "Frozen install completed with native Argon2 build script; production dependency audit reported no known vulnerabilities. A redundant post-network-isolation audit retry failed with EAI_AGAIN because the isolated environment had no network; the pre-isolation audit above completed successfully."
     }
   ]
 }
