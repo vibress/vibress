@@ -22,6 +22,7 @@ import {
   planSchemaChanges,
 } from "../../packages/schema-engine/src";
 import { executeApprovedAdditiveColumn } from "../fixtures/m03-s03-legacy-operator-diagnostic";
+import { m03LogicalArchive, m03PhysicalCommand as physical } from "../fixtures/m03-recovery-fixture";
 import { executeApprovedAdditiveColumn as executeP06Raw,reconcileApprovedAdditiveColumn as reconcileP06Raw,collectDisposableRecoveryReadiness,collectDisposableRollbackEvidence,type SchemaOperatorRequest } from "../../packages/database/src/platform-schema-migration-operator";
 import { ExperimentalD1Budget } from "../../packages/database/src/schema-operator-experimental-deadline";
 import { FileExperimentalRecoveryAnchor, type ExperimentalRecoveryAnchor } from "../../packages/database/src/schema-operator-experimental-anchor";
@@ -3387,10 +3388,8 @@ describe("P06 isolated same-name backup and external recovery epoch", () => {
     const checksum = await contentChecksum(lab);
     const key = lab.installationId+":"+lab.name;
     const oldEpoch = labEpochs.get(key)!;
-    const archive = spawnSync("docker", ["compose","-f","compose.dev.yml","exec","-T","postgres",
-      "pg_dump","-U","vibress","--format=custom","--dbname",lab.name],
-      { timeout: 20000, maxBuffer: 16*1024*1024 });
-    expect(archive.status).toBe(0);
+    const archive = m03LogicalArchive("dump", lab.name);
+    expect(archive.status, archive.stderr?.toString()).toBe(0);
     expect(archive.stdout.length).toBeGreaterThan(0);
     const approver = await connect(lab.name, lab.approver);
     try { await approver.query("SELECT public.s03_p06_revoke($1::uuid)", [revoked.approvalId]); }
@@ -3431,10 +3430,8 @@ describe("P06 isolated same-name backup and external recovery epoch", () => {
       await cluster.query("REVOKE CONNECT ON DATABASE "+escaped(lab.name)+" FROM PUBLIC");
       for (const role of [lab.author,lab.approver,lab.operatorRole,lab.runtimeRole])
         await cluster.query("GRANT CONNECT ON DATABASE "+escaped(lab.name)+" TO "+escaped(role));
-      const restore = spawnSync("docker", ["compose","-f","compose.dev.yml","exec","-T","postgres",
-        "pg_restore","-U","vibress","--exit-on-error","--single-transaction","--dbname",lab.name],
-        { input: archive.stdout, timeout: 20000, maxBuffer: 16*1024*1024 });
-      expect(restore.status).toBe(0);
+      const restore = m03LogicalArchive("load", lab.name, archive.stdout);
+      expect(restore.status, restore.stderr?.toString()).toBe(0);
       restored = {...lab,dbAdmin:await connect(lab.name),operator:await connect(lab.name,lab.operatorRole),
         runtime:await connect(lab.name,lab.runtimeRole)};
       labs[labs.indexOf(lab)] = restored;
@@ -4221,7 +4218,7 @@ it.each([["P06-E2E-47","cq",false],["P06-E2E-50","cu",true]] as const)("%s: actu
     }
     const rows=(await lab.dbAdmin.query<{value:string}>('SELECT to_jsonb(t)::text AS value FROM "public".'+esc(lab.table)+' t ORDER BY value')).rows;
     const dataDigests={[lab.table]:createHash("sha256").update(JSON.stringify(rows.map(row=>row.value))).digest("hex")};
-    const archive=spawnSync("docker",["compose","-f","compose.dev.yml","exec","-T","postgres","pg_dump","-U","vibress","--format=custom","--dbname",lab.name],{timeout:20000,maxBuffer:16*1024*1024});
+    const archive=m03LogicalArchive("dump",lab.name);
     expect(archive.status).toBe(0);expect(archive.stdout.length).toBeGreaterThan(0);
     if(lostAck){
       // Observe the original, unrewound database while new sessions are
@@ -4256,7 +4253,7 @@ it.each([["P06-E2E-47","cq",false],["P06-E2E-50","cu",true]] as const)("%s: actu
     await cluster.query("REVOKE CONNECT ON DATABASE "+esc(lab.name)+" FROM PUBLIC");
     for(const role of [lab.author,lab.approver,lab.operatorRole,lab.runtimeRole])
       await cluster.query("GRANT CONNECT ON DATABASE "+esc(lab.name)+" TO "+esc(role));
-    const recover=spawnSync("docker",["compose","-f","compose.dev.yml","exec","-T","postgres","pg_restore","-U","vibress","--exit-on-error","--single-transaction","--dbname",lab.name],{input:archive.stdout,timeout:20000,maxBuffer:16*1024*1024});
+    const recover=m03LogicalArchive("load",lab.name,archive.stdout);
     expect(recover.status).toBe(0);
     restored={...lab,current:lab.plan.proposedManifest,dbAdmin:await connect(lab.name),operator:await connect(lab.name,lab.operatorRole),runtime:await connect(lab.name,lab.runtimeRole)};
     labs[labs.indexOf(lab)]=restored;
@@ -4597,13 +4594,7 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
     ["PHY-M03-03", "cz", "lost-ack"],
     ["PHY-M03-07", "da", "corrupt-input"],
   ] as const)("%s: actual component physical WAL recovery (%s, %s)", async (scenario, key, mode) => {
-    const container=process.env.M03_PHYSICAL_CONTAINER;
-    if(container!=="vibress-m03-physical-ci" || process.env.GITHUB_ACTIONS!=="true") throw Error("dedicated CI container required");
-    const physical=(...args:string[])=>{
-      const x=spawnSync("bash",["tests/fixtures/m03-actual-physical-cluster.sh",...args],{encoding:"utf8",timeout:120000});
-      if(x.status!==0)throw Error("physical helper failed ["+args[0]+"]: "+x.stdout+" "+x.stderr);
-      console.info(x.stdout.trim());
-    };
+    physical("assert-owned");
     const start=performance.now();
     const lab=await createLab(key);labs.push(lab);await p06Install(lab);
     const request=await freshP06(lab),stale=await freshP06(lab);

@@ -3,7 +3,7 @@ import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign} from "node:c
 import {mkdtempSync,mkdirSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import {fork,spawnSync,type ChildProcess} from "node:child_process";
+import {fork,type ChildProcess} from "node:child_process";
 import {build} from "esbuild";
 import {referenceQueue} from "../../apps/worker/test-fixtures/m03-normative-queue";
 import {referenceAction,referenceProducer,referenceOperationId,referenceJobMessage,type ReferenceWork,type ReferenceJob} from "../../apps/worker/test-fixtures/m03-normative-job-contract";
@@ -24,6 +24,7 @@ import {recordExperimentalLifecycleTransition,reattestExperimentalLifecycleAfter
 import {settleExperimentalDomains} from "../../packages/database/src/schema-operator-experimental-settlement";
 import {moduleNamespaceName,reserveExperimentalModuleNamespace,verifyExperimentalModuleNamespace} from "../../packages/database/src/schema-operator-experimental-module-namespace";
 import {continueExperimentalOperation,inspectExperimentalOperations} from "../../packages/database/src/schema-operator-experimental-continuation";
+import {m03PhysicalCommand as physical} from "../fixtures/m03-recovery-fixture";
 import {createDefaultStudioDocument} from "../../packages/studio-core/src";
 import {getFallbackChain} from "../../packages/i18n/src";
 const url=process.env.DATABASE_URL??"postgresql://vibress:vibress@127.0.0.1:5433/vibress";
@@ -1551,9 +1552,8 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
 // in the ordinary disposable job or any non-owned environment.
 describe.skipIf(process.env.M03_NORMATIVE_PHYSICAL!=="1")("M03 normative physical reattestation",()=>{
   it("NORM-PHY: historical signed revisions and data survive physical restore or rewind fails closed",async()=>{
-    if(process.env.GITHUB_ACTIONS!=="true"||process.env.M03_PHYSICAL_CONTAINER!=="vibress-m03-physical-ci"||process.env.M03_PHYSICAL_COMPONENT!=="1")throw Error("owned CI physical cluster required");
+    physical("assert-owned");
     const rewind=process.env.M03_NORMATIVE_REWIND==="1";
-    const physical=(...args:string[])=>{const x=spawnSync("bash",["tests/fixtures/m03-actual-physical-cluster.sh",...args],{encoding:"utf8",timeout:120000});if(x.status!==0)throw Error("physical helper failed: "+args[0]);console.info(x.stdout.trim());};
     const f=await lab("physical","reference-crm"),old=crm(f),next=crm(f,"website");
     const first=approval(f,null,old);await apply(f,old,first);
     const c=table(f,old,"customers"),uow=new TenantUnitOfWork(f.pool),id=randomUUID();
@@ -1756,9 +1756,8 @@ it("A01/J02: exact typed columns, bounded CHECKs, value refusal and additive evo
 // Physical recovery must never convert a missing business witness into rollback.
 describe.skipIf(process.env.M03_NORMATIVE_BUSINESS_PHYSICAL!=="1")("M03 normative business physical outcomes",()=>{
   it("NORM-PHY: lost business COMMIT is observed only with retained signed witness after PITR",async()=>{
-    if(process.env.GITHUB_ACTIONS!=="true"||process.env.M03_PHYSICAL_CONTAINER!=="vibress-m03-physical-ci"||process.env.M03_PHYSICAL_COMPONENT!=="1")throw Error("owned CI physical cluster required");
+    physical("assert-owned");
     const rewind=process.env.M03_NORMATIVE_REWIND==="1";
-    const physical=(...args:string[])=>{const x=spawnSync("bash",["tests/fixtures/m03-actual-physical-cluster.sh",...args],{encoding:"utf8",timeout:120000});if(x.status!==0)throw Error("physical helper failed: "+args[0]);console.info(x.stdout.trim());};
     const f=await lab("business_physical","reference-crm"),m=crm(f);
     await apply(f,m,approval(f,null,m));
     physical("backup");

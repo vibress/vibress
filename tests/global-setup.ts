@@ -1,6 +1,15 @@
 import { runMigrations, seedDatabase, closeDbPool, getDb, publications } from "@vibress/database";
 
+import { isLocalM03Fixture, m03PhysicalCommand } from "./fixtures/m03-recovery-fixture";
+
 export async function setup() {
+  const physical = process.env.M03_PHYSICAL_COMPONENT === "1";
+  if (isLocalM03Fixture || physical) {
+    if (process.env.DATABASE_URL !== "postgresql://vibress:vibress@127.0.0.1:5433/vibress") {
+      throw new Error("M03 recovery requires the owned fixture's canonical loopback URL");
+    }
+    m03PhysicalCommand("assert-owned");
+  }
   console.log("Global setup: Running database migrations...");
   await runMigrations();
   console.log(
@@ -29,7 +38,7 @@ export async function setup() {
     .onConflictDoNothing();
   console.log("Global setup: Database setup completed.");
   // Cluster-wide disposable PITR must not retain an idle global-setup backend.
-  if (process.env.M03_PHYSICAL_COMPONENT === "1" && process.env.GITHUB_ACTIONS === "true") await closeDbPool();
+  if (physical) await closeDbPool();
 }
 
 export async function teardown() {
