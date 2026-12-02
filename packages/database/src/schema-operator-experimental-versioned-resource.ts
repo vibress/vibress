@@ -243,16 +243,26 @@ export async function openExperimentalVersionedResource(tx:ScopedTransaction,man
     const target=physical.resources.find(r=>r.id===declaredField.targetResource)!;
     relationTargets.set(field.name,{table:target.table,live:softTable(target)});
   }
-  // A relation may only point at a live row in the same tenant. The FK proves
-  // existence and tenancy; when the target is soft-deletable the adapter also
-  // refuses references to tombstones, which the FK cannot express.
+  const requireReadCommitted=async()=>{
+    const isolation=(await tx.query<{transaction_isolation:string}>("SHOW transaction_isolation")).rows[0];
+    if(isolation?.transaction_isolation!=="read committed")return refuse();
+  };
+  // The FK proves tenancy and existence, not liveness. Hold a SHARE row lock
+  // until child COMMIT so the parent's non-key tombstone UPDATE cannot race it.
   const verifyRelations=async(values:Map<string,unknown>)=>{
+    const locks:{table:string;id:string}[]=[];
     for(const [name,target] of relationTargets){
       const value=values.get(name);
-      if(value===undefined||value===null)continue;
-      if(!target.live)continue;
-      const live=(await tx.query<{live:boolean}>("SELECT EXISTS(SELECT 1 FROM "+qi(physical.namespace)+"."+qi(target.table)+" WHERE tenant_id=$1 AND id=$2::uuid AND deleted_on IS NULL) AS live",[tenant,value])).rows[0];
-      if(!live?.live)return refuse();
+      if(value===undefined||value===null||!target.live)continue;
+      if(typeof value!=="string")return refuse();
+      locks.push({table:target.table,id:value});
+    }
+    if(!locks.length)return;
+    await requireReadCommitted();
+    locks.sort((a,b)=>a.table.localeCompare(b.table)||a.id.localeCompare(b.id));
+    for(const lock of locks){
+      const live=(await tx.query("SELECT id FROM "+qi(physical.namespace)+"."+qi(lock.table)+" WHERE tenant_id=$1 AND id=$2::uuid AND deleted_on IS NULL FOR SHARE",[tenant,lock.id])).rows[0];
+      if(!live)return refuse();
     }
   };
   const rows=(await tx.query<Identity>(`SELECT t.application_id,t.installation_id,t.epoch,t.ledger_id,r.manifest_digest,t.profile,t.revoked,t.runtime_role,current_user AS role,session_user AS session,current_database() AS db,(SELECT oid::text FROM pg_catalog.pg_database WHERE datname=current_database()) AS oid,t.database_name AS configured_db,t.database_oid AS configured_oid,(pg_catalog.pg_control_system()).system_identifier::text AS system,t.system_identifier AS configured_system,(pg_catalog.pg_control_checkpoint()).timeline_id AS timeline,t.timeline AS configured_timeline FROM public.platform_schema_installation_trust_v1 t JOIN public.platform_schema_registry r USING(installation_id)`)).rows;
@@ -394,6 +404,9 @@ export async function openExperimentalVersionedResource(tx:ScopedTransaction,man
     async remove(id:string,expectedVersion:string):Promise<boolean>{
       allow("delete");
       if(typeof id!=="string"||!uuid.test(id)||typeof expectedVersion!=="string"||!uuid.test(expectedVersion))return refuse();
+      // The post-UPDATE child scan must see commits that released a parent
+      // lock while this transaction waited. A transaction-wide snapshot cannot.
+      if(children.length)await requireReadCommitted();
       const token=randomUUID();
       const result=await tx.query<{code:string}>("UPDATE "+table+" SET deleted_on=clock_timestamp(),version_token=$4 WHERE tenant_id=$1 AND id=$2::uuid AND version_token=$3 AND deleted_on IS NULL RETURNING code",[tenant,id,expectedVersion,token]);
       if(result.rowCount!==1){unchanged();return false;}
