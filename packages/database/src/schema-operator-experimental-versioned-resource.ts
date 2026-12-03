@@ -96,7 +96,7 @@ export async function openExperimentalVersionedResource(tx:ScopedTransaction,man
   if(process.env.NODE_ENV!=="test"||typeof manifestWire!=="string"||manifestWire.length>1024*1024)return refuse();
   assertVerifiedScope(tx.scope);
   const scope=tx.scope,initial=authority.authenticatedSnapshot(),last=initial.provisioningOperations?.filter(o=>o.outcome==="COMMITTED").at(-1);
-  if(initial.pending||initial.businessLease||initial.readyProtocol===2||!last||last.epoch!==initial.epoch||last.applicationId!==scope.applicationId||initial.provisioningOperations?.some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN"))return refuse();
+  if(initial.pending||initial.businessLease||initial.backfillLease||initial.readyProtocol===2||!last||last.epoch!==initial.epoch||last.applicationId!==scope.applicationId||initial.provisioningOperations?.some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN"))return refuse();
   const manifest=parseSchemaManifest(JSON.parse(manifestWire));
   const physical=compileProvisioningContract(manifest,{applicationId:scope.applicationId,installationId:manifest.installationId});
   if(JSON.stringify(manifest)!==manifestWire||manifest.installationId!==initial.installationId||manifest.digest!==last.manifestDigest||physical.digest!==last.physicalDigest)return refuse();

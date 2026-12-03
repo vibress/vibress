@@ -1,9 +1,9 @@
 // @vitest-environment node
-import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign} from "node:crypto";
-import {mkdtempSync,mkdirSync,readFileSync,rmSync} from "node:fs";
+import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign,type KeyObject} from "node:crypto";
+import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import {fork,type ChildProcess} from "node:child_process";
+import {fork,spawnSync,type ChildProcess} from "node:child_process";
 import {build} from "esbuild";
 import {referenceQueue} from "../../apps/worker/test-fixtures/m03-normative-queue";
 import {referenceAction,referenceProducer,referenceOperationId,referenceJobMessage,type ReferenceWork,type ReferenceJob} from "../../apps/worker/test-fixtures/m03-normative-job-contract";
@@ -15,7 +15,7 @@ import {PlatformMembershipResolver} from "../../packages/database/src/platform-a
 import {openExperimentalVersionedResource} from "../../packages/database/src/schema-operator-experimental-versioned-resource";
 import {projectExperimentalResources} from "../../packages/database/src/schema-operator-experimental-introspection";
 import {compileResourceSchema,createSchemaManifest,compileProvisioningContract,compileProvisioningTransition,compilePortableProvisioningIdentity,compileRenameIntent,provisioningConstraintName,provisioningIdentifier as qi,provisioningNamespace,provisioningProfileFor,PROVISIONING_PROFILE,PROVISIONING_PROFILE_V2,type FieldDefinition,type ResourceDefinition,type SchemaCompilationScope,type SchemaManifest} from "../../packages/schema-engine/src";
-import {reserveExperimentalNamespace,installExperimentalRevision,verifyExperimentalProvisionedCatalog,provisioningApprovalMessage,collectExperimentalProvisioningCommit,collectExperimentalProvisioningCheckpoint,runExperimentalBackfillChunk,experimentalBackfillMessage,runExperimentalRename,experimentalRenameMessage,type ProvisioningApproval,type ExperimentalBackfillApproval,type ExperimentalRenameApproval} from "../../packages/database/src/schema-operator-experimental-installer";
+import {reserveExperimentalNamespace,installExperimentalRevision,verifyExperimentalProvisionedCatalog,provisioningApprovalMessage,collectExperimentalProvisioningCommit,collectExperimentalProvisioningCheckpoint,collectExperimentalBackfillOutcome,runExperimentalBackfillChunk,experimentalBackfillMessage,runExperimentalRename,experimentalRenameMessage,type ProvisioningApproval,type ExperimentalBackfillApproval,type ExperimentalRenameApproval} from "../../packages/database/src/schema-operator-experimental-installer";
 import {experimentalBusinessMessage,collectExperimentalBusinessOutcome,type BusinessApproval} from "../../packages/database/src/schema-operator-experimental-business";
 import {startStatementAckFaultProxy,startTransactionAckFaultProxy} from "../../scripts/platform/m03-s03-fault/pg-wire-proxy";
 import {DisposableDurableRecoveryAuthority,recoveryAdministrationMessage} from "../../packages/database/src/schema-operator-experimental-durable-authority";
@@ -38,7 +38,7 @@ const credentials=generateKeyPairSync("ed25519"),adminKeys=generateKeyPairSync("
 function dbUrl(db:string,role?:string){const u=new URL(url);u.pathname="/"+db;if(role){u.username=role;u.password=rolePassword(role);}return u.toString();}
 function wire(m:SchemaManifest){return JSON.stringify(m);}
 async function connect(db:string,role?:string){const c=new Client({connectionString:dbUrl(db,role),connectionTimeoutMillis:4000});await c.connect();return c;}
-type Lab={name:string;reader?:string;scope:SchemaCompilationScope;installer:string;runtime:string;namespace:string;oid:string;authority:DisposableDurableRecoveryAuthority;anchor:FileExperimentalRecoveryAnchor;admin:Client;pool:Pool;dir:string};
+type Lab={name:string;reader?:string;scope:SchemaCompilationScope;installer:string;runtime:string;namespace:string;oid:string;authority:DisposableDurableRecoveryAuthority;anchor:FileExperimentalRecoveryAnchor;anchorKey:KeyObject;admin:Client;pool:Pool;dir:string};
 async function lab(tag:string,app:string):Promise<Lab>{
   const name="vibress_s03_norm_"+tag+"_"+suffix,installer="v3_inst_"+tag+"_"+suffix,runtime="v3_run_"+tag+"_"+suffix;
   const scope={applicationId:asApplicationId(app),installationId:asInstallationId("installation-"+tag)};
@@ -48,9 +48,10 @@ async function lab(tag:string,app:string):Promise<Lab>{
   for(const role of [installer,runtime])await root.query("GRANT CONNECT ON DATABASE "+qi(name)+" TO "+qi(role));
   const admin=await connect(name),pool=new Pool({connectionString:dbUrl(name,runtime),max:4}),dir=mkdtempSync(path.join(tmpdir(),"m03-normative-"));
   const anchorDir=path.join(dir,"anchor");mkdirSync(anchorDir);
-  const anchor=new FileExperimentalRecoveryAnchor(anchorDir,generateKeyPairSync("ed25519").privateKey);
+  const anchorKey=generateKeyPairSync("ed25519").privateKey;
+  const anchor=new FileExperimentalRecoveryAnchor(anchorDir,anchorKey);
   const authority=DisposableDurableRecoveryAuthority.initialize(dir,epochKeys.privateKey,scope.installationId,name,randomUUID(),anchor,adminKeys.publicKey);
-  const f:Lab={name,scope,installer,runtime,namespace:"",oid:"",admin,pool,dir,authority,anchor};labs.push(f);
+  const f:Lab={name,scope,installer,runtime,namespace:"",oid:"",admin,pool,dir,authority,anchor,anchorKey};labs.push(f);
   await admin.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC; CREATE TABLE public.platform_applications(id text PRIMARY KEY,name text NOT NULL); CREATE TABLE public.platform_installations(id text PRIMARY KEY,application_id text NOT NULL REFERENCES public.platform_applications(id),environment text NOT NULL)");
   await admin.query("INSERT INTO public.platform_applications VALUES($1,$2)",[scope.applicationId,app]);
   await admin.query("INSERT INTO public.platform_installations VALUES($1,$2,'test')",[scope.installationId,scope.applicationId]);
@@ -59,6 +60,28 @@ async function lab(tag:string,app:string):Promise<Lab>{
   f.oid=(await admin.query<{oid:string}>("SELECT oid::text AS oid FROM pg_database WHERE datname=current_database()")).rows[0]!.oid;
   f.namespace=await reserveExperimentalNamespace(admin,scope,{installer,runtime},credentials.publicKey,authority);
   return f;
+}
+function terminateBackfill(f:Lab,approval:{message:string;signature:string},window:"AFTER_BACKFILL_ADMISSION"|"BEFORE_BACKFILL_COMMIT"|"BEFORE_BACKFILL_OUTCOME_WRITE"|"AFTER_BACKFILL_OUTCOME_FSYNC"){
+  const {dir,anchor}=f;
+  writeFileSync(path.join(dir,"ledger-key.pem"),epochKeys.privateKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});
+  writeFileSync(path.join(dir,"anchor-key.pem"),f.anchorKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});
+  writeFileSync(path.join(dir,"admin-key.pem"),adminKeys.publicKey.export({type:"spki",format:"pem"}),{mode:0o600});
+  writeFileSync(path.join(dir,"backfill-crash-input.json"),JSON.stringify({...approval,url:dbUrl(f.name,f.installer)}),{mode:0o600});
+  f.authority.close();
+  const child=spawnSync(process.execPath,["--import","tsx","tests/fixtures/m03-backfill-crash-child.ts",dir,window],{encoding:"utf8",timeout:20000});
+  expect(child.error).toBeUndefined();expect(child.signal,child.stderr).toBe("SIGKILL");
+  if(window==="AFTER_BACKFILL_OUTCOME_FSYNC"){
+    expect(DisposableDurableRecoveryAuthority.inspectOffline(dir,anchor)).toMatchObject({disposition:"LEDGER_AHEAD"});
+    expect(()=>DisposableDurableRecoveryAuthority.open(dir,epochKeys.privateKey,anchor,adminKeys.publicKey)).toThrow();
+    expect(()=>DisposableDurableRecoveryAuthority.inspectOfflineTakeover(dir,epochKeys.privateKey,anchor,adminKeys.publicKey)).toThrow();
+    return;
+  }
+  expect(DisposableDurableRecoveryAuthority.inspectOffline(dir,anchor)).toMatchObject({disposition:"MATCHED",unresolved:1});
+  expect(()=>DisposableDurableRecoveryAuthority.open(dir,epochKeys.privateKey,anchor,adminKeys.publicKey)).toThrow();
+  const view=DisposableDurableRecoveryAuthority.inspectOfflineTakeover(dir,epochKeys.privateKey,anchor,adminKeys.publicKey);
+  const decision={nonce:randomUUID(),writerDigest:view.writerDigest,...(view.anchorLockDigest?{anchorLockDigest:view.anchorLockDigest}:{})};
+  const signature=sign(null,recoveryAdministrationMessage(view,"OFFLINE_TAKEOVER",decision),adminKeys.privateKey).toString("base64url");
+  f.authority=DisposableDurableRecoveryAuthority.takeoverMatchedPending(dir,epochKeys.privateKey,anchor,adminKeys.publicKey,{...decision,signature});
 }
 function crm(f:Lab,extra?: "website"|"phone"|"notes"):SchemaManifest{
   const defs:ResourceDefinition[]=[
@@ -830,7 +853,8 @@ describe("M03 actual isolated normative infrastructure",()=>{
     const results=await Promise.allSettled([chunk(mk("tenant-c","left")),chunk(mk("tenant-c","right"))]);
     expect(results.filter(x=>x.status==="fulfilled")).toHaveLength(1);
     const winner=results[0]?.status==="fulfilled"?"left":"right";
-    expect(results.find(x=>x.status==="rejected")).toMatchObject({reason:{message:"M03_BACKFILL_REFUSED:CONFLICT"}});
+    expect(results.find(x=>x.status==="rejected")).toMatchObject({reason:{message:"M03_BACKFILL_REFUSED:STALE_APPROVAL"}});
+    await expect(chunk(mk("tenant-c",winner==="left"?"right":"left"))).rejects.toThrow("M03_BACKFILL_REFUSED:CONFLICT");
     expect(await target("tenant-c")).toMatchObject({value:winner,chunks:1});
     const values=(await f.admin.query<{value:string|null}>(`SELECT DISTINCT website AS value FROM ${customers} WHERE tenant_id='tenant-c'`)).rows.map(x=>x.value).filter(x=>x!==null);
     expect(values).toEqual([winner]);
@@ -872,6 +896,53 @@ describe("M03 actual isolated normative infrastructure",()=>{
       expect((await f.admin.query<{chunks:number;affected_total:string}>("SELECT chunks,affected_total::text AS affected_total FROM public.platform_schema_backfill_targets_v1 WHERE installation_id=$1 AND revision_digest=$2 AND tenant_id='tenant-a'",[f.scope.installationId,next.digest])).rows).toEqual([{chunks:1,affected_total:"1"}]);
       console.info("M03_B04_BACKFILL_ACK_LOSS_RESTART_SAFE_REFUSAL=PASS");
     }finally{await proxy.close();}
+  },60000);
+  it.skipIf(process.env.M03_BACKFILL_PROCESS_DEATH!=="1").each([
+    ["AFTER_BACKFILL_ADMISSION","ROLLED_BACK",0],
+    ["BEFORE_BACKFILL_COMMIT","ROLLED_BACK",0],
+    ["BEFORE_BACKFILL_OUTCOME_WRITE","COMMITTED",1],
+    ["AFTER_BACKFILL_OUTCOME_FSYNC","ANCHOR_MISMATCH",1],
+  ] as const)("B04-CRASH: SIGKILL at %s yields %s on fenced PG16",async(window,outcome,count)=>{
+    physical("assert-owned");
+    const f=await lab("kill_"+window.toLowerCase(),"reference-backfill"),m=crm(f,"website");
+    await apply(f,m,approval(f,null,m));
+    const customers=table(f,m,"customers"),id=randomUUID(),other=randomUUID();
+    await f.admin.query("INSERT INTO "+customers+"(tenant_id,id,code,name) VALUES('tenant-a',$1,'owned','Original'),('tenant-b',$2,'other','Unrelated')",[id,other]);
+    const s=f.authority.authenticatedSnapshot();
+    const e:ExperimentalBackfillApproval={version:1,installationId:f.scope.installationId,applicationId:f.scope.applicationId,databaseName:f.name,databaseOid:f.oid,epoch:s.epoch,ledgerId:s.ledgerId,authorityHead:s.head,authoritySequence:s.sequence,revision:m.digest,physicalDigest:compileProvisioningContract(m,f.scope).digest,operationId:randomUUID(),tenantId:"tenant-a",resourceId:"customers",column:"website",value:"settled.example",limit:1};
+    const message=experimentalBackfillMessage(e),signature=sign(null,Buffer.from(message),credentials.privateKey).toString("base64url");
+    terminateBackfill(f,{message,signature},window);
+    if(outcome==="ANCHOR_MISMATCH"){
+      expect((await f.admin.query("SELECT tenant_id,website FROM "+customers+" ORDER BY tenant_id")).rows).toEqual([{tenant_id:"tenant-a",website:e.value},{tenant_id:"tenant-b",website:null}]);
+      expect((await f.admin.query("SELECT operation_id::text,affected FROM public.platform_schema_backfill_chunks_v1")).rows).toEqual([{operation_id:e.operationId,affected:1}]);
+      console.info("M03_BACKFILL_PROCESS_DEATH="+window+":"+outcome);
+      return;
+    }
+    const pending=f.authority.authenticatedSnapshot(),record=pending.backfillOperations!.at(-1)!;
+    expect(pending).toMatchObject({pending:true,backfillLease:e.operationId});
+    expect(record).toMatchObject({operationId:e.operationId,outcome:"UNCERTAIN",ids:[id]});
+    await expect(runExperimentalBackfillChunk(dbUrl(f.name,f.installer),message,signature,f.authority)).rejects.toThrow();
+    await expect(collectExperimentalBackfillOutcome(f.admin,record,pending.provisioningOperations!)).rejects.toThrow("RECOVERY_FENCE");
+    await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
+    try{
+      // SIGKILL closes the operator's socket; wait for PostgreSQL to release
+      // the backend and roll back its open transaction before observation.
+      await expect.poll(async()=>(await f.admin.query<{n:number}>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")).rows[0]!.n).toBe(0);
+      const observed=await collectExperimentalBackfillOutcome(f.admin,record,pending.provisioningOperations!);
+      expect(observed).toMatchObject({outcome,xidStatus:count===1?"committed":"aborted"});
+      const observation=JSON.stringify(observed),approve=sign(null,recoveryAdministrationMessage(pending,"BACKFILL_OBSERVED_V1",observation),adminKeys.privateKey).toString("base64url");
+      await expect(f.authority.resolveExperimentalBackfillOutcome(f.admin,e.operationId,observation,"A".repeat(86))).rejects.toThrow();
+      await f.authority.resolveExperimentalBackfillOutcome(f.admin,e.operationId,observation,approve);
+      expect(f.authority.authenticatedSnapshot()).toMatchObject({pending:true,backfillOperations:[{operationId:e.operationId,outcome}]});
+      await expect(f.authority.resolveExperimentalBackfillOutcome(f.admin,e.operationId,observation,approve)).rejects.toThrow();
+      expect((await f.admin.query("SELECT tenant_id,website FROM "+customers+" ORDER BY tenant_id")).rows).toEqual([{tenant_id:"tenant-a",website:count===1?e.value:null},{tenant_id:"tenant-b",website:null}]);
+      expect((await f.admin.query("SELECT operation_id::text,affected FROM public.platform_schema_backfill_chunks_v1")).rows).toEqual(count===1?[{operation_id:e.operationId,affected:1}]:[]);
+      expect((await f.admin.query("SELECT chunks,affected_total::text,complete FROM public.platform_schema_backfill_targets_v1")).rows).toEqual(count===1?[{chunks:1,affected_total:"1",complete:false}]:[]);
+      const settled=f.authority.authenticatedSnapshot();
+      f.authority.close();f.authority=DisposableDurableRecoveryAuthority.open(f.dir,epochKeys.privateKey,f.anchor,adminKeys.publicKey);
+      expect(f.authority.authenticatedSnapshot()).toEqual(settled);
+      console.info("M03_BACKFILL_PROCESS_DEATH="+window+":"+outcome);
+    }finally{await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS true");}
   },60000);
   it("B03: idempotent cross-domain settlement reconciles provisioning, backfill and business evidence",async()=>{
     const f=await lab("settle","reference-settle"),m=crm(f,"website");
@@ -1802,9 +1873,15 @@ describe.skipIf(!process.env.M03_NORMATIVE_BACKFILL_PHYSICAL)("M03 normative int
     // held outside PostgreSQL's backup and WAL directories.
     await f.pool.end();await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
     const snapshot=()=>f.authority.authenticatedSnapshot();
+    const authorize=(action:string,message:string)=>sign(null,recoveryAdministrationMessage(snapshot(),action,message),adminKeys.privateKey).toString("base64url");
+    const unresolved=snapshot().backfillOperations!.at(-1)!;
+    expect(unresolved).toMatchObject({operationId:interrupted.e.operationId,outcome:"UNCERTAIN"});
+    const observation=await collectExperimentalBackfillOutcome(f.admin,unresolved,snapshot().provisioningOperations!);
+    expect(observation.outcome).toBe("COMMITTED");
+    const observationWire=JSON.stringify(observation);
+    await f.authority.resolveExperimentalBackfillOutcome(f.admin,unresolved.operationId,observationWire,authorize("BACKFILL_OBSERVED_V1",observationWire));
     const collect=(restored=false)=>collectExperimentalProvisioningCheckpoint(f.admin,snapshot().provisioningOperations!,revision.e.operationId,restored);
     const checkpoint=await collect(),checkpointWire=JSON.stringify(checkpoint);
-    const authorize=(action:string,message:string)=>sign(null,recoveryAdministrationMessage(snapshot(),action,message),adminKeys.privateKey).toString("base64url");
     await f.authority.recordExperimentalProvisioningCheckpoint(f.admin,checkpointWire,authorize("PROVISIONING_CHECKPOINT_V1",checkpointWire));
     if(!rewind)segment=await target();
     await root.query("SELECT pg_switch_wal()");physical("archive",segment);

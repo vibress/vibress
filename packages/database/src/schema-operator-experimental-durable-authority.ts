@@ -15,7 +15,7 @@ import { TenantUnitOfWork,type ScopedTransaction,type VerifiedScope } from "@vib
 import { verifyExperimentalAdmissionConnection,type ExperimentalAdmissionTarget } from "./schema-operator-experimental-admission";
 import type { RollbackWitness } from "./schema-operator-experimental-session";
 import {prepareExperimentalBusiness,performExperimentalBusiness,experimentalBusinessWitnessMessage,collectExperimentalBusinessOutcome,type BusinessAdmission,type BusinessRecord} from "./schema-operator-experimental-business";
-import { collectExperimentalProvisioningCommit,collectExperimentalProvisioningCheckpoint,persistExperimentalProvisioningReattestation,type ProvisioningCommitEvidence } from "./schema-operator-experimental-installer";
+import { collectExperimentalProvisioningCommit,collectExperimentalProvisioningCheckpoint,persistExperimentalProvisioningReattestation,collectExperimentalBackfillOutcome,type ExperimentalBackfillAdmission,type ExperimentalBackfillOperation,type ProvisioningCommitEvidence } from "./schema-operator-experimental-installer";
 import { collectDisposableRollbackEvidence,collectScopedRecoveryReadiness,type ScopedRecoveryTarget,SchemaMigrationOperatorError, type SchemaOperatorRequest, type SchemaOperatorResult } from "./platform-schema-migration-operator";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -47,6 +47,8 @@ type Event =
   | { kind: "TAKEOVER"; nonce:string; writerDigest:string; signature:string; maintenanceDigest?:string; anchorLockDigest?:string; action?:"MAINTENANCE_TAKEOVER" }
   | { kind:"PROVISIONING_ADMIT"; admission:ExperimentalProvisioningAdmission }
   | { kind:"PROVISIONING_OUTCOME"; operationId:string; outcome:"COMMITTED"|"ROLLED_BACK"|"UNCERTAIN"; evidenceDigest?:string }
+  | { kind:"BACKFILL_ADMIT"; admission:ExperimentalBackfillAdmission }
+  | { kind:"BACKFILL_OUTCOME"; operationId:string; outcome:"COMMITTED"|"ROLLED_BACK"|"UNCERTAIN"; evidenceDigest?:string }
   | { kind:"PROVISIONING_CHECKPOINT"; evidence:ProvisioningCommitEvidence }
   | { kind:"PROVISIONING_REATTEST"; newEpoch:string; approvalId:string; intent:string; observed:ProvisioningCommitEvidence; evidenceDigest:string }
   | { kind:"PROVISIONED_BUSINESS_ADMIT"; admission:BusinessAdmission }
@@ -58,7 +60,7 @@ type Event =
   | { kind: "ADVANCE_V2"; epoch:string; evidenceDigest:string; scopedTarget:ScopedRecoveryTarget }
   | { kind: "READY"|"READY_V2"; evidenceDigest: string; catalogManifestDigest:string; journalDigest:string };
 type State = { installationId: string; databaseName: string; epoch: string; epochs: string[]; ledgerId:string; signingIdentity:string; administrationIdentity:string;
-  pending: boolean; advanced: boolean; businessLease?:string; intent?: string; readyProtocol?:2; scopedTarget?:ScopedRecoveryTarget; operations: Map<string,Operation>; provisioning?:Map<string,ProvisioningOperation>; provisionedBusiness?:Map<string,BusinessRecord>; provisioningCheckpoint?:ProvisioningCommitEvidence; provisioningReattestation?:{newEpoch:string;approvalId:string;intent:string;observed:ProvisioningCommitEvidence;evidenceDigest:string} };
+  pending: boolean; advanced: boolean; businessLease?:string; intent?: string; readyProtocol?:2; scopedTarget?:ScopedRecoveryTarget; operations: Map<string,Operation>; provisioning?:Map<string,ProvisioningOperation>; provisionedBusiness?:Map<string,BusinessRecord>; backfill?:Map<string,ExperimentalBackfillOperation>; backfillLease?:string; provisioningCheckpoint?:ProvisioningCommitEvidence; provisioningReattestation?:{newEpoch:string;approvalId:string;intent:string;observed:ProvisioningCommitEvidence;evidenceDigest:string} };
 type RecordLine = { previous: string; event: Event; hash: string };
 const ZERO = "0".repeat(64);
 function refuse(): never { throw Error("durable recovery authority refused"); }
@@ -128,8 +130,8 @@ function reduce(s: State|undefined,e: Event): State {
       next.businessLease=e.lease;break;
     case "PROVISIONING_ADMIT": {
       const p=e.admission,history=s.provisioning??new Map<string,ProvisioningOperation>();
-      if(s.pending||s.businessLease||s.operations.size||s.readyProtocol===2||!validProvisioning(p,s)||
-        [...history.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN"||o.approvalId===p.approvalId)||history.has(p.operationId)||
+      if(s.pending||s.businessLease||s.backfillLease||s.operations.size||s.readyProtocol===2||!validProvisioning(p,s)||
+        [...history.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN"||o.approvalId===p.approvalId)||history.has(p.operationId)||s.backfill?.has(p.operationId)||
         ([...history.values()].filter(o=>o.outcome==="COMMITTED").at(-1)?.manifestDigest??null)!==p.parent)return refuse();
       next.provisioning=new Map(history);next.provisioning.set(p.operationId,{...p,outcome:"ADMITTED"});break;
     }
@@ -140,9 +142,28 @@ function reduce(s: State|undefined,e: Event): State {
         !["COMMITTED","ROLLED_BACK","UNCERTAIN"].includes(e.outcome)||(e.evidenceDigest!==undefined&&!SHA.test(e.evidenceDigest)))return refuse();
       next.provisioning=new Map(history);next.provisioning.set(p.operationId,{...p,outcome:e.outcome});break;
     }
+    case "BACKFILL_ADMIT": {
+      const p=e.admission,history=s.backfill??new Map<string,ExperimentalBackfillOperation>();
+      const last=[...(s.provisioning?.values()??[])].filter(o=>o.outcome==="COMMITTED").at(-1);
+      if(s.pending||s.backfillLease||s.businessLease||s.readyProtocol===2||!last||last.epoch!==s.epoch||s.provisioning?.has(p.operationId)||s.provisionedBusiness?.has(p.operationId)||
+        [...s.provisioning!.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")||history.has(p.operationId)||!UUID.test(p.operationId)||
+        p.epoch!==s.epoch||p.ledgerId!==s.ledgerId||p.installationId!==s.installationId||p.databaseName!==s.databaseName||p.applicationId!==last.applicationId||p.revision!==last.manifestDigest||p.physicalDigest!==last.physicalDigest||p.databaseOid!==last.databaseOid||
+        ![p.approvalDigest,p.receiptDigest,p.beforeTarget,p.afterTarget,p.rowDigest].every(v=>SHA.test(v))||
+        !/^[a-z][a-z0-9_-]{1,62}$/.test(p.tenantId)||p.tenantId==="pub_default"||![p.resourceId,p.column].every(v=>/^[a-z][a-z0-9_]{0,62}$/.test(v))||
+        !Array.isArray(p.ids)||p.ids.length>100||p.ids.some((id,i)=>!UUID.test(id)||(i>0&&id<=p.ids[i-1]!))||
+        !/^\d{1,20}$/.test(p.xid)||!/^\d{1,20}$/.test(p.systemIdentifier)||!/^\d+\.\d+$/.test(p.postmasterStart)||!Number.isInteger(p.timeline)||p.timeline<1)return refuse();
+      next.backfill=new Map(history);next.backfill.set(p.operationId,{...p,ids:[...p.ids],outcome:"ADMITTED"});next.backfillLease=p.operationId;break;
+    }
+    case "BACKFILL_OUTCOME": {
+      const p=s.backfill?.get(e.operationId);
+      if(!p||s.backfillLease!==e.operationId||!(p.outcome==="ADMITTED"||p.outcome==="UNCERTAIN")||!["COMMITTED","ROLLED_BACK","UNCERTAIN"].includes(e.outcome)||
+        (p.outcome==="UNCERTAIN"?(!s.pending||e.outcome==="UNCERTAIN"||!e.evidenceDigest||!SHA.test(e.evidenceDigest)):e.evidenceDigest!==undefined))return refuse();
+      next.backfill=new Map(s.backfill!);next.backfill.set(p.operationId,{...p,outcome:e.outcome});
+      if(e.outcome!=="UNCERTAIN")delete next.backfillLease;break;
+    }
     case "PROVISIONING_CHECKPOINT": {
       const p=[...(s.provisioning?.values()??[])].filter(o=>o.outcome==="COMMITTED").at(-1),v=e.evidence;
-      if(!s.pending||!s.intent||s.businessLease||s.provisionedBusiness?.size||s.provisioningCheckpoint||s.provisioningReattestation||!p||
+      if(!s.pending||!s.intent||s.businessLease||s.backfillLease||s.provisionedBusiness?.size||s.provisioningCheckpoint||s.provisioningReattestation||!p||
         [...s.provisioning!.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")||v.operationId!==p.operationId||v.revision!==p.manifestDigest||v.physicalDigest!==p.physicalDigest||
         v.epoch!==s.epoch||v.installationId!==s.installationId||v.databaseName!==s.databaseName||v.databaseOid!==p.databaseOid||!SHA.test(v.historyDigest)||!Object.values(v.dataDigests).every(d=>SHA.test(d)))return refuse();
       next.provisioningCheckpoint=JSON.parse(JSON.stringify(v)) as ProvisioningCommitEvidence;break;
@@ -158,7 +179,7 @@ function reduce(s: State|undefined,e: Event): State {
     }
     case "PROVISIONED_BUSINESS_ADMIT": {
       const p=e.admission,history=s.provisionedBusiness??new Map<string,BusinessRecord>(),last=[...(s.provisioning?.values()??[])].filter(o=>o.outcome==="COMMITTED").at(-1);
-      if(s.pending||s.businessLease||!last||[...s.provisioning!.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")||history.has(p.operationId)||!UUID.test(p.operationId)||!UUID.test(p.rowId)||
+      if(s.pending||s.businessLease||s.backfillLease||!last||[...s.provisioning!.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")||history.has(p.operationId)||!UUID.test(p.operationId)||!UUID.test(p.rowId)||
         p.epoch!==s.epoch||p.ledgerId!==s.ledgerId||p.installationId!==s.installationId||p.databaseName!==s.databaseName||p.applicationId!==last.applicationId||p.revision!==last.manifestDigest||p.physicalDigest!==last.physicalDigest||p.databaseOid!==last.databaseOid||
         !SHA.test(p.workDigest)||!SHA.test(p.effectDigest)||!/^\d{1,20}$/.test(p.xid)||!/^\d{1,20}$/.test(p.systemIdentifier)||!/^\d+\.\d+$/.test(p.postmasterStart)||!Number.isInteger(p.timeline)||p.timeline<1)return refuse();
       next.provisionedBusiness=new Map(history);next.provisionedBusiness.set(p.operationId,{...p,outcome:"ADMITTED"});next.businessLease=p.operationId;break;
@@ -202,7 +223,7 @@ function readLedger(directory:string){
     const record=JSON.parse(line) as RecordLine;
     if(record.previous!==head||record.hash!==hash(head,record.event))return refuse();
     if(record.event.kind==="PROVISIONING_ADMIT"&&(record.event.admission.approvalHead!==head||record.event.admission.approvalSequence!==sequence))return refuse();
-    if(record.event.kind==="PROVISIONED_BUSINESS_ADMIT"&&(record.event.admission.authorityHead!==head||record.event.admission.authoritySequence!==sequence))return refuse();
+    if((record.event.kind==="PROVISIONED_BUSINESS_ADMIT"||record.event.kind==="BACKFILL_ADMIT")&&(record.event.admission.authorityHead!==head||record.event.admission.authoritySequence!==sequence))return refuse();
     state=reduce(state,record.event);head=record.hash;sequence++;
   }
   if(!state)return refuse();
@@ -273,7 +294,7 @@ export class DisposableDurableRecoveryAuthority {
     return Object.freeze({disposition,ledgerId:state.ledgerId,installationId:state.installationId,
       head,sequence,anchorSequence:trusted?.sequence,pending:state.pending,
       mismatch:trusted&&trusted.sequence>sequence?"ANCHOR_AHEAD":!anchoredPrefix?"UNMATCHED_HISTORY":undefined,
-      unresolved:[...state.operations.values()].filter(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN").length});
+      unresolved:[...state.operations.values()].filter(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN").length+(state.backfillLease?1:0)});
   }
   // Non-mutating classification for the recovery console. No inferred repair.
   static classifyOffline(directory:string,anchor:ExperimentalRecoveryAnchor){
@@ -350,6 +371,7 @@ export class DisposableDurableRecoveryAuthority {
         a.append({kind:"OUTCOME",operationId:operation.operationId,outcome:"UNCERTAIN"});
       for(const operation of a.current().provisioning?.values()??[])if(operation.outcome==="ADMITTED")a.append({kind:"PROVISIONING_OUTCOME",operationId:operation.operationId,outcome:"UNCERTAIN"});
       for(const operation of a.current().provisionedBusiness?.values()??[])if(operation.outcome==="ADMITTED")a.append({kind:"PROVISIONED_BUSINESS_OUTCOME",operationId:operation.operationId,outcome:"UNCERTAIN"});
+      for(const operation of a.current().backfill?.values()??[])if(operation.outcome==="ADMITTED")a.append({kind:"BACKFILL_OUTCOME",operationId:operation.operationId,outcome:"UNCERTAIN"});
       syncRecoveryDirectory(directory);return a;
     }catch(error){if(a?.lock!==undefined){closeSync(a.lock);a.lock=undefined;}throw error;}
   }
@@ -409,12 +431,13 @@ export class DisposableDurableRecoveryAuthority {
       if(state.signingIdentity!==keyIdentity(createPublicKey(key))||state.administrationIdentity!==keyIdentity(administrationKey)) refuse();
       a.assertAnchor();
       // A restarted authority never assumes in-flight outcomes or dead sessions.
-      if(state.businessLease||[...state.operations.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")||[...(state.provisioning?.values()??[])].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")){
+      if(state.businessLease||state.backfillLease||[...state.operations.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")||[...(state.provisioning?.values()??[])].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN")){
         if(!state.pending) a.beginRecovery();
         for(const o of a.current().operations.values()) if(o.outcome==="ADMITTED")
           a.append({kind:"OUTCOME",operationId:o.operationId,outcome:"UNCERTAIN"});
         for(const o of a.current().provisioning?.values()??[])if(o.outcome==="ADMITTED")a.append({kind:"PROVISIONING_OUTCOME",operationId:o.operationId,outcome:"UNCERTAIN"});
         for(const o of a.current().provisionedBusiness?.values()??[])if(o.outcome==="ADMITTED")a.append({kind:"PROVISIONED_BUSINESS_OUTCOME",operationId:o.operationId,outcome:"UNCERTAIN"});
+        for(const o of a.current().backfill?.values()??[])if(o.outcome==="ADMITTED")a.append({kind:"BACKFILL_OUTCOME",operationId:o.operationId,outcome:"UNCERTAIN"});
       }
       return a;
     }catch(error){a.close();throw error;}
@@ -460,6 +483,8 @@ export class DisposableDurableRecoveryAuthority {
       epochs:[...s.epochs],pending:s.pending,advanced:s.advanced,intent:s.intent,...(s.businessLease?{businessLease:s.businessLease}:{}),...(s.readyProtocol?{readyProtocol:s.readyProtocol}:{}),...(s.scopedTarget?{scopedTarget:JSON.parse(JSON.stringify(s.scopedTarget)) as ScopedRecoveryTarget}:{}),
       ...(s.provisioning?{provisioningOperations:[...s.provisioning.values()].map(p=>({...p}))}:{}),
       ...(s.provisionedBusiness?{provisionedBusinessOperations:[...s.provisionedBusiness.values()].map(p=>({...p}))}:{}),
+      ...(s.backfillLease?{backfillLease:s.backfillLease}:{}),
+      ...(s.backfill?{backfillOperations:[...s.backfill.values()].map(p=>({...p,ids:[...p.ids]}))}:{}),
       ...(s.provisioningCheckpoint?{provisioningCheckpoint:JSON.parse(JSON.stringify(s.provisioningCheckpoint)) as ProvisioningCommitEvidence}:{}),
       ...(s.provisioningReattestation?{provisioningReattestation:JSON.parse(JSON.stringify(s.provisioningReattestation)) as NonNullable<State["provisioningReattestation"]>}:{}),
       operations:[...s.operations.values()].map(o=>({...o,...(o.rollbackWitness?{rollbackWitness:{...o.rollbackWitness,dataDigests:{...o.rollbackWitness.dataDigests}}}:{})}))};
@@ -472,7 +497,7 @@ export class DisposableDurableRecoveryAuthority {
       this.assertAnchor();
       const s=this.current();
       if(challenge.installationId!==s.installationId||challenge.databaseName!==s.databaseName) return refuse();
-      const state=s.pending?"RECOVERY_PENDING":"ACTIVE";
+      const state=s.pending||s.backfillLease?"RECOVERY_PENDING":"ACTIVE";
       return {...challenge,epoch:s.epoch,state,signature:sign(null,
         recoveryEpochMessage(challenge,s.epoch,state),this.key).toString("base64url")};
     });
@@ -660,6 +685,34 @@ export class DisposableDurableRecoveryAuthority {
     this.requireAdministration("PROVISIONING_OBSERVED_COMMIT_V1",input,signature);
     this.append({kind:"PROVISIONING_OUTCOME",operationId:p.operationId,outcome:"COMMITTED",evidenceDigest:createHash("sha256").update(input).digest("hex")});
   }
+  admitExperimentalBackfill(admission:ExperimentalBackfillAdmission):void{
+    this.assertAnchor();
+    if(process.env.NODE_ENV!=="test"||this.fences.size||admission.authorityHead!==this.head||admission.authoritySequence!==this.sequence)return refuse();
+    this.append({kind:"BACKFILL_ADMIT",admission});
+    this.fences.set(admission.operationId,()=>{});
+  }
+  checkExperimentalBackfill(operationId:string,window:"AFTER_BACKFILL_ADMISSION"|"BEFORE_BACKFILL_COMMIT"):void{
+    this.assertAnchor();const s=this.current();
+    if(s.pending||s.backfillLease!==operationId||!this.fences.has(operationId)||s.backfill?.get(operationId)?.outcome!=="ADMITTED")return refuse();
+    this.testProbe?.(window);
+  }
+  settleExperimentalBackfill(operationId:string,outcome:"COMMITTED"|"ROLLED_BACK"|"UNCERTAIN"):void{
+    this.assertAnchor();
+    if(process.env.NODE_ENV!=="test"||!this.fences.has(operationId)||this.current().backfill?.get(operationId)?.outcome!=="ADMITTED")return refuse();
+    try{
+      this.append({kind:"BACKFILL_OUTCOME",operationId,outcome});
+      if(outcome==="UNCERTAIN"&&!this.current().pending)this.beginRecovery();
+    }finally{this.fences.delete(operationId);}
+  }
+  async resolveExperimentalBackfillOutcome(db:ClientBase,operationId:string,input:string,signature:string):Promise<void>{
+    const s=this.current(),operation=s.backfill?.get(operationId);
+    if(process.env.NODE_ENV!=="test"||!s.pending||s.backfillLease!==operationId||operation?.outcome!=="UNCERTAIN"||this.fences.size||typeof input!=="string"||input.length>16384)return refuse();
+    this.requireAdministration("BACKFILL_OBSERVED_V1",input,signature);
+    const snapshot=this.authenticatedSnapshot(),observed=await collectExperimentalBackfillOutcome(db,operation,snapshot.provisioningOperations??[]);
+    if(JSON.stringify(observed)!==input||JSON.stringify(snapshot)!==JSON.stringify(this.authenticatedSnapshot()))return refuse();
+    this.requireAdministration("BACKFILL_OBSERVED_V1",input,signature);
+    this.append({kind:"BACKFILL_OUTCOME",operationId,outcome:observed.outcome,evidenceDigest:createHash("sha256").update(input).digest("hex")});
+  }
   async runExperimentalProvisionedBusiness(runner:TenantUnitOfWork,scope:VerifiedScope,manifestWire:string,approvalWire:string,signature:string){
     TenantUnitOfWork.prototype.assertOutermost.call(runner);
     const initial=this.authenticatedSnapshot(),last=initial.provisioningOperations?.filter(o=>o.outcome==="COMMITTED").at(-1);
@@ -704,11 +757,11 @@ export class DisposableDurableRecoveryAuthority {
   }
   async recordExperimentalProvisioningCheckpoint(db:ClientBase,input:string,signature:string):Promise<void>{
     const s=this.current();
-    if(process.env.NODE_ENV!=="test"||!s.pending||!s.intent||s.businessLease||s.provisionedBusiness?.size||s.provisioningCheckpoint||s.provisioningReattestation||this.fences.size||typeof input!=="string"||input.length>1024*1024)return refuse();
+    if(process.env.NODE_ENV!=="test"||!s.pending||!s.intent||s.businessLease||s.backfillLease||s.provisionedBusiness?.size||s.provisioningCheckpoint||s.provisioningReattestation||this.fences.size||typeof input!=="string"||input.length>1024*1024)return refuse();
     const snapshot=this.authenticatedSnapshot(),operations=snapshot.provisioningOperations??[],last=operations.filter(o=>o.outcome==="COMMITTED").at(-1);
     if(!last)return refuse();
     this.requireAdministration("PROVISIONING_CHECKPOINT_V1",input,signature);
-    const actual=await collectExperimentalProvisioningCheckpoint(db,operations,last.operationId);
+    const actual=await collectExperimentalProvisioningCheckpoint(db,operations,last.operationId,false,snapshot.backfillOperations??[]);
     if(JSON.stringify(actual)!==input||JSON.stringify(snapshot)!==JSON.stringify(this.authenticatedSnapshot()))return refuse();
     this.requireAdministration("PROVISIONING_CHECKPOINT_V1",input,signature);
     this.append({kind:"PROVISIONING_CHECKPOINT",evidence:actual});

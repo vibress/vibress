@@ -8,7 +8,8 @@ export async function setup() {
     process.env.M03_NORMATIVE_BUSINESS_PHYSICAL === "1" ||
     Boolean(process.env.M03_NORMATIVE_BACKFILL_PHYSICAL);
   const c01 = process.env.M03_C01_LOGICAL_RESTORE === "1";
-  if ((normative && !physical) || (c01 && !isLocalM03Fixture)) {
+  const backfillCrash = process.env.M03_BACKFILL_PROCESS_DEATH === "1";
+  if ((normative && !physical) || (c01 && !isLocalM03Fixture) || (backfillCrash && !isLocalM03Fixture && !physical)) {
     throw new Error("M03 recovery scenario requires the dedicated fixture");
   }
   if (isLocalM03Fixture || physical) {

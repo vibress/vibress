@@ -61,6 +61,8 @@ done
 
 For normative provisioning and business physical recovery, run that same integration file with `-t 'NORM-PHY:'` instead, and replace `M03_NORMATIVE_BACKFILL_PHYSICAL` with `M03_NORMATIVE_PHYSICAL=1` (provisioning) or `M03_NORMATIVE_BUSINESS_PHYSICAL=1` (business). Run each once with `M03_NORMATIVE_REWIND=0` and once with `M03_NORMATIVE_REWIND=1`.
 
+To add the real BACKFILL operator process-death matrix, run the entire normative integration file in a fresh container with `M03_BACKFILL_PROCESS_DEATH=1` (do not combine with PITR flags). The fixture reaps a real `SIGKILL` immediately after externally anchored admission, after the PostgreSQL writes but before COMMIT, after the original COMMIT acknowledgment but before the external outcome write, and after external outcome fsync but before the anchor advances. For the first three it requires matched, signed offline takeover and leaves the authority pending after outcome observation. The last must classify `LEDGER_AHEAD` and refuse open and matched takeover. The ordinary B04 lost-ACK case separately drops the PostgreSQL wire response.
+
 For the functional suite, leave all physical environment flags unset. Start the PostgreSQL fixture and loopback Redis before invoking Vitest. `P06-E2E-18/47/50` and C01 use `pg_dump`/`pg_restore` in this mode and are **logical**, not WAL/PITR tests.
 
 ```bash

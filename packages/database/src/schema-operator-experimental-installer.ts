@@ -332,7 +332,7 @@ async function verifyProvisioningHistory(db:ClientBase,t:Trust,operations:readon
 export interface ProvisioningCommitEvidence{
   version:1;operationId:string;databaseName:string;databaseOid:string;systemIdentifier:string;timeline:number;installationId:string;epoch:string;revision:string;physicalDigest:string;historyDigest:string;dataDigests:Record<string,string>;
 }
-async function collectProvisioningEvidence(db:ClientBase,operations:readonly HistoryOperation[],operationId:string,mode:"COMMIT"|"CHECKPOINT"|"RESTORED"):Promise<ProvisioningCommitEvidence>{
+async function collectProvisioningEvidence(db:ClientBase,operations:readonly HistoryOperation[],operationId:string,mode:"COMMIT"|"CHECKPOINT"|"RESTORED",backfill?:readonly ExperimentalBackfillOperation[]):Promise<ProvisioningCommitEvidence>{
   const id=await identity(db);
   if(!id.superuser)return fail();
   const quiescent=async()=>{
@@ -364,6 +364,22 @@ async function collectProvisioningEvidence(db:ClientBase,operations:readonly His
     const chunks=(await db.query<{value:string}>("SELECT to_jsonb(t)::text AS value FROM public.platform_schema_backfill_chunks_v1 t ORDER BY value LIMIT 1001")).rows;
     const targets=(await db.query<{value:string}>("SELECT to_jsonb(t)::text AS value FROM public.platform_schema_backfill_targets_v1 t ORDER BY value LIMIT 1001")).rows;
     if(chunks.length>1000||targets.length>1000)return fail();
+    if(backfill){
+      const committed=backfill.filter(op=>op.outcome==="COMMITTED");
+      if(chunks.length!==committed.length||backfill.some(op=>op.outcome==="ADMITTED"||op.outcome==="UNCERTAIN"))return fail("UNSETTLED_BACKFILL");
+      const latest=new Map<string,ExperimentalBackfillOperation>();
+      for(const op of committed){
+        const receipt=await readBackfillReceipt(db,op);
+        if(!receipt||backfillReceiptDigest(receipt)!==op.receiptDigest)return fail("BACKFILL_RECEIPT_DRIFT");
+        latest.set(JSON.stringify(targetKey(op)),op);
+      }
+      if(latest.size!==targets.length)return fail("BACKFILL_TARGET_DRIFT");
+      // Target digests use a stable PostgreSQL text representation regardless
+      // of the recovery session's timezone; the historical row digest above
+      // retains its original V1 format.
+      await db.query("SET LOCAL TimeZone='UTC'; SET LOCAL DateStyle='ISO, YMD'");
+      for(const op of latest.values())if(backfillTargetDigest(op,await readBackfillTarget(db,op))!==op.afterTarget)return fail("BACKFILL_TARGET_DRIFT");
+    }
     dataDigests["@backfill-checkpoints"]=hash(JSON.stringify(chunks.map(v=>v.value)));
     // Keep the no-BACKFILL evidence shape. Older checkpoints that contain
     // BACKFILL state but omit target evidence must fail exact reattestation.
@@ -378,9 +394,9 @@ async function collectProvisioningEvidence(db:ClientBase,operations:readonly His
 export function collectExperimentalProvisioningCommit(db:ClientBase,operations:readonly HistoryOperation[],operationId:string){
   return collectProvisioningEvidence(db,operations,operationId,"COMMIT");
 }
-export function collectExperimentalProvisioningCheckpoint(db:ClientBase,operations:readonly HistoryOperation[],operationId:string,restored=false){
+export function collectExperimentalProvisioningCheckpoint(db:ClientBase,operations:readonly HistoryOperation[],operationId:string,restored=false,backfill?:readonly ExperimentalBackfillOperation[]){
   if(operations.some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN"))return fail("UNSETTLED_PROVISIONING");
-  return collectProvisioningEvidence(db,operations,operationId,restored?"RESTORED":"CHECKPOINT");
+  return collectProvisioningEvidence(db,operations,operationId,restored?"RESTORED":"CHECKPOINT",backfill);
 }
 /** Persist only a historical reattestation. No READY, runtime grant, legacy
  * operator permission, or rewrite of the original signed revision. The
@@ -427,26 +443,55 @@ function parseBackfill(wire:string):ExperimentalBackfillApproval{
   if(experimentalBackfillMessage(e)!==wire)return fail();
   return e;
 }
-/** A bounded reviewed idempotent text fill, never a generic UPDATE or arbitrary
- * expression. This prototype provides atomic DB checkpoints, not independent
- * crash/PITR durability of backfill outcomes. A lost ACK fences the authority.
+type BackfillScope = Pick<ExperimentalBackfillApproval,"installationId"|"applicationId"|"databaseName"|"databaseOid"|"epoch"|"ledgerId"|"authorityHead"|"authoritySequence"|"revision"|"physicalDigest"|"operationId"|"tenantId"|"resourceId"|"column">;
+export type ExperimentalBackfillAdmission = BackfillScope & {
+  approvalDigest:string;receiptDigest:string;beforeTarget:string;afterTarget:string;rowDigest:string;
+  ids:readonly string[];systemIdentifier:string;timeline:number;postmasterStart:string;xid:string;
+};
+export type ExperimentalBackfillOperation = ExperimentalBackfillAdmission & {outcome:"ADMITTED"|"UNCERTAIN"|"COMMITTED"|"ROLLED_BACK"};
+const backfillApprovalDigest=(wire:string,signature:string)=>hash(JSON.stringify([wire,signature]));
+type BackfillReceipt={evidence:string;signature:string;affected:number;ids:string[]};
+type BackfillTarget={value:string;admitted_evidence:string;admitted_signature:string;chunks:number;affected_total:string;complete:boolean;completed_at:string|null;updated_at:string};
+const backfillReceiptDigest=(r:BackfillReceipt)=>hash(JSON.stringify([r.evidence,r.signature,r.affected,r.ids]));
+const backfillTargetDigest=(e:BackfillScope,t:BackfillTarget|undefined)=>hash(JSON.stringify(t?[e.installationId,e.revision,e.tenantId,e.resourceId,e.column,t.value,t.admitted_evidence,t.admitted_signature,t.chunks,t.affected_total,t.complete,t.completed_at,t.updated_at]:null));
+const targetKey=(e:BackfillScope)=>[e.installationId,e.revision,e.tenantId,e.resourceId,e.column];
+async function readBackfillTarget(db:ClientBase,e:BackfillScope,lock=false){
+  return (await db.query<BackfillTarget>("SELECT value,admitted_evidence,admitted_signature,chunks,affected_total::text,complete,completed_at::text,updated_at::text FROM public.platform_schema_backfill_targets_v1 WHERE installation_id=$1 AND revision_digest=$2 AND tenant_id=$3 AND resource_id=$4 AND column_name=$5"+(lock?" FOR UPDATE":""),targetKey(e))).rows[0];
+}
+async function readBackfillReceipt(db:ClientBase,e:BackfillScope){
+  const rows=(await db.query<BackfillReceipt & {installation_id:string;revision_digest:string;tenant_id:string;resource_id:string;column_name:string}>("SELECT installation_id,revision_digest,tenant_id,resource_id,column_name,evidence,signature,affected,ids FROM public.platform_schema_backfill_chunks_v1 WHERE operation_id=$1",[e.operationId])).rows;
+  const r=rows[0];
+  if(rows.length>1||r&&!equal([r.installation_id,r.revision_digest,r.tenant_id,r.resource_id,r.column_name],targetKey(e)))return backfillRefusal("JOURNAL_CONFLICT");
+  return r;
+}
+async function backfillRowDigest(db:ClientBase,table:string,e:BackfillScope,ids:readonly string[],expectNull=false){
+  const rows=(await db.query<{id:string;value:string|null}>("SELECT id::text, to_jsonb("+qi(e.column)+")::text AS value FROM "+table+" WHERE tenant_id=$1 AND id=ANY($2::uuid[]) ORDER BY id",[e.tenantId,ids])).rows;
+  if(!equal(rows.map(r=>r.id),ids)||rows.some(r=>expectNull?r.value!==null:r.value===null))return backfillRefusal("ROWS");
+  return hash(JSON.stringify(rows));
+}
+
+/** Bounded literal fill. The journal, rows and progress are atomic within
+ * PostgreSQL; the external authority anchors the expected effect before COMMIT.
  */
 export async function runExperimentalBackfillChunk(connectionString:string,approvalWire:string,signature:string,authority:DisposableDurableRecoveryAuthority,faultProxyPort?:number){
   assertLocalUrl(connectionString,faultProxyPort);
   const e=parseBackfill(approvalWire);
   if(typeof signature!=="string"||!/^[A-Za-z0-9_-]{86}$/.test(signature))return fail();
   const db=new Client({connectionString,connectionTimeoutMillis:4000,query_timeout:15000});
-  let transportFailed=false,dispatched=false;db.on("error",()=>{transportFailed=true;});
+  let transportFailed=false,dispatched=false,admitted=false,commitAcknowledged=false;db.on("error",()=>{transportFailed=true;});
   try{
     await db.connect();await db.query("BEGIN");
-    await db.query("SET LOCAL search_path=pg_catalog; SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='10s'");
+    await db.query("SET LOCAL search_path=pg_catalog; SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='10s'; SET LOCAL synchronous_commit=on; SET LOCAL TimeZone='UTC'; SET LOCAL DateStyle='ISO, YMD'");
     await db.query("SELECT pg_advisory_xact_lock(118033,301)");
     const t=await loadTrust(db),state=authority.authenticatedSnapshot();
     const keyBytes=Buffer.from(t.approval_key,"base64"),key=createPublicKey({key:keyBytes,format:"der",type:"spki"});
     if(hash(keyBytes)!==t.approval_key_digest||key.asymmetricKeyType!=="ed25519"||!verify(null,Buffer.from(approvalWire),key,Buffer.from(signature,"base64url"))||
-      state.pending||state.businessLease||state.epoch!==t.epoch||state.ledgerId!==t.ledger_id||state.installationId!==t.installation_id||state.databaseName!==t.database_name||
+      state.pending||state.businessLease||state.backfillLease||state.epoch!==t.epoch||state.ledgerId!==t.ledger_id||state.installationId!==t.installation_id||state.databaseName!==t.database_name||
       e.applicationId!==t.application_id||e.installationId!==t.installation_id||e.databaseName!==t.database_name||e.databaseOid!==t.database_oid||
-      e.epoch!==t.epoch||e.ledgerId!==state.ledgerId||e.authorityHead!==state.head||e.authoritySequence!==state.sequence)return fail();
+      e.epoch!==t.epoch||e.ledgerId!==state.ledgerId)return fail();
+    const recorded=state.backfillOperations?.find(op=>op.operationId===e.operationId);
+    const approvalDigest=backfillApprovalDigest(approvalWire,signature);
+    if(recorded?(recorded.outcome!=="COMMITTED"||recorded.approvalDigest!==approvalDigest):e.authorityHead!==state.head||e.authoritySequence!==state.sequence)return backfillRefusal("STALE_APPROVAL");
     const history=await verifyProvisioningHistory(db,t,state.provisioningOperations??[]);
     const active=(await db.query<{manifest:string;manifest_digest:string}>("SELECT manifest,manifest_digest FROM public.platform_schema_registry WHERE installation_id=$1",[t.installation_id])).rows[0];
     if(!active||active.manifest_digest!==e.revision||history.at(-1)?.revision_digest!==e.revision)return fail();
@@ -488,33 +533,112 @@ export async function runExperimentalBackfillChunk(connectionString:string,appro
       valueExpression="$3::jsonb";
     }else return fail();
     await verifyCatalog(db,t,physical);
-    const prior=(await db.query<{evidence:string;signature:string;affected:number;ids:string[]}>("SELECT evidence,signature,affected,ids FROM public.platform_schema_backfill_chunks_v1 WHERE operation_id=$1",[e.operationId])).rows[0];
+    const prior=await readBackfillReceipt(db,e),target=await readBackfillTarget(db,e,true),beforeTarget=backfillTargetDigest(e,target);
+    const latest=state.backfillOperations?.filter(op=>op.outcome==="COMMITTED"&&equal(targetKey(op),targetKey(e))).at(-1);
+    if(latest?latest.afterTarget!==beforeTarget:target!==undefined)return backfillRefusal("TARGET_DRIFT");
     if(prior){
-      if(prior.evidence!==approvalWire||prior.signature!==signature)return fail();
-      const complete=(await db.query<{complete:boolean}>("SELECT complete FROM public.platform_schema_backfill_targets_v1 WHERE installation_id=$1 AND revision_digest=$2 AND tenant_id=$3 AND resource_id=$4 AND column_name=$5",[t.installation_id,e.revision,e.tenantId,e.resourceId,e.column])).rows[0]?.complete??false;
-      await db.query("ROLLBACK");return {status:"ALREADY_COMMITTED" as const,affected:prior.affected,ids:prior.ids,complete};
+      if(!recorded||!target||backfillReceiptDigest(prior)!==recorded.receiptDigest)return backfillRefusal("JOURNAL_CONFLICT");
+      await db.query("ROLLBACK");return {status:"ALREADY_COMMITTED" as const,affected:prior.affected,ids:prior.ids,complete:target.complete};
     }
-    // One target admits exactly one value; progress only moves forward and a
-    // completed target can never be reopened or cleared.
-    await db.query("INSERT INTO public.platform_schema_backfill_targets_v1(installation_id,revision_digest,tenant_id,resource_id,column_name,value,admitted_evidence,admitted_signature) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING",[t.installation_id,e.revision,e.tenantId,e.resourceId,e.column,e.value,approvalWire,signature]);
-    const target=(await db.query<{value:string;complete:boolean}>("SELECT value,complete FROM public.platform_schema_backfill_targets_v1 WHERE installation_id=$1 AND revision_digest=$2 AND tenant_id=$3 AND resource_id=$4 AND column_name=$5 FOR UPDATE",[t.installation_id,e.revision,e.tenantId,e.resourceId,e.column])).rows[0];
-    if(!target)return backfillRefusal("CONFLICT");
-    if(target.complete)return backfillRefusal("COMPLETE");
-    if(target.value!==e.value)return backfillRefusal("CONFLICT");
+    if(recorded)return backfillRefusal("JOURNAL_CONFLICT");
+    if(target?.complete)return backfillRefusal("COMPLETE");
+    if(target&&target.value!==e.value)return backfillRefusal("CONFLICT");
     await db.query("SELECT set_config('vibress.application_id',$1,true),set_config('vibress.tenant_id',$2,true)",[e.applicationId,e.tenantId]);
     const q=qualified(t.namespace,resource.table),field=qi(column.name);
-    const updated=(await db.query<{id:string}>("WITH selected AS (SELECT id FROM "+q+" WHERE tenant_id=$1 AND "+field+" IS NULL ORDER BY id LIMIT $2 FOR UPDATE) UPDATE "+q+" d SET "+field+"="+valueExpression+" FROM selected s WHERE d.tenant_id=$1 AND d.id=s.id AND d."+field+" IS NULL RETURNING d.id::text AS id",[e.tenantId,e.limit,e.value])).rows;
-    const ids=updated.map(x=>x.id).sort();
-    await db.query("INSERT INTO public.platform_schema_backfill_chunks_v1(installation_id,revision_digest,operation_id,tenant_id,resource_id,column_name,evidence,signature,affected,ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[t.installation_id,e.revision,e.operationId,e.tenantId,e.resourceId,e.column,approvalWire,signature,ids.length,ids]);
-    await db.query("UPDATE public.platform_schema_backfill_targets_v1 SET chunks=chunks+1,affected_total=affected_total+$6,complete=$7,completed_at=CASE WHEN $7 THEN clock_timestamp() ELSE completed_at END,updated_at=clock_timestamp() WHERE installation_id=$1 AND revision_digest=$2 AND tenant_id=$3 AND resource_id=$4 AND column_name=$5",[t.installation_id,e.revision,e.tenantId,e.resourceId,e.column,ids.length,ids.length===0]);
-    await roleContract(db,t.installer_role,t.runtime_role,t.namespace);
-    if(!equal(state,authority.authenticatedSnapshot())||transportFailed)return fail();
+    const ids=(await db.query<{id:string}>("SELECT id::text FROM "+q+" WHERE tenant_id=$1 AND "+field+" IS NULL ORDER BY id LIMIT $2 FOR UPDATE",[e.tenantId,e.limit])).rows.map(x=>x.id);
+    const x=(await db.query<{xid:string;postmasterStart:string;at:string;value:string}>("SELECT pg_current_xact_id()::text AS xid, extract(epoch FROM pg_postmaster_start_time())::text AS \"postmasterStart\",clock_timestamp()::text AS at,"+(valueExpression==="$3"?"to_jsonb($1::text)::text":"($1::jsonb)::text")+" AS value",[e.value])).rows[0];
+    if(!x)return fail();
+    const complete=ids.length===0;
+    const after:BackfillTarget={value:e.value,admitted_evidence:target?.admitted_evidence??approvalWire,admitted_signature:target?.admitted_signature??signature,
+      chunks:(target?.chunks??0)+1,affected_total:String(BigInt(target?.affected_total??0)+BigInt(ids.length)),complete,completed_at:complete?x.at:null,updated_at:x.at};
+    const afterTarget=backfillTargetDigest(e,after),rowDigest=hash(JSON.stringify(ids.map(id=>({id,value:x.value}))));
+    const receiptDigest=backfillReceiptDigest({evidence:approvalWire,signature,affected:ids.length,ids});
+    if(!equal(t,await loadTrust(db))||!equal(state,authority.authenticatedSnapshot())||transportFailed)return fail();
+    const {value:_,limit:__,version:___,...scope}=e;
+    try{
+      authority.admitExperimentalBackfill({...scope,approvalDigest,receiptDigest,beforeTarget,afterTarget,rowDigest,
+        ids,systemIdentifier:t.system_identifier,timeline:t.timeline,xid:x.xid,postmasterStart:x.postmasterStart});
+    }catch(error){
+      // A poisoned or mismatched authority may have partially written the
+      // admission. Do not report a retryable rejection in that case.
+      try{authority.authenticatedSnapshot();}catch{throw new ExperimentalProvisioningUnknown();}
+      throw error;
+    }
+    admitted=true;authority.checkExperimentalBackfill(e.operationId,"AFTER_BACKFILL_ADMISSION");
+    if(!target)await db.query("INSERT INTO public.platform_schema_backfill_targets_v1(installation_id,revision_digest,tenant_id,resource_id,column_name,value,admitted_evidence,admitted_signature) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[...targetKey(e),e.value,approvalWire,signature]);
+    const updated=await db.query("UPDATE "+q+" SET "+field+"="+valueExpression+" WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND "+field+" IS NULL",[e.tenantId,ids,e.value]);
+    if(updated.rowCount!==ids.length)return backfillRefusal("ROWS");
+    await db.query("INSERT INTO public.platform_schema_backfill_chunks_v1(installation_id,revision_digest,tenant_id,resource_id,column_name,operation_id,evidence,signature,affected,ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[...targetKey(e),e.operationId,approvalWire,signature,ids.length,ids]);
+    await db.query("UPDATE public.platform_schema_backfill_targets_v1 SET chunks=chunks+1,affected_total=affected_total+$6,complete=$7,completed_at=CASE WHEN $7 THEN $8::timestamptz ELSE completed_at END,updated_at=$8::timestamptz WHERE installation_id=$1 AND revision_digest=$2 AND tenant_id=$3 AND resource_id=$4 AND column_name=$5",[...targetKey(e),ids.length,complete,x.at]);
+    const written=await readBackfillReceipt(db,e);
+    if(!written||backfillReceiptDigest(written)!==receiptDigest||backfillTargetDigest(e,await readBackfillTarget(db,e))!==afterTarget||await backfillRowDigest(db,q,e,ids)!==rowDigest||!equal(t,await loadTrust(db))||transportFailed)return backfillRefusal("PRECOMMIT_DRIFT");
+    authority.checkExperimentalBackfill(e.operationId,"BEFORE_BACKFILL_COMMIT");
     dispatched=true;if((await db.query("COMMIT")).command!=="COMMIT"||transportFailed)throw new ExperimentalProvisioningUnknown();
+    commitAcknowledged=true;authority.settleExperimentalBackfill(e.operationId,"COMMITTED");
     return {status:"COMMITTED" as const,affected:ids.length,ids,complete:ids.length===0};
   }catch(error){
-    if(dispatched){if(!authority.authenticatedSnapshot().pending)authority.beginRecovery();throw new ExperimentalProvisioningUnknown();}
-    await db.query("ROLLBACK").catch(()=>undefined);throw error;
+    if(dispatched){
+      // A failed external outcome write is handled by anchored restart; never
+      // reverse a DB outcome or overwrite an unconfirmed ledger append.
+      if(!commitAcknowledged)try{authority.settleExperimentalBackfill(e.operationId,"UNCERTAIN");}catch{/* recovery remains mandatory */}
+      throw new ExperimentalProvisioningUnknown();
+    }
+    const rolledBack=await db.query("ROLLBACK").then(r=>r.command==="ROLLBACK"&&!transportFailed,()=>false);
+    if(admitted){
+      try{authority.settleExperimentalBackfill(e.operationId,rolledBack?"ROLLED_BACK":"UNCERTAIN");}catch{throw new ExperimentalProvisioningUnknown();}
+      if(!rolledBack)throw new ExperimentalProvisioningUnknown();
+    }
+    throw error;
   }finally{await db.end().catch(()=>undefined);}
+}
+
+/** Collect only observed outcomes from a quiesced physical database. A missing
+ * receipt on a new timeline is not rollback, even if an XID was reused.
+ */
+export async function collectExperimentalBackfillOutcome(db:ClientBase,a:ExperimentalBackfillOperation,operations:readonly HistoryOperation[]){
+  if(process.env.NODE_ENV!=="test"||a.outcome!=="UNCERTAIN")return backfillRefusal("OUTCOME_UNPROVEN");
+  const id=await identity(db);
+  if(!id.superuser||id.name!==a.databaseName||id.oid!==a.databaseOid)return backfillRefusal("RECOVERY_SCOPE");
+  const fence=async()=>{
+    const p=(await db.query<{allow:boolean;others:number;prepared:number;system:string;timeline:number;postmasterStart:string}>("SELECT d.datallowconn AS allow,(SELECT count(*)::int FROM pg_stat_activity WHERE datid=d.oid AND pid<>pg_backend_pid()) AS others,(SELECT count(*)::int FROM pg_prepared_xacts WHERE database=current_database()) AS prepared,(pg_control_system()).system_identifier::text AS system,(pg_control_checkpoint()).timeline_id AS timeline,extract(epoch FROM pg_postmaster_start_time())::text AS \"postmasterStart\" FROM pg_database d WHERE d.datname=current_database()")).rows[0];
+    if(!p||p.allow||p.others||p.prepared||p.system!==a.systemIdentifier||p.timeline<a.timeline)return backfillRefusal("RECOVERY_FENCE");
+    return p;
+  };
+  await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  try{
+    await db.query("SET LOCAL search_path=pg_catalog; SET LOCAL statement_timeout='10s'; SET LOCAL TimeZone='UTC'; SET LOCAL DateStyle='ISO, YMD'");
+    const before=await fence();
+    const trusts=(await db.query<Trust>("SELECT * FROM public.platform_schema_installation_trust_v1")).rows,t=trusts[0];
+    if(trusts.length!==1||!t||t.revoked||t.profile!==PROVISIONING_PROFILE||t.database_name!==a.databaseName||t.database_oid!==a.databaseOid||t.installation_id!==a.installationId||
+      t.application_id!==a.applicationId||t.ledger_id!==a.ledgerId||t.epoch!==a.epoch||t.system_identifier!==a.systemIdentifier||t.timeline!==a.timeline||t.namespace!==provisioningNamespace(scopeOf(t)))return backfillRefusal("RECOVERY_SCOPE");
+    await roleContract(db,t.installer_role,t.runtime_role,t.namespace);
+    const history=await verifyProvisioningHistory(db,t,operations),last=history.at(-1);
+    const registry=(await db.query<{manifest:string;manifest_digest:string}>("SELECT manifest,manifest_digest FROM public.platform_schema_registry WHERE installation_id=$1",[a.installationId])).rows[0];
+    if(!last||!registry||last.revision_digest!==a.revision||registry.manifest_digest!==a.revision||registry.manifest!==last.manifest)return backfillRefusal("RECOVERY_SCOPE");
+    const physical=compileProvisioningContract(parseSchemaManifest(JSON.parse(last.manifest)),scopeOf(t));
+    const r=physical.resources.find(resource=>resource.id===a.resourceId);
+    if(!r||r.ownership!=="tenant"||!r.columns.some(column=>column.name===a.column)||physical.digest!==a.physicalDigest)return backfillRefusal("RECOVERY_SCOPE");
+    await verifyCatalog(db,t,physical);
+    const receipt=await readBackfillReceipt(db,a);
+    const target=backfillTargetDigest(a,await readBackfillTarget(db,a)),q=qualified(t.namespace,r.table);
+    // This observer is for the original execution only. Historical retention
+    // and rewind on PITR require a separate checkpoint and lineage proof.
+    if(before.timeline!==a.timeline||before.postmasterStart!==a.postmasterStart)return backfillRefusal("OUTCOME_UNPROVEN");
+    const status=(await db.query<{status:string|null}>("SELECT pg_xact_status($1::xid8) AS status",[a.xid])).rows[0]?.status??null;
+    let outcome:"COMMITTED"|"ROLLED_BACK";
+    if(receipt){
+      if(backfillReceiptDigest(receipt)!==a.receiptDigest||target!==a.afterTarget||await backfillRowDigest(db,q,a,a.ids)!==a.rowDigest||status!=="committed")return backfillRefusal("OUTCOME_UNPROVEN");
+      outcome="COMMITTED";
+    }else{
+      if(status!=="aborted"||target!==a.beforeTarget)return backfillRefusal("OUTCOME_UNPROVEN");
+      await backfillRowDigest(db,q,a,a.ids,true);
+      outcome="ROLLED_BACK";
+    }
+    await db.query("SELECT pg_stat_clear_snapshot()");
+    if(!equal(before,await fence()))return backfillRefusal("RECOVERY_FENCE");
+    await db.query("COMMIT");
+    return {version:1,operationId:a.operationId,outcome,approvalDigest:a.approvalDigest,receiptDigest:receipt?a.receiptDigest:null,targetDigest:target,systemIdentifier:before.system,databaseOid:id.oid,timeline:before.timeline,postmasterStart:before.postmasterStart,xidStatus:status};
+  }catch(error){await db.query("ROLLBACK").catch(()=>undefined);throw error;}
 }
 
 export interface ExperimentalRenameApproval{

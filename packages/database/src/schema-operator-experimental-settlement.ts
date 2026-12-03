@@ -22,7 +22,7 @@ export interface DomainSettlement{
 
 export async function settleExperimentalDomains(db:ClientBase,authority:DisposableDurableRecoveryAuthority):Promise<DomainSettlement>{
   const state=authority.authenticatedSnapshot();
-  if(state.pending||state.businessLease)return refusal("STATE");
+  if(state.pending||state.businessLease||state.backfillLease)return refusal("STATE");
   await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   try{
     const trust=(await db.query<{installation_id:string;application_id:string;database_name:string;epoch:string;ledger_id:string;revoked:boolean;approval_key:string}>(
