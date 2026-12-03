@@ -10,7 +10,11 @@
     "https://github.com/vibress/vibress/issues/154#issuecomment-7368435279",
     "https://github.com/vibress/vibress/issues/160#issuecomment-7368435875",
     "https://github.com/vibress/vibress/issues/148#issuecomment-7368436568",
-    "https://github.com/vibress/vibress/issues/165#issuecomment-7368437323"
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7368437323",
+    "https://github.com/vibress/vibress/issues/197#issuecomment-7381297301",
+    "https://github.com/vibress/vibress/issues/154#issuecomment-7381298257",
+    "https://github.com/vibress/vibress/issues/160#issuecomment-7381299084",
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7381299936"
   ],
   "entries": [
     {
@@ -366,6 +370,53 @@
         {"paths":"tests/integration/media-object-validation.test.ts","passed":2,"skipped":0,"logSha256":"821005955c7d5faf51f5fe8d765cba5c48cc3143aeeef966819ae5ebb811e3bb"}
       ],
       "notes": "Only the workflow selection excluded Batch 03. Media used a real loopback S3-compatible Silo (RELEASE.2026-09-16T00-00-00Z, image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46) and an ephemeral fixture encryption key. Two setup attempts exited 1 before a passing suite: wrong workspace for AWS SDK resolution and missing fixture encryption key. The successful run verifies direct and multipart object/receipt validation; does not validate legacy media cutover. Privilege evidence is not D-03 owner-policy acceptance."
+    },
+    {
+      "id": "P02-PACKED-EXTERNAL-CRM-AND-SDK",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m07-external-crm-e2e.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Isolated Linux arm64 Node 24.22.3/pnpm 11.22.0; PostgreSQL 16.16 and Redis 7.4.12; network none; no mounts",
+      "counts": {"files":1,"testsPassed":2,"packedSdkTarball":true,"externalTemporaryConsumer":true},
+      "logSha256": "43da84f42ed1c9bdf80ed0536f7a860f71011a01fb3ddfda66f9204c9693c3c6",
+      "notes": "Packs the private SDK, compiles the consumer outside monorepo using the tarball, preserves handwritten files through SDK ABI upgrade, and tests a fake Fastify handler/queue. Those handlers are not authenticated application CRUD or an actual worker, and the repo inventory still reports 0 public/publishable packages. Not public package acceptance."
+    },
+    {
+      "id": "P02-PLUGIN-SDK-AND-API-CONSUMER-UNIT",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "pnpm --filter @vibress/plugin-sdk test; pnpm --filter @vibress/m04-consumer-tests test",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"pluginSdkTests":32,"pluginSdkFiles":8,"consumerTests":22,"consumerFiles":2},
+      "logSha256": {"pluginSdk":"2faf559694cd6f3accd423bf241340215644e488316968e7d85e86e3db80eb39","consumer":"a70a06db6ea85b149dcc47f62022ddbfeded99cd28e31b6485338fc20dead4a3"},
+      "notes": "M04 consumer test package identifies its fixture as mock-only. External package archive and true HTTP/API/browser assertions are assessed separately."
+    },
+    {
+      "id": "P02-NATIVE-ADMIN-REAL-CHROMIUM-API-PG16",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "PLAYWRIGHT_SKIP_WEBSERVER=1 DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:55432/vibress REDIS_URL=redis://127.0.0.1:56379 pnpm exec playwright test --config playwright.config.ts tests/e2e/native-admin-lms-real-e2e.test.ts --reporter=line",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "macOS host Node 24.22.3, Playwright 1.64.0/Chromium; dedicated loopback-only disposable PostgreSQL 16.16 arm64 image sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d and Redis 7.4.12 image sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe; actual API process, Admin Vite UI and PG; temp test DB dropped by fixture",
+      "counts": {"testsPassed":7,"testsFailed":0,"scenarios":["Arabic RTL native LMS view","draft/edit/publish lifecycle","CAS concurrency","publication isolation","server-side session revocation","stored XSS denial","keyboard and responsive viewport"]},
+      "logSha256": "27e8ab59d0569730c4cfdc22304752062fc1a5ed780f37607101caac223db993",
+      "notes": "Genuine Chromium -> Admin UI -> separately spawned API -> PG16 E2E. Not public CMS/member Portal browser acceptance, screen-reader/manual WCAG evidence, or production distribution-image proof. An initial setup attempt failed due a missing built private plugin-SDK dist module; built the private package, reran the exact test and all seven cases passed. No test-source edits."
+    },
+    {
+      "id": "P02-PG16-API-INJECT-PERFORMANCE-SMOKE",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false apps/api/src/__tests__/performance-baseline.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Isolated Linux arm64 Node 24.22.3/pnpm 11.22.0; PG16.16/Redis 7.4.12; API in-process Fastify inject, serial requests",
+      "counts": {"testsPassed":4,"testsFailed":0,"publicReadSamples":50,"searchSamples":50,"authenticatedMutationSamples":20,"percentilesMs":{"publicRead":{"p50":8,"p95":17,"p99":26},"search":{"p50":3,"p95":3,"p99":8},"mutation":{"p50":7,"p95":10,"p99":16}}},
+      "logSha256": "0c663b1a90659b113a293cdef6da0b6ac586ca99ff2432af4f7958d1a1d77f8a",
+      "notes": "Latency percentiles are reconstructed from the saved per-request structured API duration logs (integer ms; nearest-rank), not printed by the test. No concurrent throughput, CPU/memory, pool saturation, backlog, storage, or sustained soak. Not production capacity evidence. One earlier attempt exited 1 because Redis was not started; corrected isolated rerun passed."
     },
     {
       "id": "P02-SIGNED-HOST-AND-LOOPBACK-OIDC",

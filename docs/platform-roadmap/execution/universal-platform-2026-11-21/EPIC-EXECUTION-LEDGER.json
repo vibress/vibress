@@ -3430,7 +3430,8 @@
         ],
         "testNames": [
           "tests/unit/schema-operator-experimental-deadline.test.ts",
-          "tests/integration/platform-schema-migration-operator.test.ts"
+          "tests/integration/platform-schema-migration-operator.test.ts",
+          "tests/integration/m03-normative-infrastructure.test.ts J08: reference API/Worker artifact and old job compatibility (see LOCAL-VERIFICATION-REGISTER.json)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
@@ -5134,7 +5135,7 @@
         ],
         "testNames": [
           "tests/integration/plugin-upgrade-plans-schema.test.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (packed SDK external CRM; 2 passed on local checkpoint 389d5ba7; fixture routes are Fastify, not authenticated real app CRUD)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5185,7 +5186,8 @@
         ],
         "testNames": [
           "tests/integration/documentation-truth.test.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (packed SDK quickstart/upgrade contract; 2 passed on local checkpoint 389d5ba7)",
+          "packages/plugin-sdk/src/__tests__ (32 passed); packages/m04-consumer-tests/src (22 passed, mock-only)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5281,7 +5283,8 @@
         "testNames": [
           "tests/integration/platform-reference-app.test.ts",
           "tests/e2e-platform/reference-app.spec.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (2 passed; packed SDK and mock route fixture)",
+          "tests/e2e/native-admin-lms-real-e2e.test.ts (7 passed; actual API/PG16/Admin Chromium path; local checkpoint 389d5ba7)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5387,7 +5390,8 @@
         "testNames": [
           "tests/integration/platform-reference-app.test.ts",
           "tests/e2e-platform/reference-app.spec.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (packed SDK; local checkpoint 389d5ba7)",
+          "tests/e2e/native-admin-lms-real-e2e.test.ts (7 passed for native Admin plugin surface; not full public CMS/member Portal app)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5584,7 +5588,8 @@
         "testNames": [
           "packages/observability/src/__tests__/representative-load-benchmark.test.ts",
           "tests/integration/full-installation-dr.test.ts",
-          "tests/integration/m08-production-staging-closure.test.ts"
+          "tests/integration/m08-production-staging-closure.test.ts",
+          "apps/api/src/__tests__/performance-baseline.test.ts (4 passed; 50/50/20 serial API samples, local checkpoint 389d5ba7; p50/p95/p99 in LOCAL-VERIFICATION-REGISTER.json; no capacity/soak claim)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
