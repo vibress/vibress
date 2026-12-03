@@ -83,6 +83,7 @@ export const ARTIFACTS = [
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-STATIC-LOG.txt",
+  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-TRUST-BOUNDARY-RECHECK-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-OWNER-DECISION.md",

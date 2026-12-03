@@ -255,11 +255,11 @@
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-      "sha256": "76e64fba6c5226ecb3ff14a5d55bb4ddb81760447c82893cc12adc0819ea2e8e"
+      "sha256": "bc4fec9bebba2e20a1e30016acc72f9fc6bcad7a5a66a75d77015d3ae5622cf7"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
-      "sha256": "b5e3c721003b544d266657a5517a09ea6760eac2d521c4f4047225f7ef1b427a"
+      "sha256": "0d7c42304292a9d89f7517ed6b316c619cf121671368ce647f654332f37f984b"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt",
@@ -268,6 +268,10 @@
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-STATIC-LOG.txt",
       "sha256": "02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf"
+    },
+    {
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-TRUST-BOUNDARY-RECHECK-LOG.txt",
+      "sha256": "30ee455db07824a359d3a6d76b39ff84ede029298997ed8714a5a273987a1a39"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",

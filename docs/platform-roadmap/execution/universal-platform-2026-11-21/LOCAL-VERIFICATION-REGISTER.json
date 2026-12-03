@@ -468,6 +468,20 @@
       "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "logSha256": "02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf"},
       "evidence": "M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
       "notes": "Proves proof schema/signature/freshness/current-head and retained S3 version/CAS semantics, including refusal of historical signed-head replay. Does not inspect actual PostgreSQL PITR/WAL, bind a real external operation ledger, wire supported IAM/operator/fencing/transactional repair, or meet D-02/P01 acceptance. No Agent 06 review was obtained. Repository engine requests Node >=24.22.3 <25; test host was Node 26.13.0."
+    },
+    {
+      "id": "M03-D02-A-TRUST-BOUNDARY-RECHECK",
+      "candidateSha": "3f55ae9af862d86c61ce217a93654f311418d9c7",
+      "candidateTree": "1ee66ae08ec175c279d28e11f4e8734eda145273",
+      "command": "RECOVERY_AUTHORITY_S3_DISPOSABLE=YES RECOVERY_AUTHORITY_S3_ENDPOINT=http://127.0.0.1:<ephemeral-port> pnpm exec vitest run --config vitest.recovery-authority.config.mjs; targeted package typechecks and ESLint (fresh local Silo)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 24.22.3/pnpm 11.22.0; disposable loopback Silo image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46; versioning enabled, default 10-year COMPLIANCE retention; container removed after run",
+      "counts": {"files": 2, "contractTests": 16, "realObjectStoreTests": 3, "testsPassed": 19, "testsFailed": 0},
+      "logSha256": "30ee455db07824a359d3a6d76b39ff84ede029298997ed8714a5a273987a1a39",
+      "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "gitDiffCheck": "PASS"},
+      "evidence": "M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
+      "notes": "Bounded proof-authority trust hardening only: controller-signature binding, fail-closed caller-claims path outside tests, retained full event-chain/orphan/fork checks, and one-winner concurrent CAS. Does not implement a restore-controller collector or independently inspect physical backup/WAL/PITR facts, does not bind the real BACKFILL ledger, and does not implement supported forward repair or establish D-02/P01 acceptance. No Agent 06 review was requested or obtained."
     }
   ],
   "independentSessions": [

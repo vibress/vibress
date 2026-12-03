@@ -1,0 +1,31 @@
+Candidate: 3f55ae9af862d86c61ce217a93654f311418d9c7
+Tree: 1ee66ae08ec175c279d28e11f4e8734eda145273
+Node v24.22.3 pnpm 11.22.0
+
+ RUN  v4.1.12 /Users/abdullahzaher/vibress-production-go
+
+
+ Test Files  2 passed (2)
+      Tests  19 passed (19)
+   Start at  21:58:59
+   Duration  443ms (transform 77ms, setup 0ms, import 139ms, tests 304ms, environment 0ms)
+
+$ tsc --noEmit
+$ tsc --noEmit
+$ tsc --noEmit
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+RESULT: PASS
