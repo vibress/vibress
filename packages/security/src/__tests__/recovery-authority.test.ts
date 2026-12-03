@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ObjectStoreRecoveryAuthority,
   recoveryTimelineAncestryDigest,
+  signRestoreControllerObservation,
   type RecoveryAuthorityObjectStore,
   type RecoveryAuthorityScope,
   type RecoveryProofExpectation,
@@ -20,6 +21,28 @@ class CasStore implements RecoveryAuthorityObjectStore {
     if (!value) return null;
     if (value.body.length > maxBytes) throw Error("object exceeds bound");
     return { body: Buffer.from(value.body), etag: value.etag };
+  }
+  async listVersionedObjectKeys(prefix: string, maxKeys: number) {
+    if (this.unavailable) throw Error("store unavailable");
+    const keys = [...this.histories.keys()].filter(key => key.startsWith(prefix)).sort();
+    if (keys.length > maxKeys) throw Error("key listing exceeds bound");
+    return keys;
+  }
+  injectObject(key: string, body: Buffer) {
+    const etag = digest(body);
+    const value = { body: Buffer.from(body), etag };
+    this.objects.set(key, value);
+    this.histories.set(key, [value]);
+    this.latestIndexes.set(key, 0);
+  }
+  removeObject(key: string) {
+    this.objects.delete(key);
+    this.histories.delete(key);
+    this.latestIndexes.delete(key);
+  }
+  removePrefix(prefix: string) {
+    const key = [...this.histories.keys()].find(candidate => candidate.startsWith(prefix));
+    if (key) this.removeObject(key);
   }
   async readVersionedObjectHistory(key: string, maxBytes: number, maxVersions: number) {
     if (this.unavailable) throw Error("store unavailable");
@@ -52,6 +75,7 @@ class CasStore implements RecoveryAuthorityObjectStore {
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const keys = generateKeyPairSync("ed25519");
+const controllerKeys = generateKeyPairSync("ed25519");
 const identity = { installationId: "recovery_test", applicationId: "recovery_app", databaseName: "vibress_s03_recovery_test",
   databaseOid: "16384", systemIdentifier: "7462947215531099123", postgresMajor: 16 as const };
 const ledgerId = randomUUID();
@@ -84,6 +108,42 @@ const expectation = (challenge: string, overrides: Partial<RecoveryProofExpectat
 });
 
 describe("self-hostable object-store recovery authority contract", () => {
+  it("issues only controller-authenticated proofs outside test-only claim injection", async () => {
+    const store = new CasStore();
+    const controllerKeyId = digest(controllerKeys.publicKey.export({ type: "spki", format: "der" }));
+    const controllerScope = { ...scope, restoreControllerKeyId: controllerKeyId };
+    const authority = new ObjectStoreRecoveryAuthority(store, controllerScope, keys.privateKey, keys.publicKey,
+      "vibress/recovery/v1", controllerKeys.publicKey);
+    await authority.initialize();
+    const challenge = authority.createChallenge();
+    const claimSet = claims();
+    const now = Date.now();
+    const observation = signRestoreControllerObservation({
+      version: 1, controllerId: "restore_controller", challenge, issuedAt: now, expiresAt: now + 30_000,
+      claims: claimSet,
+      backupVerification: { verifier: "pg_verifybackup", succeeded: true, manifestSha256: claimSet.backup.sha256 },
+      restoreVerification: { databaseName: identity.databaseName, databaseOid: identity.databaseOid, systemIdentifier: identity.systemIdentifier,
+        timeline: claimSet.restore.restoredTimeline, isInRecovery: false, replayedToLsn: claimSet.restore.replayedToLsn,
+        targetName: claimSet.restore.targetName, targetLsn: claimSet.restore.targetLsn },
+      ledgerVerification: { ledgerId: claimSet.ledger.ledgerId, sequence: claimSet.ledger.sequence, head: claimSet.ledger.head,
+        operationId: claimSet.operation.operationId, planDigest: claimSet.operation.planDigest,
+        expectedRowsDigest: claimSet.operation.expectedRowsDigest, receiptDigest: claimSet.operation.receiptDigest,
+        progressDigest: claimSet.operation.progressDigest },
+    }, controllerKeys.privateKey);
+    const proof = await authority.issueProofFromControllerObservation(challenge, observation);
+    expect(await authority.verifyProof(proof, expectation(challenge))).toBeDefined();
+    await expect(authority.issueProofFromControllerObservation(challenge, { ...observation, claims: { ...claimSet, ledger: { ...claimSet.ledger, head: digest("substituted") } } }))
+      .rejects.toThrow("CONTROLLER_OBSERVATION_SIGNATURE");
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      await expect(authority.issueProof(authority.createChallenge(), claims())).rejects.toThrow("UNTRUSTED_CALLER_CLAIMS");
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
+    }
+  });
+
   it("issues a challenge-bound proof and revalidates it against live external CAS head after provider restart", async () => {
     const store = new CasStore();
     const authority = new ObjectStoreRecoveryAuthority(store, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
@@ -127,6 +187,45 @@ describe("self-hostable object-store recovery authority contract", () => {
     await authority.revoke();
     await expect(authority.verifyProof(proof, expectation(challenge))).rejects.toThrow("STALE_REPLAYED_OR_REVOKED");
     await expect(authority.issueProof(authority.createChallenge(), claims(randomUUID(), randomUUID()))).rejects.toThrow("REVOKED");
+  });
+
+  it("refuses missing event history and orphaned/forked sequence events", async () => {
+    const prefix = `vibress/recovery/v1/${identity.installationId}/events/`;
+    const missingStore = new CasStore();
+    const missingAuthority = new ObjectStoreRecoveryAuthority(missingStore, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await missingAuthority.initialize();
+    const challenge = missingAuthority.createChallenge();
+    const proof = await missingAuthority.issueProof(challenge, claims());
+    missingStore.removePrefix(`${prefix}${String(proof.authoritySequence).padStart(12, "0")}-`);
+    await expect(missingAuthority.verifyProof(proof, expectation(challenge))).rejects.toThrow("AUTHORITY_EVENT_MISSING_OR_CHANGED");
+
+    const forkStore = new CasStore();
+    const forkAuthority = new ObjectStoreRecoveryAuthority(forkStore, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await forkAuthority.initialize();
+    const forkChallenge = forkAuthority.createChallenge();
+    const forkProof = await forkAuthority.issueProof(forkChallenge, claims());
+    forkStore.injectObject(`${prefix}000000003-${digest("orphan")}.json`, Buffer.from("{}"));
+    await expect(forkAuthority.verifyProof(forkProof, expectation(forkChallenge))).rejects.toThrow("EVENT_HISTORY_INCOMPLETE_OR_FORKED");
+  });
+
+  it("serializes concurrent authority writers with head CAS before appending events", async () => {
+    const store = new CasStore();
+    const authority = new ObjectStoreRecoveryAuthority(store, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await authority.initialize();
+    const firstChallenge = authority.createChallenge();
+    const secondChallenge = authority.createChallenge();
+    const firstEpoch = randomUUID();
+    const secondEpoch = randomUUID();
+    const outcomes = await Promise.allSettled([
+      authority.issueProof(firstChallenge, claims(initialEpoch, firstEpoch)),
+      authority.issueProof(secondChallenge, claims(initialEpoch, secondEpoch)),
+    ]);
+    expect(outcomes.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(outcomes.filter(result => result.status === "rejected")).toHaveLength(1);
+    const winner = outcomes.find(result => result.status === "fulfilled");
+    if (winner?.status !== "fulfilled") throw new Error("expected one authority winner");
+    const challenge = winner.value.challenge;
+    await expect(authority.verifyProof(winner.value, expectation(challenge, { previousEpoch: initialEpoch }))).resolves.toBeDefined();
   });
 
   it("detects a signed historical head replayed as the current object-store version", async () => {

@@ -7,12 +7,14 @@ const SCOPE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const PG_LSN = /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/;
 const MAX_PROOF_AGE_MS = 5 * 60_000;
 const MAX_OBJECT_BYTES = 128 * 1024;
+const MAX_AUTHORITY_EVENTS = 10_000;
 
 /** Minimal capability contract implemented by the supported S3 storage adapter. */
 export interface RecoveryAuthorityObjectStore {
   readConditionalObject(key: string, maxBytes: number): Promise<{ body: Buffer; etag: string } | null>;
   putConditionalObject(input: { key: string; body: Buffer; contentType?: string; contentLength?: number }, expectedEtag: string | null): Promise<{ etag?: string }>;
   readVersionedObjectHistory(key: string, maxBytes: number, maxVersions: number): Promise<Array<{ body: Buffer; etag: string; versionId: string; isLatest: boolean; retainUntil: Date; retentionMode: "GOVERNANCE" | "COMPLIANCE" }>>;
+  listVersionedObjectKeys(prefix: string, maxKeys: number): Promise<string[]>;
 }
 
 export interface RecoveryDatabaseIdentity {
@@ -77,12 +79,33 @@ export interface RecoveryProofClaims {
 export interface SignedRecoveryProof extends RecoveryProofClaims {
   readonly signature: string;
 }
+export type RecoveryProofInput = Omit<RecoveryProofClaims, "version" | "issuerId" | "keyId" | "challenge" | "issuedAt" | "expiresAt" | "authoritySequence" | "authorityHead">;
+export interface RestoreControllerObservation {
+  readonly version: 1;
+  readonly controllerId: string;
+  readonly challenge: string;
+  readonly issuedAt: number;
+  readonly expiresAt: number;
+  readonly claims: RecoveryProofInput;
+  readonly backupVerification: { readonly verifier: "pg_verifybackup"; readonly succeeded: true; readonly manifestSha256: string };
+  readonly restoreVerification: {
+    readonly databaseName: string; readonly databaseOid: string; readonly systemIdentifier: string;
+    readonly timeline: number; readonly isInRecovery: false; readonly replayedToLsn: string;
+    readonly targetName: string; readonly targetLsn: string;
+  };
+  readonly ledgerVerification: {
+    readonly ledgerId: string; readonly sequence: number; readonly head: string; readonly operationId: string;
+    readonly planDigest: string; readonly expectedRowsDigest: string; readonly receiptDigest: string; readonly progressDigest: string;
+  };
+  readonly signature: string;
+}
 export interface RecoveryAuthorityScope {
   readonly identity: RecoveryDatabaseIdentity;
   readonly issuerId: string;
   readonly keyId: string;
   readonly ledgerId: string;
   readonly initialEpoch: string;
+  readonly restoreControllerKeyId?: string;
 }
 export interface RecoveryProofExpectation {
   readonly challenge: string;
@@ -192,6 +215,16 @@ function claimsForSigning(claims: RecoveryProofClaims): RecoveryProofClaims {
 }
 function proofMessage(claims: RecoveryProofClaims): Buffer { return Buffer.from(stable(["VIBRESS-TRUSTED-RECOVERY-PROOF-V1", claimsForSigning(claims)])); }
 function headMessage(head: AuthorityHead): Buffer { return Buffer.from(stable(["VIBRESS-RECOVERY-AUTHORITY-HEAD-V1", head])); }
+function controllerMessage(observation: Omit<RestoreControllerObservation, "signature">): Buffer {
+  return Buffer.from(stable(["VIBRESS-TRUSTED-RESTORE-CONTROLLER-OBSERVATION-V1", observation]));
+}
+export function signRestoreControllerObservation(
+  observation: Omit<RestoreControllerObservation, "signature">,
+  privateKey: KeyObject,
+): RestoreControllerObservation {
+  if (privateKey.type !== "private" || privateKey.asymmetricKeyType !== "ed25519") fail("CONTROLLER_SIGNING_KEY");
+  return { ...observation, signature: sign(null, controllerMessage(observation), privateKey).toString("base64url") };
+}
 function proofHash(proof: SignedRecoveryProof): string { return sha(Buffer.concat([proofMessage(proof), Buffer.from(proof.signature)])); }
 function signHead(value: AuthorityHead, key: KeyObject): SignedHead { return { value, signature: sign(null, headMessage(value), key).toString("base64url") }; }
 function validateHead(value: unknown, publicKey: KeyObject, scope: RecoveryAuthorityScope): value is SignedHead {
@@ -223,20 +256,82 @@ export class ObjectStoreRecoveryAuthority {
     private readonly privateKey: KeyObject,
     publicKey: KeyObject,
     prefix: string,
+    private readonly restoreControllerPublicKey?: KeyObject,
   ) {
     if (privateKey.type !== "private" || privateKey.asymmetricKeyType !== "ed25519" ||
         publicKey.type !== "public" || publicKey.asymmetricKeyType !== "ed25519" ||
         typeof store.readConditionalObject !== "function" || typeof store.putConditionalObject !== "function" ||
-        typeof store.readVersionedObjectHistory !== "function" ||
+        typeof store.readVersionedObjectHistory !== "function" || typeof store.listVersionedObjectKeys !== "function" ||
         !validIdentity(scope.identity) || !IDENT.test(scope.issuerId) || !UUID.test(scope.ledgerId) ||
         !UUID.test(scope.initialEpoch) || !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,180}$/.test(prefix)) fail("CONFIGURATION");
     this.publicKey = publicKey;
     this.keyId = sha(publicKey.export({ type: "spki", format: "der" }));
     if (scope.keyId !== this.keyId) fail("PINNED_KEY_ID");
+    if (restoreControllerPublicKey && (restoreControllerPublicKey.type !== "public" || restoreControllerPublicKey.asymmetricKeyType !== "ed25519" ||
+        scope.restoreControllerKeyId !== sha(restoreControllerPublicKey.export({ type: "spki", format: "der" })))) fail("PINNED_CONTROLLER_KEY_ID");
     this.prefix = prefix.replace(/\/+$/, "");
   }
   private get headKey(): string { return `${this.prefix}/${this.scope.identity.installationId}/head.json`; }
-  private eventKey(sequence: number, digest: string): string { return `${this.prefix}/${this.scope.identity.installationId}/events/${String(sequence).padStart(12,"0")}-${digest}.json`; }
+  private get eventPrefix(): string { return `${this.prefix}/${this.scope.identity.installationId}/events/`; }
+  private eventKey(sequence: number, digest: string): string { return `${this.eventPrefix}${String(sequence).padStart(12,"0")}-${digest}.json`; }
+  private async verifyEventHistory(head: AuthorityHead): Promise<void> {
+    if (head.sequence > MAX_AUTHORITY_EVENTS) return fail("AUTHORITY_HISTORY_LIMIT");
+    const keys = await this.store.listVersionedObjectKeys(this.eventPrefix, MAX_AUTHORITY_EVENTS);
+    if (keys.length !== head.sequence) return fail("EVENT_HISTORY_INCOMPLETE_OR_FORKED");
+    const eventKeys = new Map<number, string>();
+    for (const key of keys) {
+      if (!key.startsWith(this.eventPrefix)) return fail("EVENT_HISTORY_KEY");
+      const parsedKey = /^(\d{12})-([0-9a-f]{64})\.json$/.exec(key.slice(this.eventPrefix.length));
+      if (!parsedKey) return fail("EVENT_HISTORY_KEY");
+      const sequence = Number(parsedKey[1]);
+      if (sequence < 1 || sequence > head.sequence || eventKeys.has(sequence)) return fail("EVENT_HISTORY_SEQUENCE_FORK");
+      eventKeys.set(sequence, key);
+    }
+    let previousHash: string | null = null;
+    let activeEpoch = this.scope.initialEpoch;
+    let latestProofHash: string | null = null;
+    let revoked = false;
+    let finalHash = "";
+    for (let sequence = 1; sequence <= head.sequence; sequence += 1) {
+      const key = eventKeys.get(sequence);
+      if (!key) return fail("EVENT_HISTORY_SEQUENCE_FORK");
+      const match = /^(\d{12})-([0-9a-f]{64})\.json$/.exec(key.slice(this.eventPrefix.length));
+      if (!match || match[1] !== String(sequence).padStart(12, "0")) return fail("EVENT_HISTORY_KEY");
+      const versions = await this.store.readVersionedObjectHistory(key, MAX_OBJECT_BYTES, 2);
+      if (versions.length !== 1 || !versions[0]!.isLatest || versions[0]!.retentionMode !== "COMPLIANCE" ||
+          versions[0]!.retainUntil.getTime() <= Date.now() || sha(versions[0]!.body) !== match[2]) return fail("EVENT_HISTORY_NOT_IMMUTABLE");
+      const eventHash = sha(versions[0]!.body);
+      let raw: unknown;
+      try { raw = JSON.parse(versions[0]!.body.toString("utf8")); } catch { return fail("MALFORMED_EVENT_HISTORY"); }
+      if (!isObject(raw) || raw.version !== 1 || raw.sequence !== sequence || typeof raw.type !== "string") return fail("EVENT_HISTORY_SEQUENCE");
+      if (sequence === 1) {
+        if (previousHash !== null || !exactKeys(raw, ["version", "sequence", "type", "ledgerId", "initialEpoch"]) ||
+            raw.type !== "GENESIS" || raw.ledgerId !== this.scope.ledgerId || raw.initialEpoch !== this.scope.initialEpoch) return fail("GENESIS_MISMATCH");
+      } else {
+        if (revoked || !exactKeys(raw, raw.type === "PROOF" ? ["version", "sequence", "type", "previous", "proof"] : ["version", "sequence", "type", "previous"]) ||
+            raw.previous !== previousHash) return fail("EVENT_HISTORY_CHAIN");
+        if (raw.type === "PROOF") {
+          if (!isObject(raw.proof) || !exactKeys(raw.proof, ["version", "issuerId", "keyId", "challenge", "issuedAt", "expiresAt", "authoritySequence", "authorityHead", "identity", "backup", "restore", "ledger", "operation", "signature"])) return fail("PROOF_EVENT_MISMATCH");
+          const { signature, ...eventClaims } = raw.proof;
+          if (!validClaims(eventClaims) || typeof signature !== "string" || !verify(null, proofMessage(eventClaims), this.publicKey, Buffer.from(signature, "base64url")) ||
+              eventClaims.authoritySequence !== sequence || eventClaims.authorityHead !== previousHash || eventClaims.issuerId !== this.scope.issuerId ||
+              eventClaims.keyId !== this.keyId || !sameIdentity(eventClaims.identity, this.scope.identity) || eventClaims.ledger.ledgerId !== this.scope.ledgerId ||
+              eventClaims.operation.previousEpoch !== activeEpoch || eventClaims.operation.freshEpoch === activeEpoch) return fail("PROOF_EVENT_MISMATCH");
+          latestProofHash = proofHash({ ...eventClaims, signature } as SignedRecoveryProof);
+          activeEpoch = eventClaims.operation.freshEpoch;
+        } else if (raw.type === "REVOKED") {
+          if (!SHA256.test(String(raw.previous))) return fail("REVOCATION_EVENT");
+          latestProofHash = null;
+          revoked = true;
+        } else return fail("UNKNOWN_AUTHORITY_EVENT");
+      }
+      previousHash = eventHash;
+      finalHash = eventHash;
+    }
+    if (head.sequence !== keys.length || head.eventHash !== finalHash || head.activeEpoch !== activeEpoch ||
+        head.latestProofHash !== latestProofHash || head.revoked !== revoked) return fail("AUTHORITY_HEAD_EVENT_HISTORY_MISMATCH");
+  }
+
   private async readHead(): Promise<{ record: SignedHead; etag: string } | null> {
     const history = await this.store.readVersionedObjectHistory(this.headKey, MAX_OBJECT_BYTES, 100_000);
     if (history.length === 0) return null;
@@ -274,6 +369,7 @@ export class ObjectStoreRecoveryAuthority {
           eventClaims.ledger.ledgerId !== this.scope.ledgerId || proofHash({ ...eventClaims, signature } as SignedRecoveryProof) !== parsed.value.latestProofHash ||
           eventClaims.operation.freshEpoch !== parsed.value.activeEpoch) return fail("PROOF_EVENT_MISMATCH");
     }
+    await this.verifyEventHistory(parsed.value);
     return { record: parsed, etag: object.etag };
   }
   async initialize(): Promise<void> {
@@ -290,7 +386,39 @@ export class ObjectStoreRecoveryAuthority {
     const result = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(initialized)), contentType: "application/json" }, null);
     if (!result.etag) return fail("HEAD_WRITE_UNCONFIRMED");
   }
-  async issueProof(challenge: string, claimsInput: Omit<RecoveryProofClaims, "version" | "issuerId" | "keyId" | "challenge" | "issuedAt" | "expiresAt" | "authoritySequence" | "authorityHead">, ttlMs = 60_000): Promise<SignedRecoveryProof> {
+  async issueProof(challenge: string, claimsInput: RecoveryProofInput, ttlMs = 60_000): Promise<SignedRecoveryProof> {
+    if (process.env.NODE_ENV !== "test") return fail("UNTRUSTED_CALLER_CLAIMS");
+    return this.issueClaims(challenge, claimsInput, ttlMs);
+  }
+  async issueProofFromControllerObservation(challenge: string, observationInput: unknown): Promise<SignedRecoveryProof> {
+    if (!this.restoreControllerPublicKey || !isObject(observationInput) ||
+        !exactKeys(observationInput, ["version", "controllerId", "challenge", "issuedAt", "expiresAt", "claims", "backupVerification", "restoreVerification", "ledgerVerification", "signature"])) return fail("CONTROLLER_OBSERVATION_MISSING");
+    const { signature, ...observation } = observationInput;
+    if (observation.version !== 1 || typeof observation.controllerId !== "string" || !IDENT.test(observation.controllerId) ||
+        observation.challenge !== challenge || !UUID.test(challenge) || !Number.isSafeInteger(observation.issuedAt) || !Number.isSafeInteger(observation.expiresAt) ||
+        typeof signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(signature) ||
+        !verify(null, controllerMessage(observation as unknown as Omit<RestoreControllerObservation, "signature">), this.restoreControllerPublicKey, Buffer.from(signature, "base64url"))) return fail("CONTROLLER_OBSERVATION_SIGNATURE");
+    const now = Date.now();
+    if ((observation.issuedAt as number) > now + 5_000 || (observation.expiresAt as number) <= now ||
+        (observation.expiresAt as number) - (observation.issuedAt as number) > 60_000) return fail("CONTROLLER_OBSERVATION_FRESHNESS");
+    if (!isObject(observation.claims) || !isObject(observation.backupVerification) || !isObject(observation.restoreVerification) || !isObject(observation.ledgerVerification)) return fail("CONTROLLER_OBSERVATION_SCHEMA");
+    const c = observation.claims as unknown as RecoveryProofInput;
+    const b = observation.backupVerification;
+    const r = observation.restoreVerification;
+    const l = observation.ledgerVerification;
+    if (!exactKeys(b, ["verifier", "succeeded", "manifestSha256"]) || b.verifier !== "pg_verifybackup" || b.succeeded !== true ||
+        b.manifestSha256 !== c.backup?.sha256 || !exactKeys(r, ["databaseName", "databaseOid", "systemIdentifier", "timeline", "isInRecovery", "replayedToLsn", "targetName", "targetLsn"]) ||
+        r.databaseName !== c.identity?.databaseName || r.databaseOid !== c.identity?.databaseOid || r.systemIdentifier !== c.identity?.systemIdentifier ||
+        r.timeline !== c.restore?.restoredTimeline || r.isInRecovery !== false || r.replayedToLsn !== c.restore?.replayedToLsn ||
+        r.targetName !== c.restore?.targetName || r.targetLsn !== c.restore?.targetLsn ||
+        !exactKeys(l, ["ledgerId", "sequence", "head", "operationId", "planDigest", "expectedRowsDigest", "receiptDigest", "progressDigest"]) ||
+        l.ledgerId !== c.ledger?.ledgerId || l.sequence !== c.ledger?.sequence || l.head !== c.ledger?.head ||
+        l.operationId !== c.operation?.operationId || l.planDigest !== c.operation?.planDigest || l.expectedRowsDigest !== c.operation?.expectedRowsDigest ||
+        l.receiptDigest !== c.operation?.receiptDigest || l.progressDigest !== c.operation?.progressDigest) return fail("CONTROLLER_OBSERVATION_BINDING");
+    if (!sameIdentity(c.identity, this.scope.identity) || c.ledger.ledgerId !== this.scope.ledgerId) return fail("CONTROLLER_OBSERVATION_SCOPE");
+    return this.issueClaims(challenge, c, Math.min(60_000, (observation.expiresAt as number) - now));
+  }
+  private async issueClaims(challenge: string, claimsInput: RecoveryProofInput, ttlMs: number): Promise<SignedRecoveryProof> {
     if (!UUID.test(challenge) || !Number.isSafeInteger(ttlMs) || ttlMs < 1_000 || ttlMs > MAX_PROOF_AGE_MS) return fail("CHALLENGE_OR_TTL");
     const current = await this.readHead();
     if (!current || current.record.value.revoked) return fail("AUTHORITY_UNAVAILABLE_OR_REVOKED");
@@ -312,10 +440,12 @@ export class ObjectStoreRecoveryAuthority {
     const nextValue: AuthorityHead = { ...current.record.value, sequence: claims.authoritySequence,
       eventHash, activeEpoch: claims.operation.freshEpoch, latestProofHash: hashValue };
     const next = signHead(nextValue, this.privateKey);
-    const eventResult = await this.store.putConditionalObject({ key: this.eventKey(nextValue.sequence, eventHash), body: eventBody, contentType: "application/json" }, null);
-    if (!eventResult.etag) return fail("EVENT_WRITE_UNCONFIRMED");
+    // CAS the head first so losing concurrent writers cannot leave competing event records.
+    // A crash before the immutable event write makes the authority unavailable, never permissive.
     const headResult = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(next)), contentType: "application/json" }, current.etag);
     if (!headResult.etag) return fail("HEAD_WRITE_UNCONFIRMED");
+    const eventResult = await this.store.putConditionalObject({ key: this.eventKey(nextValue.sequence, eventHash), body: eventBody, contentType: "application/json" }, null);
+    if (!eventResult.etag) return fail("EVENT_WRITE_UNCONFIRMED");
     return proof;
   }
   async verifyProof(proofInput: unknown, expected: RecoveryProofExpectation): Promise<SignedRecoveryProof> {
@@ -348,10 +478,10 @@ export class ObjectStoreRecoveryAuthority {
     const value: AuthorityHead = { ...current.record.value, sequence: current.record.value.sequence + 1,
       eventHash: sha(event), latestProofHash: null, revoked: true };
     const record = signHead(value, this.privateKey);
-    const written = await this.store.putConditionalObject({ key: this.eventKey(value.sequence, value.eventHash), body: event, contentType: "application/json" }, null);
-    if (!written.etag) return fail("EVENT_WRITE_UNCONFIRMED");
     const result = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(record)), contentType: "application/json" }, current.etag);
     if (!result.etag) return fail("HEAD_WRITE_UNCONFIRMED");
+    const written = await this.store.putConditionalObject({ key: this.eventKey(value.sequence, value.eventHash), body: event, contentType: "application/json" }, null);
+    if (!written.etag) return fail("EVENT_WRITE_UNCONFIRMED");
   }
   createChallenge(): string { return randomUUID(); }
 }

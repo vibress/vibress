@@ -128,6 +128,8 @@ export interface StorageProvider {
   putConditionalObject?(input: PutObjectInput, expectedEtag: string | null): Promise<StoredObject>;
   /** Retained version history for rollback detection; missing capability is fail-closed for recovery authority. */
   readVersionedObjectHistory?(key: string, maxBytes: number, maxVersions: number): Promise<VersionedConditionalObjectRead[]>;
+  /** Lists versioned keys and rejects delete markers; used to detect orphaned/forked authority events. */
+  listVersionedObjectKeys?(prefix: string, maxKeys: number): Promise<string[]>;
   copyUploadSnapshot?(sourceKey: string, destinationKey: string, etag: string): Promise<void>;
   /** Write-once publication of the exact validated source bytes. */
   publishVerifiedUpload?(input: {

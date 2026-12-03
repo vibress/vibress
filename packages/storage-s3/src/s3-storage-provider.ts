@@ -176,6 +176,39 @@ export class S3StorageProvider implements StorageProvider {
     }
   }
 
+  async listVersionedObjectKeys(prefix: string, maxKeys: number): Promise<string[]> {
+    await this.assertRecoveryBucketReady();
+    if (!Number.isSafeInteger(maxKeys) || maxKeys < 1 || maxKeys > 10_000) {
+      throw new StorageError("Invalid recovery key listing bound", "STORAGE_CONFIGURATION_INVALID");
+    }
+    const normalizedPrefix = this.normalizeKey(prefix);
+    const keys = new Set<string>();
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    try {
+      do {
+        const page = await this.client.send(new ListObjectVersionsCommand({ Bucket: this.resolvedConfig.bucket,
+          Prefix: normalizedPrefix, KeyMarker: keyMarker, VersionIdMarker: versionIdMarker, MaxKeys: 1000 }));
+        if ((page.DeleteMarkers ?? []).some(marker => marker.Key?.startsWith(normalizedPrefix))) {
+          throw new StorageError("Recovery authority prefix contains a delete marker", "STORAGE_READ_UNAVAILABLE");
+        }
+        for (const version of page.Versions ?? []) {
+          if (!version.Key?.startsWith(normalizedPrefix)) continue;
+          keys.add(version.Key);
+          if (keys.size > maxKeys) throw new StorageError("Recovery authority key listing exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+        }
+        if (!page.IsTruncated) break;
+        if (!page.NextKeyMarker) throw new StorageError("Recovery authority key listing pagination is ambiguous", "STORAGE_READ_UNAVAILABLE");
+        keyMarker = page.NextKeyMarker;
+        versionIdMarker = page.NextVersionIdMarker;
+      } while (keys.size <= maxKeys);
+      return [...keys].sort();
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority keys could not be listed", "STORAGE_READ_UNAVAILABLE");
+    }
+  }
+
   async readVersionedObjectHistory(key: string, maxBytes: number, maxVersions: number): Promise<VersionedConditionalObjectRead[]> {
     await this.assertRecoveryBucketReady();
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isSafeInteger(maxVersions) || maxVersions < 1 || maxVersions > 100_000) {
