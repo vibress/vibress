@@ -134,6 +134,8 @@ describe("self-hostable object-store recovery authority contract", () => {
         expectedRowsDigest: claimSet.operation.expectedRowsDigest, receiptDigest: claimSet.operation.receiptDigest,
         progressDigest: claimSet.operation.progressDigest },
     }, controllerKeys.privateKey);
+    expect(authority.verifyControllerObservation(challenge, observation).claims.operation.freshEpoch).toBe(freshEpoch);
+    expect(await authority.recoveryState()).toMatchObject({ state: "ACTIVE", activeEpoch: initialEpoch });
     const proof = await authority.issueProofFromControllerObservation(challenge, observation);
     expect(await authority.verifyProof(proof, expectation(challenge))).toBeDefined();
     await expect(authority.issueProofFromControllerObservation(challenge, { ...observation, claims: { ...claimSet, ledger: { ...claimSet.ledger, head: digest("substituted") } } }))

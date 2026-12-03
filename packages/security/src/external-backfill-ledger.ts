@@ -103,6 +103,8 @@ export interface ExternalBackfillLedgerSnapshot {
   readonly scope: ExternalBackfillLedgerScope;
   readonly sequence: number;
   readonly head: string;
+  /** Verified immutable event-chain anchors, used to validate signed restore records after a repair admission. */
+  readonly history: readonly { readonly sequence: number; readonly head: string; readonly type: LedgerEvent["type"]; readonly operationId?: string }[];
   readonly revoked: boolean;
   readonly operations: readonly { readonly admission: ExternalBackfillAdmission; readonly outcome: "ADMITTED" | "COMMITTED" | "ROLLED_BACK"; readonly commit?: ExternalBackfillCommit; readonly rollbackEvidenceDigest?: string }[];
   readonly repairs: readonly { readonly admission: ExternalBackfillRepairAdmission; readonly outcome: "ADMITTED" | "COMMITTED"; readonly commit?: ExternalBackfillRepairCommit }[];
@@ -241,6 +243,7 @@ export class ExternalBackfillLedger {
     const repairs = new Map<string, { admission: ExternalBackfillRepairAdmission; outcome: "ADMITTED" | "COMMITTED"; commit?: ExternalBackfillRepairCommit }>();
     let previous: string | null = null;
     let finalHash = "";
+    const history: { sequence: number; head: string; type: LedgerEvent["type"]; operationId?: string }[] = [];
     for (let sequence = 1; sequence <= head.sequence; sequence += 1) {
       const key = bySequence.get(sequence);
       if (!key) return fail("EVENT_SEQUENCE_GAP");
@@ -296,9 +299,15 @@ export class ExternalBackfillLedger {
       }
       previous = eventHash(body);
       finalHash = previous;
+      const eventOperationId = event.type === "BACKFILL_ADMITTED" ? event.admission.operationId :
+        event.type === "BACKFILL_COMMITTED" || event.type === "BACKFILL_ROLLED_BACK" ? event.operationId :
+        event.type === "BACKFILL_REPAIR_ADMITTED" ? event.admission.sourceOperationId :
+        event.type === "BACKFILL_REPAIR_COMMITTED" ? repairs.get(event.repairOperationId)?.admission.sourceOperationId : undefined;
+      history.push({ sequence, head: previous, type: event.type, ...(eventOperationId ? { operationId: eventOperationId } : {}) });
     }
     if (head.eventHash !== finalHash || head.sequence !== keys.length) return fail("HEAD_EVENT_MISMATCH");
     return Object.freeze({ scope: this.scope, sequence: head.sequence, head: head.eventHash, revoked: head.revoked,
+      history: Object.freeze(history.map(item => Object.freeze(item))),
       operations: Object.freeze([...operations.values()].map(operation => Object.freeze(operation))),
       repairs: Object.freeze([...repairs.values()].map(repair => Object.freeze(repair))) });
   }

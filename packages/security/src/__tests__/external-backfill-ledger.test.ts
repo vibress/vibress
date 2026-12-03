@@ -76,7 +76,8 @@ describe("external BACKFILL operation ledger", () => {
     const committed = await writer.commit(admitted.operations[0]!.admission.operationId, commit());
     expect(committed.operations[0]).toMatchObject({ outcome: "COMMITTED", commit: { transactionId: "741", commitLsn: "0/16B6C50" } });
     const restarted = ledger(store);
-    await expect(restarted.snapshot()).resolves.toMatchObject({ sequence: 3, head: committed.head, operations: [{ outcome: "COMMITTED" }] });
+    await expect(restarted.snapshot()).resolves.toMatchObject({ sequence: 3, head: committed.head,
+      history: [{ sequence: 1 }, { sequence: 2 }, { sequence: 3, head: committed.head }], operations: [{ outcome: "COMMITTED" }] });
   });
 
   it("admits one xid8-precise repair only for the exact committed source outcome and replays it idempotently", async () => {

@@ -631,7 +631,7 @@ export class ObjectStoreRecoveryAuthority {
     if (process.env.NODE_ENV !== "test") return fail("UNTRUSTED_CALLER_CLAIMS");
     return this.issueClaims(challenge, claimsInput, ttlMs);
   }
-  async issueProofFromControllerObservation(challenge: string, observationInput: unknown): Promise<SignedRecoveryProof> {
+  verifyControllerObservation(challenge: string, observationInput: unknown): RestoreControllerObservation {
     if (!this.restoreControllerPublicKey || !isObject(observationInput) ||
         !exactKeys(observationInput, ["version", "controllerId", "challenge", "issuedAt", "expiresAt", "claims", "backupVerification", "restoreVerification", "ledgerVerification", "signature"])) return fail("CONTROLLER_OBSERVATION_MISSING");
     const { signature, ...observation } = observationInput;
@@ -655,9 +655,16 @@ export class ObjectStoreRecoveryAuthority {
         !exactKeys(l, ["ledgerId", "sequence", "head", "operationId", "planDigest", "expectedRowsDigest", "receiptDigest", "progressDigest"]) ||
         l.ledgerId !== c.ledger?.ledgerId || l.sequence !== c.ledger?.sequence || l.head !== c.ledger?.head ||
         l.operationId !== c.operation?.operationId || l.planDigest !== c.operation?.planDigest || l.expectedRowsDigest !== c.operation?.expectedRowsDigest ||
-        l.receiptDigest !== c.operation?.receiptDigest || l.progressDigest !== c.operation?.progressDigest) return fail("CONTROLLER_OBSERVATION_BINDING");
+        l.receiptDigest !== c.operation?.receiptDigest || l.progressDigest !== c.operation?.progressDigest ||
+        !validClaims({ version: 1, issuerId: this.scope.issuerId, keyId: this.keyId, challenge, issuedAt: now, expiresAt: now + 1_000,
+          authoritySequence: 2, authorityHead: "0".repeat(64), ...c })) return fail("CONTROLLER_OBSERVATION_BINDING");
     if (!sameIdentity(c.identity, this.scope.identity) || c.ledger.ledgerId !== this.scope.ledgerId) return fail("CONTROLLER_OBSERVATION_SCOPE");
-    return this.issueClaims(challenge, c, Math.min(60_000, (observation.expiresAt as number) - now));
+    return Object.freeze({ ...observation, signature }) as unknown as RestoreControllerObservation;
+  }
+  async issueProofFromControllerObservation(challenge: string, observationInput: unknown): Promise<SignedRecoveryProof> {
+    const observation = this.verifyControllerObservation(challenge, observationInput);
+    const now = Date.now();
+    return this.issueClaims(challenge, observation.claims, Math.min(60_000, observation.expiresAt - now));
   }
   private async issueClaims(challenge: string, claimsInput: RecoveryProofInput, ttlMs: number): Promise<SignedRecoveryProof> {
     if (!UUID.test(challenge) || !Number.isSafeInteger(ttlMs) || ttlMs < 1_000 || ttlMs > MAX_PROOF_AGE_MS) return fail("CHALLENGE_OR_TTL");

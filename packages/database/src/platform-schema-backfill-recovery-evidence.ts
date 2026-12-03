@@ -258,10 +258,14 @@ export async function collectTrustedBackfillRestoreEvidence(input: {
   } else if (record.restoredTimeline !== record.backupTimeline) return fail("TIMELINE_ANCESTRY_ORDER");
 
   const ledger = await input.ledger.snapshot();
+  const restoreLedgerAnchor = ledger.history.find(item => item.sequence === record.ledgerSequence);
+  const ledgerTail = ledger.history.filter(item => item.sequence > record.ledgerSequence);
   if (ledger.revoked || ledger.scope.ledgerId !== record.ledgerId || ledger.scope.installationId !== record.installationId ||
     ledger.scope.applicationId !== record.applicationId || ledger.scope.databaseName !== record.databaseName ||
     ledger.scope.systemIdentifier !== record.systemIdentifier || ledger.scope.epoch !== record.recoveryEpoch ||
-    ledger.sequence !== record.ledgerSequence || ledger.head !== record.ledgerHead) return fail("EXTERNAL_LEDGER_HEAD");
+    !restoreLedgerAnchor || restoreLedgerAnchor.head !== record.ledgerHead || ledgerTail.length > 2 ||
+    ledgerTail.some(item => item.operationId !== record.operationId ||
+      !["BACKFILL_REPAIR_ADMITTED", "BACKFILL_REPAIR_COMMITTED"].includes(item.type))) return fail("EXTERNAL_LEDGER_HEAD");
   const operation = ledger.operations.find(item => item.admission.operationId === record.operationId);
   if (!operation || operation.admission.previousEpoch !== record.recoveryEpoch || operation.admission.planDigest !== record.planDigest ||
     operation.admission.manifestDigest !== record.manifestDigest || operation.admission.physicalDigest !== record.physicalDigest) return fail("EXTERNAL_LEDGER_OPERATION");
