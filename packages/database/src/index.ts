@@ -5,6 +5,15 @@ export { Client, Pool } from "pg";
 export { schema };
 export * from "./schema";
 export { runMigrations } from "./migrate";
+export { planBackfillRecovery, type BackfillRecoveryPlan, type BackfillRecoveryPlanInput, type BackfillRecoveryRefusal } from "./platform-schema-backfill-recovery-planner";
+export {
+  collectTrustedBackfillRestoreEvidence,
+  restoreControllerRecordMessage,
+  verifyRestoreControllerRecord,
+  type RestoreControllerRecord,
+  type TrustedRestoreCollectorConfig,
+  type VerifiedBackfillRestoreEvidence,
+} from "./platform-schema-backfill-recovery-evidence";
 export {
   provisionRuntimeRole,
   readRuntimeRoleConfig,
