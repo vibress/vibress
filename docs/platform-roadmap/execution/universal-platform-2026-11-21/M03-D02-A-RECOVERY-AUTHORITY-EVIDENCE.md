@@ -4,12 +4,12 @@
 
 ## Frozen code and test result
 
-- Code commit: `c8b20b56d413c243954eb461e5bde1ae3dca3e03`
-- Code commit tree: `bbdcb8564e855854cf8ce601884f6dc947e26f44`
-- Branch: `readiness/production-go`
-- Test log: [M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt](M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt), SHA-256 `6a5967f7d82bdd8139ac1ef04b253dc05818e75ea8e074a990d6886fd9ccca56`.
+- Implementation commit: `c8b20b56d413c243954eb461e5bde1ae3dca3e03`, tree `bbdcb8564e855854cf8ce601884f6dc947e26f44`.
+- Reproducible isolated test-harness commit: `59f43d3bcd467eeb32193dd08ccdcc1b721503a3`, tree `44adcaa5db2db9499f23e39860b1af07be7adcc7`.
+- Exact source+test-harness candidate used for the final test run: `59f43d3bcd467eeb32193dd08ccdcc1b721503a3` / `44adcaa5db2db9499f23e39860b1af07be7adcc7` on `readiness/production-go`.
+- Test log: [M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt](M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt), SHA-256 `0c2d89fe566aff5b5636f86efdaac467c0da4b77a6d21afc0a68bda476f7e058`.
 - Static log: [M03-D02-A-RECOVERY-AUTHORITY-STATIC-LOG.txt](M03-D02-A-RECOVERY-AUTHORITY-STATIC-LOG.txt), SHA-256 `02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf`.
-- Contract tests: 13 passed. Real S3-compatible persistence tests: 3 passed. Combined result: 2 files, 16 tests passed, 0 failed.
+- Reproducible command: `RECOVERY_AUTHORITY_S3_DISPOSABLE=YES RECOVERY_AUTHORITY_S3_ENDPOINT=http://127.0.0.1:<ephemeral-port> pnpm exec vitest run --config vitest.recovery-authority.config.mjs --no-file-parallelism` (test credentials were ephemeral local-only values). Contract tests: 13 passed. Real S3-compatible persistence tests: 3 passed. Combined result: 2 files, 16 tests passed, 0 failed.
 - Typechecks passed for `@vibress/security`, `@vibress/storage-core`, and `@vibress/storage-s3`; targeted ESLint completed with no findings. Toolchain was Node `v26.13.0` / pnpm `11.22.0`; repository engine requests Node `>=24.22.3 <25` (the runtime mismatch is recorded, not waived).
 - Documentation evidence maintenance: isolated `scripts/__tests__/m00-completion.test.mjs` passed 6/6; `pnpm verify:m00-evidence` passed (73 artifacts, no errors); `pnpm docs:validate-links docs/platform-roadmap` passed (1,938 relative links). These checks do not expand the runtime acceptance scope.
 - The S3-compatible test used a fresh local loopback Silo container, image `sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46`, with a disposable random bucket. The test enables versioning and ten-year default COMPLIANCE object retention, exercises actual `If-None-Match` / `If-Match` writes, provider reconstruction, successor invalidation, and a signed historical-head replay. The container was removed after the run. No PostgreSQL cluster or production service was accessed.

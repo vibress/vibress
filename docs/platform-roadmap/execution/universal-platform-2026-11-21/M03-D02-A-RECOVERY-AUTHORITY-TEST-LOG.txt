@@ -4,6 +4,6 @@
 
  Test Files  2 passed (2)
       Tests  16 passed (16)
-   Start at  21:29:52
-   Duration  699ms (transform 68ms, setup 0ms, import 158ms, tests 292ms, environment 0ms)
+   Start at  21:36:56
+   Duration  673ms (transform 66ms, setup 0ms, import 150ms, tests 275ms, environment 0ms)
 

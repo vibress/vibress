@@ -457,15 +457,15 @@
     },
     {
       "id": "M03-D02-A-EXTERNAL-RECOVERY-AUTHORITY",
-      "candidateSha": "c8b20b56d413c243954eb461e5bde1ae3dca3e03",
-      "candidateTree": "bbdcb8564e855854cf8ce601884f6dc947e26f44",
-      "command": "pnpm exec vitest run --config /tmp/vibress-recovery-vitest.config.mjs --no-file-parallelism (fresh local Silo; RECOVERY_AUTHORITY_S3_DISPOSABLE=YES)",
+      "candidateSha": "59f43d3bcd467eeb32193dd08ccdcc1b721503a3",
+      "candidateTree": "44adcaa5db2db9499f23e39860b1af07be7adcc7",
+      "command": "RECOVERY_AUTHORITY_S3_DISPOSABLE=YES RECOVERY_AUTHORITY_S3_ENDPOINT=http://127.0.0.1:<ephemeral-port> pnpm exec vitest run --config vitest.recovery-authority.config.mjs --no-file-parallelism (fresh local Silo)",
       "result": "PASS_BOUNDED",
       "exitCode": 0,
       "environment": "Node 26.13.0/pnpm 11.22.0; fresh loopback S3-compatible Silo image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46; versioning enabled, default 10-year COMPLIANCE retention; container removed after test",
       "counts": {"files": 2, "contractTests": 13, "realObjectStoreTests": 3, "testsPassed": 16, "testsFailed": 0},
-      "logSha256": "6a5967f7d82bdd8139ac1ef04b253dc05818e75ea8e074a990d6886fd9ccca56",
-      "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS", "logSha256": "02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf"},
+      "logSha256": "0c2d89fe566aff5b5636f86efdaac467c0da4b77a6d21afc0a68bda476f7e058",
+      "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "logSha256": "02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf"},
       "evidence": "M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
       "notes": "Proves proof schema/signature/freshness/current-head and retained S3 version/CAS semantics, including refusal of historical signed-head replay. Does not inspect actual PostgreSQL PITR/WAL, bind a real external operation ledger, wire supported IAM/operator/fencing/transactional repair, or meet D-02/P01 acceptance. No Agent 06 review was obtained. Repository engine requests Node >=24.22.3 <25; test host was Node 26.13.0."
     }
