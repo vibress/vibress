@@ -2,10 +2,10 @@
 
 **Decision ID:** D-01
 **Milestone:** M03 (open, `M03_CONDITIONALLY_ACCEPTABLE`, not merged)
-**Status:** PENDING — no owner, Agent 05 or Agent 06 approval exists for this package.
+**Status:** Project Owner has directed **Option B for implementation and disposable-environment testing only** in the execution directive received 2026-12-03. Agent 05 IAM scope review and independent Agent 06 concurrence remain PENDING; this is not D-01 acceptance, M03 closure or activation authorization.
 **Production:** NO-GO. Risk acceptance: NONE.
 
-This package narrows an already-documented draft into a single owner decision. It does not create a new approval and does not implement anything.
+This package records an engineering direction, not a new acceptance. Option B has a bounded, explicitly test-only experimental follow-up; it does not yet implement the supported production/application READY V2 contract or satisfy D-01.
 
 ## Source evidence (read before deciding)
 
@@ -21,24 +21,25 @@ Should the generic READY V2 principal + tenant transaction fence be **deferred t
 
 ## Options
 
-| Option | Disposition | Consequence | Currently authorized? |
+| Option | Disposition | Consequence | Owner direction/authority |
 | --- | --- | --- | --- |
-| **A (technical recommendation)** | `DEFER_TO_EXISTING_FUTURE_RUNTIME_MILESTONE` | M03 remains restricted; no general post-PITR admission; M04/M08 must carry the full fence and negatives before any runtime GO | No — needs owner decision |
-| B | Require the generic fence inside the current M03 candidate | New implementation, new SHA, full PG16/race/PITR re-test and fresh Agent 06 certification; no M04 Batch 03 activation | No — not authorized |
+| **A (technical recommendation)** | `DEFER_TO_EXISTING_FUTURE_RUNTIME_MILESTONE` | M03 remains restricted; no general post-PITR admission; M04/M08 must carry the full fence and negatives before any runtime GO | Not selected by current engineering direction |
+| B | Require the generic fence inside the current M03 candidate | New implementation, full PG16/race/PITR re-test and fresh Agent 06 certification; no M04 Batch 03 activation | Owner directed implementation/disposable testing only; not D-01 acceptance or activation authorization |
 
 Option A does not authorize M04 runtime, M04 Batch 03, production DDL, or any generalized post-recovery admission. A refusal/fail-closed result is not proof that a generic fence exists.
 
-## Guardrails if Option A is accepted
+## Current implementation boundary and guardrails
 
-- Named boundary: generated runtime authentication + transaction scope (M04), production physical recovery admission (M08).
-- Required future negatives: per-transaction signed principal/tenant/role identity, lease/epoch binding, revoked principal/session/token denial, cross-tenant/SSR/cache negatives, retained-vs-rewound PG16 PITR, mixed-version worker replay/idempotency, CI + rollback + independent Agent 06.
+- Current checkpoint `9aa3805076cf2b8663e9ed371834a4cfb322102a` contains a `DISPOSABLE_ONLY` test-authority extension and one focused PG16 TenantUnitOfWork test. It is not exported as serving authorization and does not authenticate a live principal or membership from the application IAM source.
+- The complete required fence still needs authoritative principal/tenant/role membership, revoked principal/session/token denial, shared lease/epoch binding, cross-tenant/SSR/cache negatives, database/application/installation binding on supported paths, actual post-rewind forward repair, mixed-version worker replay/idempotency, CI/rollback, and independent Agent 05/06 review.
 - Frozen restrictions unchanged: Policy A, P05/R1, P06/E2-A, D1 = 2517 ms restricted, M = NOT DETERMINABLE, DELTA-08 and P07-RC-C disabled, Production NO-GO, Risk Acceptance NONE.
 
-## Required approvals (all PENDING)
+## Required approvals / acceptance (not complete)
 
-1. Agent 05 — formal IAM scope note naming the owning boundary and owner.
-2. Project Owner — written disposition A or B.
-3. Agent 06 — decision-specific concurrence on the immutable evidence.
+1. Agent 05 — formal IAM scope review for the implementation and owning boundary: PENDING.
+2. Project Owner — engineering direction for B is recorded 2026-12-03; formal D-01 acceptance is still PENDING.
+3. Agent 06 — decision-specific concurrence on the exact frozen candidate: PENDING.
+4. P01/M03 acceptance, lifecycle/recovery compatibility and activation authorization remain separate gates; none is granted by this direction.
 
 Agent 01's preparation of this package is not an approval. No agent may sign for the Project Owner, IAM owner or independent reviewer.
 
@@ -47,5 +48,5 @@ Agent 01's preparation of this package is not an approval. No agent may sign for
 | Role | Name | Decision | Reference URL | Date |
 | --- | --- | --- | --- | --- |
 | Agent 05 IAM | — NOT PROVIDED — | PENDING | — | — |
-| Project Owner | — NOT PROVIDED — | PENDING | — | — |
+| Project Owner | In-session execution directive | Option B — implementation and disposable testing only; no risk acceptance or release | No external URL supplied; source is current Owner directive | 2026-12-03 |
 | Agent 06 independent | — NOT PROVIDED — | PENDING | — | — |

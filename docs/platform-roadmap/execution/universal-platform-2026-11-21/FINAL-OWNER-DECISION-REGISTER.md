@@ -4,6 +4,10 @@
 **Candidate:** `integration/wave1-wave2-20261130` @ `77f3e3d5e43eff9b8f9280a0543652e05df5684b` (Tree `f3a8cf188c1b36e1030e06cc6fa0840c84f21e83`, Draft PR [#219](https://github.com/AbdullahZaher/vibress/pull/219))  
 **Posture:** `PRODUCTION_NO_GO` · `RISK_ACCEPTANCE_NONE` · `RELEASE_AUTHORIZATION_PENDING` · No fabricated signatures or implied approvals.
 
+### Project Owner execution-direction addendum (2026-12-03)
+
+The Project Owner's in-session execution directive selected M03 D-01 Option B, D-03 Option A, and F-012 Option A, and ordered implementation/testing of a D-02 authenticated forward-fix after actual PITR rewind. These are **engineering directions for disposable-environment work only**: D-02 is not accepted recovery evidence; there is no risk acceptance, production authorization or release GO. No external approval URL was supplied. Exact decision meanings were checked against DEC-06/DEC-07 and the M03 decision packages. D-01 Agent 05/06 review, D-02 DBA/SRE/Owner acceptance evidence, D-03 named independent DBA/IAM sign-offs, and F-012 Human DBA sign-off remain outstanding; do not close those gates on this directive alone.
+
 ---
 
 ## Authority Legend (Who Can Approve What)
@@ -79,6 +83,7 @@
 
 ## DEC-06: Legacy CMS & Publication Identity Topology (`F-012`, `M03-E10`, `G0`, `G3`)
 - **Decision ID:** `DEC-06` (`F-012`, `M03-E10`)
+- **Owner engineering direction:** Option A selected in the 2026-12-03 execution directive: preserve Application + legacy Publication (`pub_default`) compatibility and keep Migration 0061 immutable. Human DBA sign-off and two-publication staging/restore verification remain PENDING; no production topology or DDL authorization.
 - **Exact Question:** Do you approve the `Application` vs `Publication` (`pub_default`) dual-identity topology preserving legacy CMS/Studio data in `0061` without destructive migration?
 - **Available Alternatives:** (A) Approve `Application` + `pub_default` topology and keep Migration `0061` immutable; (B) Require full schema consolidation into `platform_*` tables (high risk to legacy CMS data).
 - **Recommended Option:** **(A) Approve `Application` + `pub_default` topology and keep `0061` unchanged** (in plain language: keep existing CMS sites safe while new apps run alongside them).
@@ -92,6 +97,7 @@
 
 ## DEC-07: M03 Schema Engine Decisions (`M03 D-01`, `M03 D-02`, `M03 D-03`)
 - **Decision ID:** `DEC-07` (`M03-E06`, `M03-E09`, `M03-E11`)
+- **Owner engineering direction (2026-12-03):** `D-01 Option B` (implement generic READY V2 principal/application/installation/tenant fence in M03); `D-02` (implement authenticated bounded forward-fix after an actual PG16 PITR rewind); `D-03 Option A` (retain current restricted trusted-owner boundary, no unnecessary owner-guard DDL). This direction does not itself satisfy any acceptance criterion. Agent 05/06 review, actual forward-fix evidence and named DBA/IAM approvals remain open; D-02 is not accepted by the earlier synthetic drill.
 - **Exact Question:**
   - `D-01`: Authorize future `READY V2` principal+tenant fence design?
   - `D-02`: Accept the physical backfill PITR drill (`verify-m03-d02-pitr.mjs`) and operator recovery path as the normative backfill recovery model?

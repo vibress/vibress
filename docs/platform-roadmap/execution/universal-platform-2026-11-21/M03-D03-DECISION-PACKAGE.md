@@ -2,7 +2,7 @@
 
 **Decision ID:** D-03
 **Milestone:** M03 (open, `M03_CONDITIONALLY_ACCEPTABLE`, not merged)
-**Status:** PENDING — no human DBA/IAM approval exists for this package.
+**Status:** Project Owner has directed **Option A as the engineering direction** in the execution directive received 2026-12-03. The named independent human DBA and IAM approvals still required by this package are PENDING; no production privilege/DDL authorization or risk acceptance is implied.
 **Production:** NO-GO. Risk acceptance: NONE.
 
 This package narrows an already-documented draft into one DBA/IAM decision. It does not alter Migration 0061 and does not authorize DDL.
@@ -66,5 +66,5 @@ This decision is about the residual trusted database owner/control-plane authori
 | Agent 05 IAM | — NOT PROVIDED — | PENDING | — | — | — |
 | Human DBA (independent) | — NOT PROVIDED — | PENDING | — | — | — |
 | Human IAM (independent) | — NOT PROVIDED — | PENDING | — | — | — |
-| Project Owner | — NOT PROVIDED — | PENDING | — | — | — |
+| Project Owner | In-session execution directive | Option A — retain restricted boundary; engineering/testing only | No external URL supplied; source is current Owner directive | 2026-12-03 | None; engineering direction only |
 | Agent 06 independent | — NOT PROVIDED — | PENDING | — | — | — |

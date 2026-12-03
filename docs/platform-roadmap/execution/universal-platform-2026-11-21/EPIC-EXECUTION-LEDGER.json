@@ -3215,7 +3215,8 @@
           "packages/database/src"
         ],
         "testNames": [
-          "AG06-S02-01: untrusted arrays never dispatch caller collection methods"
+          "AG06-S02-01: untrusted arrays never dispatch caller collection methods",
+          "M03-ADMISSION-01: authority-local transaction fence through actual TenantUnitOfWork (disposable test-only path; LOCAL-VERIFICATION-REGISTER.json)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
@@ -3225,7 +3226,8 @@
         ],
         "notes": [
           "Restricted independent certification only; D-01/D-02/D-03 governance gates remain open and the candidate is unmerged.",
-          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/schema.ts. Differing or absent selected blobs: tests/integration/m03-normative-infrastructure.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed."
+          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/schema.ts. Differing or absent selected blobs: tests/integration/m03-normative-infrastructure.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed.",
+          "Engineering direction Option B is recorded as implementation/test-only. Checkpoint 9aa3805076cf2b8663e9ed371834a4cfb322102a adds principal/tenant/application/installation and physical-target checks to the DISPOSABLE_ONLY READY V2 experiment; one focused PG16 test passed with 154 nonselected cases skipped. This is not the supported application operator, D-01 acceptance, post-rewind repair, or P01 certification; independent Agent 05/06 reviews remain pending."
         ]
       },
       "independentReview": {

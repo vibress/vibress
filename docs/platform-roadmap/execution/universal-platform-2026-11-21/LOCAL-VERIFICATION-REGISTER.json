@@ -430,6 +430,30 @@
         {"paths":"apps/platform-reference/src/{oidc-live-integration,production-oidc-authentication-adapter}.test.ts","passed":18,"skipped":0,"logSha256":"5a588b83c4013eff34eae87d86234689807bb72e75b8c868122a475ec32cf578"}
       ],
       "notes": "Signed test Host and PostgreSQL admission/revocation are not live third-party Marketplace certification or a packed public CRM. OIDC exercises loopback HTTP discovery/JWKS plus injected adapter cases, not a production IdP."
+    },
+    {
+      "id": "M03-D01-READY-V2-ADMISSION-INITIAL-RED",
+      "candidateSha": "12a8ca4d3f8d45d28d1d69e68341b05b6f940f65",
+      "candidateTree": "2dfed1e800bb653cfa8c86bd7ad719589dd18132",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/platform-schema-migration-operator.test.ts -t M03-ADMISSION-01 --reporter=verbose",
+      "result": "FAIL",
+      "exitCode": 1,
+      "environment": "Clean Git archive in isolated Linux arm64 container; Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, network none",
+      "counts": {"passed":0,"failed":1,"skipped":154},
+      "logSha256": "28f84d2dd8908b9cfdf4a52354eddb04acecf3409ac718fa0d6dfecc9f1a3cf9",
+      "notes": "Negative-scope mismatch threw synchronously before returning the Promise, so Vitest's rejects assertion failed. Corrected to return a rejected Promise; this red run remains part of the record."
+    },
+    {
+      "id": "M03-D01-READY-V2-ADMISSION-FOCUSED",
+      "candidateSha": "9aa3805076cf2b8663e9ed371834a4cfb322102a",
+      "candidateTree": "8a397b58066b46d6075e8dd7a0bf79d228add41a",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/platform-schema-migration-operator.test.ts -t M03-ADMISSION-01 --reporter=verbose",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Clean Git archive in isolated Linux arm64 container; Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, network none",
+      "counts": {"filesPassed":1,"testsPassed":1,"testsFailed":0,"skipped":154},
+      "logSha256": "3257693b8487431d7c5db63a30c1fc2816045e6b4e31fbf9b4194ef7d4448622",
+      "notes": "Exercises only the explicitly DISPOSABLE_ONLY test authority and TenantUnitOfWork path, including wrong principal/tenant/application/installation/epoch refusal, server-bound identity/manifest checks, transaction-local settings and a recovery-fence race. It is not the supported application operator, production authorization, actual post-rewind forward repair, D-01 acceptance, or P01 certification; 154 nonselected tests were skipped."
     }
   ],
   "independentSessions": [
