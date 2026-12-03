@@ -1451,7 +1451,10 @@ describe("M03 actual isolated normative infrastructure",()=>{
     await expect(chunk({...backfill,column:"name"})).rejects.toThrow();
     expect(await chunk(backfill)).toMatchObject({status:"COMMITTED",affected:1});
     expect(await chunk(backfill)).toMatchObject({status:"ALREADY_COMMITTED",affected:1});
-    expect(await chunk({...backfill,operationId:randomUUID()})).toMatchObject({status:"COMMITTED",affected:0});
+    const unseen={...backfill,operationId:randomUUID()};
+    await expect(chunk(unseen)).rejects.toThrow("M03_BACKFILL_REFUSED:STALE_APPROVAL");
+    const current=f.authority.authenticatedSnapshot();
+    expect(await chunk({...unseen,authorityHead:current.head,authoritySequence:current.sequence})).toMatchObject({status:"COMMITTED",affected:0});
     expect((await uow.run(ta,tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:"backfilled"}]);
     expect((await uow.run(scope(f,"tenant-b"),tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:null}]);
     await check(f,winner);
