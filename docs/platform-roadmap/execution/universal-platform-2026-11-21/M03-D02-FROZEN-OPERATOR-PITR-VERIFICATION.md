@@ -8,6 +8,10 @@ The earlier frozen operator and the test-only experimental installer are not int
 
 The physical restore observes a checkpoint issued after the uncertain commit was resolved on the original primary. Retained state can be historically reattested but stays pending; rewound or drifted state cannot be reattested. Neither result is an executable forward-fix.
 
+### D-02-A external proof slice
+
+A bounded Ed25519 proof issuer/verifier backed by versioned S3-compatible storage and conditional writes was added at code checkpoint `c8b20b56d413c243954eb461e5bde1ae3dca3e03`. The local Silo test proves object-store CAS, short-lived exact challenge binding, provider-restart verification and refusal of a replayed historical authority head under active COMPLIANCE retention. It does not attest PostgreSQL WAL/PITR lineage or the real operation ledger, and is not integrated with the supported operator. Scope, tested SHA/tree, raw logs and limits are recorded in [M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md](M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md). The forward-repair requirements below remain open.
+
 ### Remaining forward-fix boundary (not implemented)
 
 - Prove the restored branch descends from the anchored original lineage using authenticated backup/WAL evidence, including the named target and fork position. A larger PostgreSQL timeline number is insufficient.

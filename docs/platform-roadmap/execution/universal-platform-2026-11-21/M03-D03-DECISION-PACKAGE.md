@@ -2,7 +2,7 @@
 
 **Decision ID:** D-03
 **Milestone:** M03 (open, `M03_CONDITIONALLY_ACCEPTABLE`, not merged)
-**Status:** Project Owner has directed **Option A as the engineering direction** in the execution directive received 2026-12-03. The named independent human DBA and IAM approvals still required by this package are PENDING; no production privilege/DDL authorization or risk acceptance is implied.
+**Status:** Project Owner has directed **Option A for implementation/testing** in the execution directive received 2026-12-03. Under adopted `GOV-AMEND-2026-11-30-V1`, internal DBA/IAM specialist sign-offs are replaced by Agent 02 (PostgreSQL), Agent 05 (IAM), deterministic PG16 privilege evidence, and independent Agent 06 review. Those technical assessments remain PENDING; no production privilege/DDL authorization or risk acceptance is implied.
 **Production:** NO-GO. Risk acceptance: NONE.
 
 This package narrows an already-documented draft into one DBA/IAM decision. It does not alter Migration 0061 and does not authorize DDL.
@@ -23,12 +23,12 @@ Which trusted-owner policy is authorized for routine mapping reconciliation on i
 
 | Option | Disposition | Consequence | Currently authorized? |
 | --- | --- | --- | --- |
-| **A (technical recommendation)** | Accept existing restricted trusted-role boundary with immutable identity and audited metadata correction only | No new DDL; requires explicit human DBA + IAM acceptance and negative tests; no automatic rebind, no `pub_default` tenant substitution | No — human approvals PENDING |
+| **A (technical recommendation)** | Accept existing restricted trusted-role boundary with immutable identity and audited metadata correction only | No new DDL; requires Agent 02/05 technical review, deterministic effective-privilege negatives, and Agent 06 review; no automatic rebind, no `pub_default` tenant substitution | Owner engineering direction recorded; technical acceptance remains pending |
 | B | Mandate a new **additive** migration for statement-TRUNCATE denial and immutable-key guards | New SHA, full PG16 negative/replay/restore re-test and fresh Agent 06 review | No — not authorized |
 
 Both options forbid rewriting 0061, forbid runtime DDL, and forbid claiming that a mutable row trigger constrains owner/superuser behavior. Ordinary operator and runtime TRUNCATE stay forbidden. Correctable fields are limited to reviewed counts/digests/provenance metadata after verified backup and before/after evidence.
 
-## Required negative evidence before either option is signed
+## Required technical review and negative evidence before acceptance
 
 - Nonowner runtime and ordinary operator: UPDATE/TRUNCATE/DDL denial on 0061-managed relations, with expected SQLSTATE recorded.
 - Identity immutability: installation/application/publication and original workspace identifiers cannot be rebound by trusted reconciliation.
@@ -36,16 +36,14 @@ Both options forbid rewriting 0061, forbid runtime DDL, and forbid claiming that
 - Restore/forward-fix: PG16 logical restore and additive forward-fix preserve identity and digest.
 - Verified backup and tested rollback before any sensitive execution.
 
-## Required approvals (all PENDING)
+## Required technical assessments (PENDING)
 
-1. Agent 02 — DBA verdict on SQL scope and effective privileges.
-2. Agent 05 — IAM verdict on operator/trusted-role separation.
-3. **Named independent human DBA** — mandatory, cannot be delegated to an agent.
-4. **Named independent human IAM** — mandatory, cannot be delegated to an agent.
-5. Project Owner — sensitive-policy decision.
-6. Agent 06 — confirmation on the immutable candidate.
+1. Agent 02 — PostgreSQL scope and effective-privilege assessment.
+2. Agent 05 — IAM/operator/trusted-role separation assessment.
+3. Agent 06 — independent review of the exact immutable candidate and evidence.
+4. Project Owner — any separately reserved production, privilege-change, deployment, or release authorization. The recorded Option A engineering direction is not such authorization.
 
-No name, role, time limit or expiry is recorded here because none was provided.
+The adopted governance amendment replaces discretionary internal DBA/IAM signatures; it does not waive deterministic tests, independent Agent 06 review, or reserved Project Owner authority.
 
 ## Effective privilege boundary and precise alternatives
 
@@ -64,7 +62,5 @@ This decision is about the residual trusted database owner/control-plane authori
 | --- | --- | --- | --- | --- | --- |
 | Agent 02 DBA | — NOT PROVIDED — | PENDING | — | — | — |
 | Agent 05 IAM | — NOT PROVIDED — | PENDING | — | — | — |
-| Human DBA (independent) | — NOT PROVIDED — | PENDING | — | — | — |
-| Human IAM (independent) | — NOT PROVIDED — | PENDING | — | — | — |
 | Project Owner | In-session execution directive | Option A — retain restricted boundary; engineering/testing only | No external URL supplied; source is current Owner directive | 2026-12-03 | None; engineering direction only |
 | Agent 06 independent | — NOT PROVIDED — | PENDING | — | — | — |

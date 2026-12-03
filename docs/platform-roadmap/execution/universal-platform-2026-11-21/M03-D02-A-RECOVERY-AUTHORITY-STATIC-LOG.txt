@@ -1,0 +1,24 @@
+.                                        | [WARN] Unsupported engine: wanted: {"node":">=24.22.3 <25"} (current: {"node":"v26.13.0","pnpm":"11.22.0"})
+$ tsc --noEmit
+.                                        | [WARN] Unsupported engine: wanted: {"node":">=24.22.3 <25"} (current: {"node":"v26.13.0","pnpm":"11.22.0"})
+$ tsc --noEmit
+.                                        | [WARN] Unsupported engine: wanted: {"node":">=24.22.3 <25"} (current: {"node":"v26.13.0","pnpm":"11.22.0"})
+$ tsc --noEmit
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries
+warning No cached ProjectGraph is available. The rule will be skipped.
+          If you encounter this error as part of running standard `nx` commands then please open an issue on https://github.com/nrwl/nx
+          @nx/enforce-module-boundaries

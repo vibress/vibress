@@ -454,9 +454,24 @@
       "counts": {"filesPassed":1,"testsPassed":1,"testsFailed":0,"skipped":154},
       "logSha256": "3257693b8487431d7c5db63a30c1fc2816045e6b4e31fbf9b4194ef7d4448622",
       "notes": "Exercises only the explicitly DISPOSABLE_ONLY test authority and TenantUnitOfWork path, including wrong principal/tenant/application/installation/epoch refusal, server-bound identity/manifest checks, transaction-local settings and a recovery-fence race. It is not the supported application operator, production authorization, actual post-rewind forward repair, D-01 acceptance, or P01 certification; 154 nonselected tests were skipped."
+    },
+    {
+      "id": "M03-D02-A-EXTERNAL-RECOVERY-AUTHORITY",
+      "candidateSha": "c8b20b56d413c243954eb461e5bde1ae3dca3e03",
+      "candidateTree": "bbdcb8564e855854cf8ce601884f6dc947e26f44",
+      "command": "pnpm exec vitest run --config /tmp/vibress-recovery-vitest.config.mjs --no-file-parallelism (fresh local Silo; RECOVERY_AUTHORITY_S3_DISPOSABLE=YES)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 26.13.0/pnpm 11.22.0; fresh loopback S3-compatible Silo image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46; versioning enabled, default 10-year COMPLIANCE retention; container removed after test",
+      "counts": {"files": 2, "contractTests": 13, "realObjectStoreTests": 3, "testsPassed": 16, "testsFailed": 0},
+      "logSha256": "6a5967f7d82bdd8139ac1ef04b253dc05818e75ea8e074a990d6886fd9ccca56",
+      "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS", "logSha256": "02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf"},
+      "evidence": "M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
+      "notes": "Proves proof schema/signature/freshness/current-head and retained S3 version/CAS semantics, including refusal of historical signed-head replay. Does not inspect actual PostgreSQL PITR/WAL, bind a real external operation ledger, wire supported IAM/operator/fencing/transactional repair, or meet D-02/P01 acceptance. No Agent 06 review was obtained. Repository engine requests Node >=24.22.3 <25; test host was Node 26.13.0."
     }
   ],
   "independentSessions": [
+
     {"role":"Agent 10","sessionId":"01a237d9-16ce-7657-b440-f76f5857a4ec","reviewedSha":"22c7d8bc673510f88789a23070c9b2687bfc1db7","scope":"P00 source provenance verified; final build acceptance pending"},
     {"role":"Agent 02","sessionId":"01a237d9-16ba-70c4-a25a-6954e71167aa","reviewedSha":"22c7d8bc673510f88789a23070c9b2687bfc1db7","scope":"P01 database design review; missing physical interrupted BACKFILL and external per-operation admission identified"},
     {"role":"Agent 04","sessionId":"01a237e5-9e39-7077-96fc-cff25d4058cb","reviewedSha":"157ed0d0e753844363e5f7baef7772889387510f","scope":"APPROVE_WITH_CONDITIONS for bounded recovery evidence only; D-02 and production recovery blocked"},

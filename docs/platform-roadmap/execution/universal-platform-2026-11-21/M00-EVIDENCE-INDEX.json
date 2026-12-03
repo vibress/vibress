@@ -255,7 +255,19 @@
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-      "sha256": "bd8d7d9b6046e483dbf6c226bfd1096d8fcc3580802c0847bbeaeed51a757f36"
+      "sha256": "76e64fba6c5226ecb3ff14a5d55bb4ddb81760447c82893cc12adc0819ea2e8e"
+    },
+    {
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
+      "sha256": "20589928e1b76ed4407773833cfa9a40c33d210a7fe51430aa88de908f8d7349"
+    },
+    {
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt",
+      "sha256": "6a5967f7d82bdd8139ac1ef04b253dc05818e75ea8e074a990d6886fd9ccca56"
+    },
+    {
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-STATIC-LOG.txt",
+      "sha256": "02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
