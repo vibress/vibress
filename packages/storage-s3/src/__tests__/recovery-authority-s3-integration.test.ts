@@ -86,12 +86,15 @@ describe.skipIf(!enabled)("D02-A object-store recovery proof over real S3-compat
     const operationId = randomUUID();
     const ledger = new ExternalBackfillLedger(provider, ledgerScope, keyPair.privateKey, keyPair.publicKey, objectPrefix);
     await ledger.initialize();
+    const rowIds = ["00000000-0000-4000-8000-000000000001"];
+    const targetValue = "https://example.test";
+    const expectedRowsDigest = digest(JSON.stringify(rowIds.map(id => ({ id, value: JSON.stringify(targetValue) }))));
     const admission = { operationId, transactionId: "741", approvalId: randomUUID(), planDigest: digest("ledger-plan"), manifestDigest: digest("ledger-manifest"),
-      physicalDigest: digest("ledger-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website",
-      rowIds: ["00000000-0000-4000-8000-000000000001"], beforeRowsDigest: digest("before"), expectedRowsDigest: digest("after"),
+      physicalDigest: digest("ledger-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website", targetValue,
+      rowIds, beforeRowsDigest: digest("before"), unchangedDataDigest: digest("unchanged"), expectedRowsDigest,
       expectedReceiptDigest: digest("receipt"), expectedProgressDigest: digest("progress"), previousEpoch: ledgerScope.epoch, admittedAt: new Date().toISOString() };
     await ledger.admit(admission);
-    const commit = { transactionId: "741", commitLsn: "0/16B6C50", committedAt: new Date().toISOString(), rowsDigest: digest("after"),
+    const commit = { transactionId: "741", commitLsn: "0/16B6C50", committedAt: new Date().toISOString(), rowsDigest: expectedRowsDigest,
       receiptDigest: digest("receipt"), progressDigest: digest("progress") };
     const completed = await ledger.commit(operationId, commit);
     const reopened = new ExternalBackfillLedger(provider, ledgerScope, keyPair.privateKey, keyPair.publicKey, objectPrefix);
@@ -104,9 +107,12 @@ describe.skipIf(!enabled)("D02-A object-store recovery proof over real S3-compat
     const keyPair = generateKeyPairSync("ed25519");
     const ledger = new ExternalBackfillLedger(provider, ledgerScope, keyPair.privateKey, keyPair.publicKey, objectPrefix);
     await ledger.initialize();
+    const rowId = "00000000-0000-4000-8000-000000000003";
+    const targetValue = "https://example.test";
+    const expectedRowsDigest = digest(JSON.stringify([{ id: rowId, value: JSON.stringify(targetValue) }]));
     const makeAdmission = (operationId: string) => ({ operationId, transactionId: "742", approvalId: randomUUID(), planDigest: digest("race-plan"),
-      manifestDigest: digest("race-manifest"), physicalDigest: digest("race-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website",
-      rowIds: ["00000000-0000-4000-8000-000000000003"], beforeRowsDigest: digest("race-before"), expectedRowsDigest: digest("race-after"),
+      manifestDigest: digest("race-manifest"), physicalDigest: digest("race-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website", targetValue,
+      rowIds: [rowId], beforeRowsDigest: digest("race-before"), unchangedDataDigest: digest("race-unchanged"), expectedRowsDigest,
       expectedReceiptDigest: digest("race-receipt"), expectedProgressDigest: digest("race-progress"), previousEpoch: ledgerScope.epoch, admittedAt: new Date().toISOString() });
     const outcomes = await Promise.allSettled([ledger.admit(makeAdmission(randomUUID())), ledger.admit(makeAdmission(randomUUID()))]);
     expect(outcomes.filter(outcome => outcome.status === "fulfilled")).toHaveLength(1);

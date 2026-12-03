@@ -53,15 +53,17 @@ const scope: ExternalBackfillLedgerScope = {
   systemIdentifier: "7462947215531099123", epoch: randomUUID(),
 };
 const digest = (name: string) => sha(name);
+const rowIds = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+const targetValue = "https://example.test";
+const expectedRowsDigest = sha(JSON.stringify(rowIds.map(id => ({ id, value: JSON.stringify(targetValue) }))));
 const admission = (operationId = randomUUID()) => ({
   operationId, transactionId: "741", approvalId: randomUUID(), planDigest: digest("canonical-plan"), manifestDigest: digest("manifest"),
-  physicalDigest: digest("physical-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website",
-  rowIds: ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"],
-  beforeRowsDigest: digest("before"), expectedRowsDigest: digest("expected-after"), expectedReceiptDigest: digest("receipt"),
+  physicalDigest: digest("physical-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website", targetValue,
+  rowIds, beforeRowsDigest: digest("before"), unchangedDataDigest: digest("unchanged"), expectedRowsDigest, expectedReceiptDigest: digest("receipt"),
   expectedProgressDigest: digest("progress"), previousEpoch: scope.epoch, admittedAt: new Date().toISOString(),
 });
 const commit = () => ({ transactionId: "741", commitLsn: "0/16B6C50", committedAt: new Date().toISOString(),
-  rowsDigest: digest("expected-after"), receiptDigest: digest("receipt"), progressDigest: digest("progress") });
+  rowsDigest: expectedRowsDigest, receiptDigest: digest("receipt"), progressDigest: digest("progress") });
 const ledger = (store: MemoryLedgerStore, prefix = "m03/backfill") => new ExternalBackfillLedger(store, scope, keyPair.privateKey, keyPair.publicKey, prefix);
 
 describe("external BACKFILL operation ledger", () => {
@@ -84,7 +86,9 @@ describe("external BACKFILL operation ledger", () => {
     const first = await authority.admit(admission());
     await expect(authority.admit(admission())).rejects.toThrow("OPERATION_PENDING");
     await expect(authority.commit(first.operations[0]!.admission.operationId, { ...commit(), rowsDigest: digest("other") })).rejects.toThrow("COMMIT_BINDING");
+    await expect(authority.commit(first.operations[0]!.admission.operationId, { ...commit(), transactionId: "742" })).rejects.toThrow("COMMIT_BINDING");
     await expect(authority.admit({ ...admission(), rowIds: ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000001"] })).rejects.toThrow("ADMISSION_SCOPE");
+    await expect(authority.admit({ ...admission(), transactionId: "4294967296" })).rejects.toThrow("ADMISSION_SCOPE");
     expect((await authority.snapshot()).operations[0]?.outcome).toBe("ADMITTED");
   });
 

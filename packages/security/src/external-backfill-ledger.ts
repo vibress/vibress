@@ -27,8 +27,10 @@ export interface ExternalBackfillAdmission {
   readonly tenantId: string;
   readonly resourceId: string;
   readonly column: string;
+  readonly targetValue: string;
   readonly rowIds: readonly string[];
   readonly beforeRowsDigest: string;
+  readonly unchangedDataDigest: string;
   readonly expectedRowsDigest: string;
   readonly expectedReceiptDigest: string;
   readonly expectedProgressDigest: string;
@@ -81,6 +83,7 @@ function stable(value: unknown): string {
   return encoded;
 }
 function sha(value: string | Buffer): string { return createHash("sha256").update(value).digest("hex"); }
+function validTransactionId(value: unknown): boolean { return typeof value === "string" && /^[1-9]\d{0,9}$/.test(value) && BigInt(value) <= 0xffff_ffffn; }
 function scopeValid(scope: ExternalBackfillLedgerScope): boolean {
   return UUID.test(scope.ledgerId) && /^[a-z][a-z0-9_-]{1,62}$/.test(scope.installationId) &&
     /^[a-z][a-z0-9_-]{1,62}$/.test(scope.applicationId) && /^vibress_s03_[a-z0-9_]+$/.test(scope.databaseName) &&
@@ -90,17 +93,19 @@ function headMessage(head: LedgerHead): Buffer { return Buffer.from(stable(["VIB
 function eventMessage(event: LedgerEvent): Buffer { return Buffer.from(stable(["VIBRESS-EXTERNAL-BACKFILL-EVENT-V1", event])); }
 function eventHash(body: Buffer): string { return sha(body); }
 function validAdmission(value: unknown, scope: ExternalBackfillLedgerScope): value is ExternalBackfillAdmission {
-  if (!isObject(value) || !exact(value, ["operationId", "transactionId", "approvalId", "planDigest", "manifestDigest", "physicalDigest", "tenantId", "resourceId", "column", "rowIds", "beforeRowsDigest", "expectedRowsDigest", "expectedReceiptDigest", "expectedProgressDigest", "previousEpoch", "admittedAt"])) return false;
+  if (!isObject(value) || !exact(value, ["operationId", "transactionId", "approvalId", "planDigest", "manifestDigest", "physicalDigest", "tenantId", "resourceId", "column", "targetValue", "rowIds", "beforeRowsDigest", "unchangedDataDigest", "expectedRowsDigest", "expectedReceiptDigest", "expectedProgressDigest", "previousEpoch", "admittedAt"])) return false;
   const a = value;
   const rowIds = a.rowIds;
-  return UUID.test(String(a.operationId)) && /^\d{1,20}$/.test(String(a.transactionId)) && UUID.test(String(a.approvalId)) && [a.planDigest, a.manifestDigest, a.physicalDigest, a.beforeRowsDigest, a.expectedRowsDigest, a.expectedReceiptDigest, a.expectedProgressDigest].every(x => SHA256.test(String(x))) &&
+  return UUID.test(String(a.operationId)) && validTransactionId(a.transactionId) && UUID.test(String(a.approvalId)) && [a.planDigest, a.manifestDigest, a.physicalDigest, a.beforeRowsDigest, a.expectedRowsDigest, a.expectedReceiptDigest, a.expectedProgressDigest].every(x => SHA256.test(String(x))) &&
     /^[a-z][a-z0-9_-]{1,62}$/.test(String(a.tenantId)) && a.tenantId !== "pub_default" && /^[a-z][a-z0-9_]{0,62}$/.test(String(a.resourceId)) && /^[a-z][a-z0-9_]{0,62}$/.test(String(a.column)) &&
+    typeof a.targetValue === "string" && a.targetValue.length <= 4096 && !a.targetValue.includes("\u0000") &&
     Array.isArray(rowIds) && rowIds.length > 0 && rowIds.length <= 100 && rowIds.every((id: unknown, i: number) => typeof id === "string" && UUID.test(id) && (i === 0 || String(rowIds[i - 1]) < id)) &&
+    SHA256.test(String(a.unchangedDataDigest)) && sha(JSON.stringify(rowIds.map((id: string) => ({ id, value: JSON.stringify(a.targetValue) })))) === a.expectedRowsDigest &&
     a.previousEpoch === scope.epoch && typeof a.admittedAt === "string" && Number.isFinite(Date.parse(a.admittedAt));
 }
 function validCommit(value: unknown): value is ExternalBackfillCommit {
   if (!isObject(value) || !exact(value, ["transactionId", "commitLsn", "committedAt", "rowsDigest", "receiptDigest", "progressDigest"])) return false;
-  return /^\d{1,20}$/.test(String(value.transactionId)) && /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/.test(String(value.commitLsn)) &&
+  return validTransactionId(value.transactionId) && /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/.test(String(value.commitLsn)) &&
     typeof value.committedAt === "string" && Number.isFinite(Date.parse(value.committedAt)) &&
     [value.rowsDigest, value.receiptDigest, value.progressDigest].every(x => SHA256.test(String(x)));
 }
@@ -188,7 +193,7 @@ export class ExternalBackfillLedger {
         } else if (event.type === "BACKFILL_COMMITTED") {
           const operation = operations.get(event.operationId);
           if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "previous", "operationId", "commit"]) || !operation || operation.outcome !== "ADMITTED" || !validCommit(event.commit) ||
-            event.commit.rowsDigest !== operation.admission.expectedRowsDigest || event.commit.receiptDigest !== operation.admission.expectedReceiptDigest || event.commit.progressDigest !== operation.admission.expectedProgressDigest) return fail("COMMIT_INVALID");
+            event.commit.transactionId !== operation.admission.transactionId || event.commit.rowsDigest !== operation.admission.expectedRowsDigest || event.commit.receiptDigest !== operation.admission.expectedReceiptDigest || event.commit.progressDigest !== operation.admission.expectedProgressDigest) return fail("COMMIT_INVALID");
           operations.set(event.operationId, { ...operation, outcome: "COMMITTED", commit: event.commit });
         } else if (event.type === "BACKFILL_ROLLED_BACK") {
           const operation = operations.get(event.operationId);
@@ -219,19 +224,10 @@ export class ExternalBackfillLedger {
     const snapshot = await this.snapshot();
     if (snapshot.revoked) return fail("REVOKED");
     const operation = snapshot.operations.find(item => item.admission.operationId === operationId);
-    if (!operation || operation.outcome !== "ADMITTED" || !validCommit(commit) ||
+    if (!operation || operation.outcome !== "ADMITTED" || !validCommit(commit) || commit.transactionId !== operation.admission.transactionId ||
       commit.rowsDigest !== operation.admission.expectedRowsDigest || commit.receiptDigest !== operation.admission.expectedReceiptDigest ||
       commit.progressDigest !== operation.admission.expectedProgressDigest) return fail("COMMIT_BINDING");
     const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_COMMITTED", previous: snapshot.head, operationId, commit };
-    await this.append(snapshot, event);
-    return this.snapshot();
-  }
-
-  async recordVerifiedRollback(operationId: string, evidenceDigest: string): Promise<ExternalBackfillLedgerSnapshot> {
-    const snapshot = await this.snapshot();
-    const operation = snapshot.operations.find(item => item.admission.operationId === operationId);
-    if (snapshot.revoked || !operation || operation.outcome !== "ADMITTED" || !SHA256.test(evidenceDigest)) return fail("ROLLBACK_BINDING");
-    const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_ROLLED_BACK", previous: snapshot.head, operationId, evidenceDigest };
     await this.append(snapshot, event);
     return this.snapshot();
   }
