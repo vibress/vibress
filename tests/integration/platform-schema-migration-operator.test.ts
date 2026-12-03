@@ -4798,6 +4798,30 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
       const online={...restored,operator:await connect(lab.name,lab.operatorRole),runtime:await connect(lab.name,lab.runtimeRole),current:mode==="rewound"?lab.current:lab.plan.proposedManifest};
       labs[labs.indexOf(restored)]=online;
       if(mode!=="rewound"){
+        await installAdmissionObservationV1(online);
+        const target=a.snapshot().readyTarget!;
+        const physicalIdentity=(await online.dbAdmin.query<{databaseOid:string;systemIdentifier:string;timeline:number}>("SELECT oid::text AS \"databaseOid\",(pg_control_system()).system_identifier::text AS \"systemIdentifier\",(pg_control_checkpoint()).timeline_id AS timeline FROM pg_database WHERE datname=current_database()")).rows[0]!;
+        expect(physicalIdentity).toEqual({databaseOid:target.databaseOid,systemIdentifier:target.systemIdentifier,timeline:target.timeline});
+        const admissionTenant=asTenantId("tenant-a"),admissionPrincipal=asPrincipalId("v2-staff");
+        const admissionScope=verifyTenantScope({applicationId,tenantId:admissionTenant,principal:{id:admissionPrincipal,kind:"staff",applicationId,tenantIds:[admissionTenant],roles:["staff"],permissions:[]},
+          membership:{applicationId,tenantId:admissionTenant,principalId:admissionPrincipal,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"m03-ready-v2-test"}});
+        const admissionPool=new Pool({connectionString:urlFor(lab.name,lab.runtimeRole),max:1});
+        try{
+          const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid:target.databaseOid,systemIdentifier:target.systemIdentifier,
+            timeline:target.timeline,manifestDigest:target.manifestDigest,runtimeRole:lab.runtimeRole,epoch:nextEpoch,tenantId:String(admissionTenant),principalId:String(admissionPrincipal),confirm:"DISPOSABLE_ONLY" as const};
+          const initialSequence=a.snapshot().sequence;
+          const runner=new TenantUnitOfWork(admissionPool);
+          const observed=await runExperimentalRecoveryUnit(a,runner,expected,admissionScope,async tx=>(await tx.query<{application_id:string;tenant_id:string;principal_id:string}>(
+            "SELECT current_setting('vibress.application_id') AS application_id,current_setting('vibress.tenant_id') AS tenant_id,current_setting('vibress.principal_id') AS principal_id")).rows);
+          expect(observed).toEqual([{application_id:String(applicationId),tenant_id:String(admissionTenant),principal_id:String(admissionPrincipal)}]);
+          await expect(runExperimentalRecoveryUnit(a,runner,{...expected,tenantId:"tenant-b"},admissionScope,async()=>[])).rejects.toThrow();
+          await expect(runExperimentalRecoveryUnit(a,runner,{...expected,principalId:"other-staff"},admissionScope,async()=>[])).rejects.toThrow();
+          await expect(runExperimentalRecoveryUnit(a,runner,{...expected,installationId:asInstallationId("other-installation")},admissionScope,async()=>[])).rejects.toThrow();
+          expect(a.snapshot()).toMatchObject({readyTarget:target});
+          expect(a.snapshot().sequence).toBe(initialSequence+2);
+          expect(a.snapshot().businessScope).toBeUndefined();
+          console.info("M03_READY_V2_SCOPED_ADMISSION=PASS");
+        }finally{await admissionPool.end();}
         await expect(executeP06Raw(online.operator,stale,new ExperimentalD1Budget(),a.proofAuthority(epochKeys.publicKey))).rejects.toMatchObject({code:"UNAUTHORIZED"});
         const scope={applicationId,installationId:lab.installationId};
         const next=compileResourceSchema([{...scope,id:"catalog",ownership:"application",fields:[
@@ -4901,12 +4925,21 @@ it("M03-ADMISSION-01: authority-local transaction fence through actual TenantUni
   const uow=new TenantUnitOfWork(pool),tenantId=asTenantId("disposable-tenant"),principalId=asPrincipalId("disposable-principal");
   const scope=verifyTenantScope({applicationId,tenantId,principal:{id:principalId,kind:"staff",applicationId,tenantIds:[tenantId],roles:["staff"],permissions:[]},
     membership:{applicationId,tenantId,principalId,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"disposable"}});
-  const databaseOid=(await lab.dbAdmin.query<{oid:string}>("SELECT oid::text AS oid FROM pg_database WHERE datname=current_database()")).rows[0]!.oid;
-  const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid,runtimeRole:lab.runtimeRole,epoch,confirm:"DISPOSABLE_ONLY" as const};
+  const actual=(await lab.dbAdmin.query<{databaseOid:string;systemIdentifier:string;timeline:number}>("SELECT oid::text AS \"databaseOid\",(pg_control_system()).system_identifier::text AS \"systemIdentifier\",(pg_control_checkpoint()).timeline_id AS timeline FROM pg_database WHERE datname=current_database()")).rows[0]!;
+  const databaseOid=actual.databaseOid;
+  const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid,systemIdentifier:actual.systemIdentifier,timeline:actual.timeline,manifestDigest:lab.current.digest,runtimeRole:lab.runtimeRole,epoch,tenantId:String(tenantId),principalId:String(principalId),confirm:"DISPOSABLE_ONLY" as const};
   const run=<T>(work:(tx:import("@vibress/tenancy").ScopedTransaction)=>Promise<T>)=>runExperimentalRecoveryUnit(auth,uow,expected,scope,work);
   const q='"public".'+lab.dbAdmin.escapeIdentifier(lab.table);
   try{
     expect(await run(async tx=>(await tx.query("SELECT name FROM "+q+" ORDER BY name")).rows)).toEqual([{name:"Alice"},{name:"Bob"}]);
+    const otherTenant=asTenantId("disposable-other-tenant"),otherPrincipal=asPrincipalId("disposable-other-principal");
+    const otherScope=verifyTenantScope({applicationId,tenantId:otherTenant,principal:{id:otherPrincipal,kind:"staff",applicationId,tenantIds:[otherTenant],roles:["staff"],permissions:[]},
+      membership:{applicationId,tenantId:otherTenant,principalId:otherPrincipal,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"disposable"}});
+    const beforeRejectedScopes=auth.authenticatedSnapshot();
+    await expect(runExperimentalRecoveryUnit(auth,uow,expected,otherScope,async()=>{throw Error("cross-tenant/principal admission reached work");})).rejects.toThrow();
+    await expect(runExperimentalRecoveryUnit(auth,uow,{...expected,installationId:asInstallationId("other-installation")},scope,async()=>{throw Error("cross-installation admission reached work");})).rejects.toThrow();
+    await expect(runExperimentalRecoveryUnit(auth,uow,{...expected,applicationId:asApplicationId("other-application")},scope,async()=>{throw Error("cross-application admission reached work");})).rejects.toThrow();
+    expect(auth.authenticatedSnapshot()).toEqual(beforeRejectedScopes);
     await expect(runExperimentalRecoveryUnit(auth,uow,{...expected,epoch:randomUUID()},scope,async()=>{throw Error("should not admit stale epoch");})).rejects.toThrow();
     let entered!:()=>void,release!:()=>void;
     const started=new Promise<void>(r=>{entered=r;}),hold=new Promise<void>(r=>{release=r;});
@@ -5039,8 +5072,9 @@ async function intAdmissionLab(key:Key,installOverride?:ReturnType<typeof asInst
   const uow=new TenantUnitOfWork(pool),tenantId=asTenantId("disposable-tenant"),principalId=asPrincipalId("disposable-principal");
   const scope=verifyTenantScope({applicationId,tenantId,principal:{id:principalId,kind:"staff",applicationId,tenantIds:[tenantId],roles:["staff"],permissions:[]},
     membership:{applicationId,tenantId,principalId,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"disposable"}});
-  const databaseOid=(await lab.dbAdmin.query<{oid:string}>("SELECT oid::text AS oid FROM pg_database WHERE datname=current_database()")).rows[0]!.oid;
-  const expected={applicationId,installationId,databaseName:lab.name,databaseOid,runtimeRole:lab.runtimeRole,epoch,confirm:"DISPOSABLE_ONLY" as const};
+  const actual=(await lab.dbAdmin.query<{databaseOid:string;systemIdentifier:string;timeline:number}>("SELECT oid::text AS \"databaseOid\",(pg_control_system()).system_identifier::text AS \"systemIdentifier\",(pg_control_checkpoint()).timeline_id AS timeline FROM pg_database WHERE datname=current_database()")).rows[0]!;
+  const databaseOid=actual.databaseOid;
+  const expected={applicationId,installationId,databaseName:lab.name,databaseOid,systemIdentifier:actual.systemIdentifier,timeline:actual.timeline,manifestDigest:lab.current.digest,runtimeRole:lab.runtimeRole,epoch,tenantId:String(tenantId),principalId:String(principalId),confirm:"DISPOSABLE_ONLY" as const};
   const run=<T>(work:(tx:import("@vibress/tenancy").ScopedTransaction)=>Promise<T>)=>runExperimentalRecoveryUnit(authority,uow,expected,scope,work);
   return {lab,authority,pool,uow,scope,expected,run,root,anchor,q:'"public".'+lab.dbAdmin.escapeIdentifier(lab.table),cleanup:async()=>{authority.close();await pool.end();rmSync(root,{recursive:true,force:true});}};
 }

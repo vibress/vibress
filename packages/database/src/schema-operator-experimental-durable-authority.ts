@@ -54,13 +54,14 @@ type Event =
   | { kind:"PROVISIONED_BUSINESS_ADMIT"; admission:BusinessAdmission }
   | { kind:"PROVISIONED_BUSINESS_OUTCOME"; operationId:string; outcome:"COMMITTED"|"ROLLED_BACK"|"UNCERTAIN"; evidenceDigest?:string }
   | { kind: "BUSINESS_ADMIT"; lease: string; epoch:string }
+  | { kind: "BUSINESS_ADMIT_V2"; lease:string; epoch:string; applicationId:string; installationId:string; databaseName:string; manifestDigest:string; tenantId:string; principalId:string }
   | { kind: "BUSINESS_SETTLED"; lease:string; outcome:"COMMITTED"|"ROLLED_BACK" }
   | { kind: "INTENT"; intent: string }
   | { kind: "ADVANCE"; epoch: string; evidenceDigest: string }
   | { kind: "ADVANCE_V2"; epoch:string; evidenceDigest:string; scopedTarget:ScopedRecoveryTarget }
   | { kind: "READY"|"READY_V2"; evidenceDigest: string; catalogManifestDigest:string; journalDigest:string };
 type State = { installationId: string; databaseName: string; epoch: string; epochs: string[]; ledgerId:string; signingIdentity:string; administrationIdentity:string;
-  pending: boolean; advanced: boolean; businessLease?:string; intent?: string; readyProtocol?:2; scopedTarget?:ScopedRecoveryTarget; operations: Map<string,Operation>; provisioning?:Map<string,ProvisioningOperation>; provisionedBusiness?:Map<string,BusinessRecord>; backfill?:Map<string,ExperimentalBackfillOperation>; backfillLease?:string; provisioningCheckpoint?:ProvisioningCommitEvidence; provisioningReattestation?:{newEpoch:string;approvalId:string;intent:string;observed:ProvisioningCommitEvidence;evidenceDigest:string} };
+  pending: boolean; advanced: boolean; businessLease?:string; businessScope?:{applicationId:string;installationId:string;databaseName:string;manifestDigest:string;tenantId:string;principalId:string}; intent?: string; readyProtocol?:2; scopedTarget?:ScopedRecoveryTarget; readyTarget?:ScopedRecoveryTarget; operations: Map<string,Operation>; provisioning?:Map<string,ProvisioningOperation>; provisionedBusiness?:Map<string,BusinessRecord>; backfill?:Map<string,ExperimentalBackfillOperation>; backfillLease?:string; provisioningCheckpoint?:ProvisioningCommitEvidence; provisioningReattestation?:{newEpoch:string;approvalId:string;intent:string;observed:ProvisioningCommitEvidence;evidenceDigest:string} };
 type RecordLine = { previous: string; event: Event; hash: string };
 const ZERO = "0".repeat(64);
 function refuse(): never { throw Error("durable recovery authority refused"); }
@@ -128,6 +129,15 @@ function reduce(s: State|undefined,e: Event): State {
       if(s.provisioning||s.pending||s.businessLease||s.readyProtocol===2||e.epoch!==s.epoch||!UUID.test(e.lease)||
         [...s.operations.values()].some(o=>o.outcome==="ADMITTED"||o.outcome==="UNCERTAIN"))return refuse();
       next.businessLease=e.lease;break;
+    case "BUSINESS_ADMIT_V2": {
+      const t=s.readyTarget;
+      if(s.provisioning||s.pending||s.businessLease||s.readyProtocol!==2||!t||e.epoch!==s.epoch||!UUID.test(e.lease)||
+        e.applicationId!==t.applicationId||e.installationId!==t.installationId||e.databaseName!==t.databaseName||e.manifestDigest!==t.manifestDigest||
+        !/^[a-z][a-z0-9_-]{1,62}$/.test(e.tenantId)||e.tenantId==="pub_default"||!(/^[a-z][a-z0-9_-]{1,62}$/.test(e.principalId)))return refuse();
+      next.businessLease=e.lease;
+      next.businessScope={applicationId:e.applicationId,installationId:e.installationId,databaseName:e.databaseName,manifestDigest:e.manifestDigest,tenantId:e.tenantId,principalId:e.principalId};
+      break;
+    }
     case "PROVISIONING_ADMIT": {
       const p=e.admission,history=s.provisioning??new Map<string,ProvisioningOperation>();
       if(s.pending||s.businessLease||s.backfillLease||s.operations.size||s.readyProtocol===2||!validProvisioning(p,s)||
@@ -193,7 +203,7 @@ function reduce(s: State|undefined,e: Event): State {
     }
     case "BUSINESS_SETTLED":
       if(s.provisionedBusiness||!s.businessLease||s.businessLease!==e.lease||!["COMMITTED","ROLLED_BACK"].includes(e.outcome))return refuse();
-      delete next.businessLease;break;
+      delete next.businessLease;delete next.businessScope;break;
     case "INTENT":
       if(s.pending || !UUID.test(e.intent)) return refuse();
       next.pending=true;next.advanced=false;next.intent=e.intent;break;
@@ -210,6 +220,10 @@ function reduce(s: State|undefined,e: Event): State {
     case "READY_V2":
       if(e.kind==="READY_V2"?s.readyProtocol!==2||!s.scopedTarget:s.readyProtocol===2)return refuse();
       if(s.provisioning||s.businessLease||!s.pending||!s.advanced||!SHA.test(e.evidenceDigest)||!SHA.test(e.catalogManifestDigest)||!SHA.test(e.journalDigest)) return refuse();
+      if(e.kind==="READY_V2"){
+        if(e.catalogManifestDigest!==s.scopedTarget!.manifestDigest)return refuse();
+        next.readyTarget=JSON.parse(JSON.stringify(s.scopedTarget)) as ScopedRecoveryTarget;
+      }
       next.pending=false;next.advanced=false;delete next.intent;delete next.scopedTarget;break;
     default:return refuse();
   }
@@ -480,7 +494,7 @@ export class DisposableDurableRecoveryAuthority {
   snapshot(){
     const s=this.current();
     return {head:this.head,sequence:this.sequence,ledgerId:s.ledgerId,installationId:s.installationId,databaseName:s.databaseName,epoch:s.epoch,
-      epochs:[...s.epochs],pending:s.pending,advanced:s.advanced,intent:s.intent,...(s.businessLease?{businessLease:s.businessLease}:{}),...(s.readyProtocol?{readyProtocol:s.readyProtocol}:{}),...(s.scopedTarget?{scopedTarget:JSON.parse(JSON.stringify(s.scopedTarget)) as ScopedRecoveryTarget}:{}),
+      epochs:[...s.epochs],pending:s.pending,advanced:s.advanced,intent:s.intent,...(s.businessLease?{businessLease:s.businessLease}:{}),...(s.businessScope?{businessScope:{...s.businessScope}}:{}),...(s.readyProtocol?{readyProtocol:s.readyProtocol}:{}),...(s.scopedTarget?{scopedTarget:JSON.parse(JSON.stringify(s.scopedTarget)) as ScopedRecoveryTarget}:{}),...(s.readyTarget?{readyTarget:JSON.parse(JSON.stringify(s.readyTarget)) as ScopedRecoveryTarget}:{}),
       ...(s.provisioning?{provisioningOperations:[...s.provisioning.values()].map(p=>({...p}))}:{}),
       ...(s.provisionedBusiness?{provisionedBusinessOperations:[...s.provisionedBusiness.values()].map(p=>({...p}))}:{}),
       ...(s.backfillLease?{backfillLease:s.backfillLease}:{}),
@@ -601,28 +615,38 @@ export class DisposableDurableRecoveryAuthority {
     this.append({kind:boundDigest===undefined?"READY":"READY_V2",evidenceDigest:boundDigest??evidence.readinessEvidenceDigest,
       catalogManifestDigest:evidence.catalogManifestDigest,journalDigest});
   }
-  /** Legacy V1 test-only local lease. V2 admission is deliberately unsupported.
-   * BUSINESS_ADMIT/SETTLED are additive experimental ledger events; older
-   * readers fail closed on them. No automatic clearing of unknown outcomes.
-   * No new admission after INTENT; settled receipts follow actual UOW release.
-   * A crash or a bypassing direct DB path still requires external fencing.
+  /** Experimental authenticated-scope lease. V2 events persist the exact app,
+   * installation, manifest, tenant and principal. This is not a production
+   * serving export; the disposable authority and local anchor remain test-only.
+   * No automatic clearing of unknown outcomes or admission after INTENT.
    */
   async withExperimentalBusinessAdmission<T>(expected:ExperimentalAdmissionTarget,runner:TenantUnitOfWork,verifiedScope:VerifiedScope,work:(tx:ScopedTransaction)=>Promise<T>):Promise<T>{
     TenantUnitOfWork.prototype.assertOutermost.call(runner);
     const scope=Object.freeze({...expected});
-    if(process.env.NODE_ENV!=="test"||scope.confirm!=="DISPOSABLE_ONLY"||verifiedScope.applicationId!==scope.applicationId)return refuse();
+    if(process.env.NODE_ENV!=="test"||scope.confirm!=="DISPOSABLE_ONLY"||!verifiedScope.authorization.allowed||
+      verifiedScope.applicationId!==scope.applicationId||verifiedScope.tenantId!==scope.tenantId||verifiedScope.principal.id!==scope.principalId||
+      scope.tenantId==="pub_default")return refuse();
     this.assertAnchor();
     const state=this.current();
-    if(state.provisioning||state.pending||state.businessLease||state.readyProtocol===2||state.installationId!==scope.installationId||state.databaseName!==scope.databaseName||state.epoch!==scope.epoch||this.fences.size!==0)return refuse();
+    if(state.provisioning||state.pending||state.businessLease||state.installationId!==scope.installationId||state.databaseName!==scope.databaseName||state.epoch!==scope.epoch||this.fences.size!==0)return refuse();
+    const readyTarget=state.readyTarget;
+    if(state.readyProtocol===2&&(!readyTarget||readyTarget.applicationId!==scope.applicationId||readyTarget.installationId!==scope.installationId||
+      readyTarget.databaseName!==scope.databaseName||readyTarget.manifestDigest!==scope.manifestDigest||readyTarget.databaseOid!==scope.databaseOid||
+      readyTarget.systemIdentifier!==scope.systemIdentifier||readyTarget.timeline!==scope.timeline))return refuse();
     const lease=randomUUID();let invalid=false;
     const check=()=>{
       this.assertAnchor();
       const s=this.current();
-      if(invalid||s.pending||s.epoch!==scope.epoch||!this.fences.has(lease))return refuse();
+      if(invalid||s.pending||s.epoch!==scope.epoch||!this.fences.has(lease)||
+        (s.readyProtocol===2&&(!s.readyTarget||s.readyTarget.applicationId!==scope.applicationId||s.readyTarget.installationId!==scope.installationId||
+          s.readyTarget.databaseName!==scope.databaseName||s.readyTarget.manifestDigest!==scope.manifestDigest||s.readyTarget.databaseOid!==scope.databaseOid||
+          s.readyTarget.systemIdentifier!==scope.systemIdentifier||s.readyTarget.timeline!==scope.timeline)))return refuse();
     };
     // Durable admission before connection acquisition. An unresolved lease
     // survives process replacement; no automatic administrative clearing path.
-    this.append({kind:"BUSINESS_ADMIT",lease,epoch:scope.epoch});
+    if(state.readyProtocol===2)this.append({kind:"BUSINESS_ADMIT_V2",lease,epoch:scope.epoch,applicationId:scope.applicationId,
+      installationId:scope.installationId,databaseName:scope.databaseName,manifestDigest:scope.manifestDigest,tenantId:scope.tenantId,principalId:scope.principalId});
+    else this.append({kind:"BUSINESS_ADMIT",lease,epoch:scope.epoch});
     this.fences.set(lease,()=>{invalid=true;});
     const receipt:{outcome?:"COMMITTED"|"ROLLED_BACK"}={};
     const settle=(outcome:"COMMITTED"|"ROLLED_BACK")=>{
