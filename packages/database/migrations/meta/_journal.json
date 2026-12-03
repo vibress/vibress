@@ -477,6 +477,13 @@
       "when": 1794900000015,
       "tag": "0068_media_upload_intents",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796328708000,
+      "tag": "0069_platform_schema_backfill_recovery",
+      "breakpoints": true
     }
   ]
 }
