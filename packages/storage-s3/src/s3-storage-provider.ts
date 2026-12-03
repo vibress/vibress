@@ -6,6 +6,10 @@ import {
   DeleteObjectCommand,
   HeadObjectCommand,
   HeadBucketCommand,
+  GetBucketVersioningCommand,
+  GetObjectLockConfigurationCommand,
+  GetObjectRetentionCommand,
+  ListObjectVersionsCommand,
   CreateMultipartUploadCommand,
   UploadPartCommand,
   CompleteMultipartUploadCommand,
@@ -29,6 +33,8 @@ import {
   AbortMultipartInput,
   ObjectHeadResult,
   VerifiedObject,
+  ConditionalObjectRead,
+  VersionedConditionalObjectRead,
   verifyObjectStream,
   StorageError,
 } from "@vibress/storage-core";
@@ -114,6 +120,130 @@ export class S3StorageProvider implements StorageProvider {
         `S3 PutObject failed for key '${key}': ${msg}`,
         "STORAGE_UPLOAD_FAILED",
       );
+    }
+  }
+
+  private async assertRecoveryBucketReady(): Promise<void> {
+    try {
+      const [versioning, lock] = await Promise.all([
+        this.client.send(new GetBucketVersioningCommand({ Bucket: this.resolvedConfig.bucket })),
+        this.client.send(new GetObjectLockConfigurationCommand({ Bucket: this.resolvedConfig.bucket })),
+      ]);
+      const retention = lock.ObjectLockConfiguration?.Rule?.DefaultRetention;
+      const longEnough = (retention?.Days ?? 0) >= 3650 || (retention?.Years ?? 0) >= 10;
+      if (versioning.Status !== "Enabled" || lock.ObjectLockConfiguration?.ObjectLockEnabled !== "Enabled" ||
+          retention?.Mode !== "COMPLIANCE" || !longEnough) {
+        throw new StorageError("Recovery authority bucket requires versioning and at least ten years of default COMPLIANCE retention", "STORAGE_CONFIGURATION_INVALID");
+      }
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority bucket protections could not be verified", "STORAGE_CONFIGURATION_INVALID");
+    }
+  }
+
+  private async assertRecoveryVersionRetention(key: string, versionId: string): Promise<{ retainUntil: Date; retentionMode: "GOVERNANCE" | "COMPLIANCE" }> {
+    try {
+      const result = await this.client.send(new GetObjectRetentionCommand({ Bucket: this.resolvedConfig.bucket, Key: key, VersionId: versionId }));
+      const mode = result.Retention?.Mode;
+      const retainUntil = result.Retention?.RetainUntilDate;
+      if ((mode !== "COMPLIANCE" && mode !== "GOVERNANCE") || !retainUntil || retainUntil.getTime() <= Date.now() + 60_000 || mode !== "COMPLIANCE") {
+        throw new StorageError("Recovery authority object version is not protected by active COMPLIANCE retention", "STORAGE_CONFIGURATION_INVALID");
+      }
+      return { retainUntil, retentionMode: mode };
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority object retention could not be verified", "STORAGE_CONFIGURATION_INVALID");
+    }
+  }
+
+  async readConditionalObject(key: string, maxBytes: number): Promise<ConditionalObjectRead | null> {
+    await this.assertRecoveryBucketReady();
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new StorageError("Invalid authority object size bound", "STORAGE_CONFIGURATION_INVALID");
+    try {
+      const response = await this.client.send(new GetObjectCommand({ Bucket: this.resolvedConfig.bucket, Key: this.normalizeKey(key) }),
+        { abortSignal: AbortSignal.timeout(20_000) });
+      if (!response.Body || !response.ETag || !response.VersionId || typeof response.ContentLength !== "number" || response.ContentLength > maxBytes) {
+        throw new StorageError("Authority object is unavailable or exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+      }
+      const body = Buffer.from(await response.Body.transformToByteArray());
+      if (body.length !== response.ContentLength || body.length > maxBytes) throw new StorageError("Authority object length mismatch", "STORAGE_READ_UNAVAILABLE");
+      await this.assertRecoveryVersionRetention(this.normalizeKey(key), response.VersionId);
+      return { body, etag: response.ETag.replace(/"/g, "") };
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      if (error instanceof Error && ["NoSuchKey", "NotFound"].includes((error as { name?: string }).name ?? "")) return null;
+      throw new StorageError("Authority object could not be read", "STORAGE_READ_UNAVAILABLE");
+    }
+  }
+
+  async readVersionedObjectHistory(key: string, maxBytes: number, maxVersions: number): Promise<VersionedConditionalObjectRead[]> {
+    await this.assertRecoveryBucketReady();
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isSafeInteger(maxVersions) || maxVersions < 1 || maxVersions > 100_000) {
+      throw new StorageError("Invalid recovery object history bounds", "STORAGE_CONFIGURATION_INVALID");
+    }
+    const normalizedKey = this.normalizeKey(key);
+    const history: VersionedConditionalObjectRead[] = [];
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    try {
+      do {
+        const page = await this.client.send(new ListObjectVersionsCommand({ Bucket: this.resolvedConfig.bucket,
+          Prefix: normalizedKey, KeyMarker: keyMarker, VersionIdMarker: versionIdMarker, MaxKeys: 1000 }));
+        if ((page.DeleteMarkers ?? []).some(marker => marker.Key === normalizedKey)) {
+          throw new StorageError("Recovery authority head has a delete marker", "STORAGE_READ_UNAVAILABLE");
+        }
+        for (const version of page.Versions ?? []) {
+          if (version.Key !== normalizedKey) continue;
+          if (!version.VersionId || history.length >= maxVersions) throw new StorageError("Recovery authority object history exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+          const response = await this.client.send(new GetObjectCommand({ Bucket: this.resolvedConfig.bucket, Key: normalizedKey, VersionId: version.VersionId }),
+            { abortSignal: AbortSignal.timeout(20_000) });
+          if (!response.Body || !response.ETag || !response.VersionId || typeof response.ContentLength !== "number" || response.ContentLength > maxBytes) {
+            throw new StorageError("Recovery authority version is unavailable or exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+          }
+          const body = Buffer.from(await response.Body.transformToByteArray());
+          if (body.length !== response.ContentLength || body.length > maxBytes) throw new StorageError("Recovery authority version length mismatch", "STORAGE_READ_UNAVAILABLE");
+          const retention = await this.assertRecoveryVersionRetention(normalizedKey, version.VersionId);
+          history.push({ body, etag: response.ETag.replace(/"/g, ""), versionId: version.VersionId,
+            isLatest: version.IsLatest === true, ...retention });
+        }
+        if (!page.IsTruncated) break;
+        if (!page.NextKeyMarker) throw new StorageError("Recovery authority history pagination is ambiguous", "STORAGE_READ_UNAVAILABLE");
+        keyMarker = page.NextKeyMarker;
+        versionIdMarker = page.NextVersionIdMarker;
+      } while (history.length <= maxVersions);
+      if (history.length === 0) return history;
+      if (history.length > maxVersions || history.filter(item => item.isLatest).length !== 1) {
+        throw new StorageError("Recovery authority history is incomplete or ambiguous", "STORAGE_READ_UNAVAILABLE");
+      }
+      return history;
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority object history could not be verified", "STORAGE_READ_UNAVAILABLE");
+    }
+  }
+
+  async putConditionalObject(input: PutObjectInput, expectedEtag: string | null): Promise<StoredObject> {
+    await this.assertRecoveryBucketReady();
+    const key = this.normalizeKey(input.key);
+    if (expectedEtag !== null && (typeof expectedEtag !== "string" || !expectedEtag || expectedEtag.includes('"'))) {
+      throw new StorageError("Invalid authority CAS ETag", "STORAGE_CONFIGURATION_INVALID");
+    }
+    try {
+      const response = await this.client.send(new PutObjectCommand({
+        Bucket: this.resolvedConfig.bucket, Key: key, Body: input.body,
+        ContentType: input.contentType || "application/octet-stream", Metadata: input.metadata,
+        ...(expectedEtag === null ? { IfNoneMatch: "*" } : { IfMatch: `"${expectedEtag}"` }),
+      }), { abortSignal: AbortSignal.timeout(30_000) });
+      if (!response.ETag || !response.VersionId) throw new StorageError("Authority CAS returned no versioned ETag", "STORAGE_WRITE_UNCONFIRMED");
+      await this.assertRecoveryVersionRetention(key, response.VersionId);
+      return { key: input.key, url: await this.getUrl(key), size: input.contentLength ?? input.body.length,
+        contentType: input.contentType, etag: response.ETag.replace(/"/g, "") };
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      if (error instanceof Error && ["PreconditionFailed", "ConditionalRequestConflict"].includes((error as { name?: string }).name ?? "")) {
+        throw new StorageError("Authority CAS precondition failed", "STORAGE_CONFLICT");
+      }
+      throw new StorageError("Authority CAS write outcome is unavailable", "STORAGE_WRITE_UNCONFIRMED");
     }
   }
 

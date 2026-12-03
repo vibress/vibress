@@ -8,6 +8,18 @@ export interface PutObjectInput {
   ifAbsent?: boolean;
 }
 
+export interface ConditionalObjectRead {
+  body: Buffer;
+  etag: string;
+}
+
+export interface VersionedConditionalObjectRead extends ConditionalObjectRead {
+  versionId: string;
+  isLatest: boolean;
+  retainUntil: Date;
+  retentionMode: "GOVERNANCE" | "COMPLIANCE";
+}
+
 export interface VerifiedObject {
   size: number;
   sha256: string;
@@ -110,6 +122,12 @@ export interface StorageProvider {
   verifyObject?(key: string, maxBytes: number, sampleBytes?: number): Promise<VerifiedObject | null>;
   getObjectBuffer?(key: string): Promise<Buffer | null>;
   getObjectPrefix?(key: string, maxBytes: number): Promise<Buffer>;
+  /** Bounded conditional-authority read. Implementations must distinguish missing from unavailable. */
+  readConditionalObject?(key: string, maxBytes: number): Promise<ConditionalObjectRead | null>;
+  /** Atomic object-store CAS. `expectedEtag === null` means create-if-absent. */
+  putConditionalObject?(input: PutObjectInput, expectedEtag: string | null): Promise<StoredObject>;
+  /** Retained version history for rollback detection; missing capability is fail-closed for recovery authority. */
+  readVersionedObjectHistory?(key: string, maxBytes: number, maxVersions: number): Promise<VersionedConditionalObjectRead[]>;
   copyUploadSnapshot?(sourceKey: string, destinationKey: string, etag: string): Promise<void>;
   /** Write-once publication of the exact validated source bytes. */
   publishVerifiedUpload?(input: {
