@@ -32,11 +32,11 @@ export async function verifyExperimentalAdmissionConnection(tx:ScopedTransaction
     row.scope_application_id!==target.applicationId||row.scope_tenant_id!==target.tenantId||row.scope_principal_id!==target.principalId||
     row.isolation!=="read committed")return mismatch();
 }
-export function runExperimentalRecoveryUnit<T>(
+export async function runExperimentalRecoveryUnit<T>(
   authority:DisposableDurableRecoveryAuthority,runner:TenantUnitOfWork,expected:ExperimentalAdmissionTarget,
   scope:VerifiedScope,work:(transaction:ScopedTransaction)=>Promise<T>,
 ):Promise<T>{
   if(scope.applicationId!==expected.applicationId||scope.tenantId!==expected.tenantId||
     scope.principal.id!==expected.principalId||!scope.authorization.allowed)return mismatch();
-  return authority.withExperimentalBusinessAdmission(expected,runner,scope,work);
+  return await authority.withExperimentalBusinessAdmission(expected,runner,scope,work);
 }
