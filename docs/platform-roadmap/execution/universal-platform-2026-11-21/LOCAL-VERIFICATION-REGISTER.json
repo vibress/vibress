@@ -5,7 +5,12 @@
   "trackerComments": [
     "https://github.com/vibress/vibress/issues/197#issuecomment-7353912546",
     "https://github.com/vibress/vibress/issues/154#issuecomment-7353912580",
-    "https://github.com/vibress/vibress/issues/165#issuecomment-7353919139"
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7353919139",
+    "https://github.com/vibress/vibress/issues/197#issuecomment-7368434712",
+    "https://github.com/vibress/vibress/issues/154#issuecomment-7368435279",
+    "https://github.com/vibress/vibress/issues/160#issuecomment-7368435875",
+    "https://github.com/vibress/vibress/issues/148#issuecomment-7368436568",
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7368437323"
   ],
   "entries": [
     {
@@ -275,6 +280,105 @@
       "counts": {"testsPassed": 44, "testFilesPassed": 4, "testsSkipped": 0},
       "logSha256": "d84caa2cb9bcde9b870761f5296748641c15b4aa9fabeefa2208a462c8f4edd5",
       "notes": "Includes real PostgreSQL credential checks and native PHC verification. Does not certify a built distribution image, external IdP or complete Core phase."
+    },
+    {
+      "id": "P02-BASELINE-ISOLATED-COHORTS",
+      "candidateSha": "bd67b1a7640552d5e3089239a18449f41d82ca13",
+      "candidateTree": "e3f319b00617eba39a5925cd5b7cde6bf47b93e0",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false <cohort test paths> in separate clean Git archive containers, PG16.16 + Redis 7.4.12, Linux arm64 Node 24.22.3/pnpm 11.22.0, network none",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "cohorts": [
+        {"paths":"tests/integration/{platform-function-privileges,platform-r26-revocation,platform-view-surface,runtime-multi-publication-isolation}.test.ts","passed":54,"skipped":0,"logSha256":"4a186dac7091fee8f1e41e13ad52b0fb4d754136db5ba425845052ee98cf5117"},
+        {"paths":"tests/integration/{plugin-security-boundary,plugin-event-replay-ledger,plugin-lifecycle-audit,plugin-migration-consent}.test.ts","passed":24,"skipped":0,"logSha256":"8e3bf37826220a81f7f39146d395e91710691e24ddf867a81414723c77737034"},
+        {"paths":"tests/integration/{m02-atomic-worker-receipts,m02-api-outbox-worker-auth,m02-platform-action-worker,outbox}.test.ts","passed":39,"skipped":0,"logSha256":"ae5ee25a19132c0adabbc865d36e52fc32a5a3b39ffdaa9efbeada4acc1a0f80"},
+        {"paths":"tests/integration/{platform-cms-studio-fixture-pack,studio-public-content,studio-persistence-roundtrip,media-object-validation}.test.ts","passed":11,"skipped":2,"logSha256":"325fa4f42e0b7f3c11157fef71aec794bb9ff29bf1131b1451908f1ec862a4ab"}
+      ],
+      "notes": "The two media cases skipped without an S3 fixture here were exercised separately on 699da883. Not a complete Core gate."
+    },
+    {
+      "id": "P01-BACKFILL-FIRST-FROZEN-FUNCTIONAL",
+      "candidateSha": "699da8832a3372d973a37db8a608e30ebd36931c",
+      "candidateTree": "e0bf7e76eca7ce20bae5de8ffe40ee5a630baeba",
+      "command": "M03_C01_LOGICAL_RESTORE=1 M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/{platform-schema-migration-operator,platform-schema-migration-fault-injection,m03-normative-infrastructure,c01-legacy-cms-publication-identity}.test.ts",
+      "result": "FAIL",
+      "exitCode": 1,
+      "counts": {"passed":212,"failed":1,"skipped":7},
+      "logSha256": "e3a3416da2bfa8b7835e6b0247da980fd85004fd3a0ce7e7353864075fe6bebe",
+      "notes": "All four SIGKILL controls behaved as expected. J04/J05 still expected an unseen UUID signed against the old head to commit; it correctly received STALE_APPROVAL. An earlier unfrozen J05 filter also failed because it skipped shared setup; a subsequent draft expected a wrong split classification (actual LEDGER_AHEAD), and a draft typecheck rejected findLast under the target library. These were not green runs. Agent 06 also found missing ACTIVE lifecycle enforcement. Initial exact-tree static checks and three PITR lanes exited 0, but did not override the functional red or independent findings."
+    },
+    {
+      "id": "P01-BACKFILL-FRESH-APPROVAL-RECHECK",
+      "candidateSha": "f957fddedea2fb1a116f61f266c64b769b3498e9",
+      "candidateTree": "a854d4770c5475f8b3d0442b0656e25afbc442d1",
+      "command": "M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"passed":35,"skipped":3},
+      "logSha256": "1f70eeafc5d7ea6468b6fb522e6da1e7cfd4792658fd9b078495c6e03b485b96",
+      "notes": "J04/J05 now verifies both stale refusal and completion with a fresh signed authorization. Does not include the later lifecycle lock."
+    },
+    {
+      "id": "P01-BACKFILL-LIFECYCLE-AND-PROCESS-DEATH-FOCUSED",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts -t B04",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"passed":8,"nonselected":32},
+      "logSha256": "24c19b8e7da2bfc228566f92a2279d4cce18412ae7a32d50e4beb0dc624c1d93",
+      "notes": "Real PG16.16 primary: concurrent lifecycle revocation and actual DB_COMMITTED activation fault refuse before external admission; pre-mutation and pre-COMMIT SIGKILL resolve ROLLED_BACK, post-ACK/pre-outcome SIGKILL resolves COMMITTED, and post-outcome-fsync/pre-anchor SIGKILL classifies LEDGER_AHEAD and refuses reopen/takeover. Wire ACK loss is a separate B04 case. Attribution stays pending; no restored timeline or multi-host fencing is claimed."
+    },
+    {
+      "id": "P01-BACKFILL-LIFECYCLE-FOUR-FILE-FUNCTIONAL",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "M03_C01_LOGICAL_RESTORE=1 M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/{platform-schema-migration-operator,platform-schema-migration-fault-injection,m03-normative-infrastructure,c01-legacy-cms-publication-identity}.test.ts; pnpm --filter @vibress/database typecheck; targeted ESLint; pnpm verify:explicit-any",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Disposable Linux arm64 Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, Redis 7.4.12",
+      "counts": {"filesPassed":4,"passed":215,"failed":0,"physicalOnlySkipped":7,"explicitAny":193},
+      "logSha256": "d7a192bfb01ca94f146f5719c49e134bdf93bff6eed75f0cb80ae2914dbfb82d",
+      "staticLogSha256": "fbb2f6a3ef7b3e86f8da6798ba9789182c19145b3d1392d171715929c431cf17",
+      "notes": "Rerun after Agent 06 findings. Green J04 stale/valid approval cases, real REVOKED and induced DB_COMMITTED lifecycle negatives, four operator SIGKILL windows, separate wire ACK-loss, PG16 logical C01 restore, and reference mixed-version API/worker artifacts. The seven physical-only definitions were excluded here; only the three interrupted-BACKFILL PITR scenarios were repeated at this SHA. The earlier eight physical results are recorded at their own SHAs. Nx lint reported that its project graph boundary rule was unavailable in the runner. Not canonical GitHub CI."
+    },
+    {
+      "id": "P01-BACKFILL-LIFECYCLE-PG16-WAL-PITR",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "tests/fixtures/m03-recovery-fixture.md: separate fresh-container M03_PHYSICAL_COMPONENT=1 + M03_NORMATIVE_BACKFILL_PHYSICAL=retained|rewound|target-drift; pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts -t NORM-PHY-BACKFILL",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"passed":3,"nonselectedInvocations":117,"containers":3},
+      "logSha256ByMode": {"retained":"e73df6b867f4cae512119bd07ff806ef69333c310373e179c27eb0d3a1be1aa5","rewound":"de19ff776ecad9cc2f49d8657ce10b743ebdc928e7e052198ca09e81a5c179ee","target-drift":"36390202b08df51b2f77b082e305dce481eece9f6215f1336c430ca175842281"},
+      "notes": "Same-timeline pending refusal checked before named restore. Each promotion selected timeline 2. The ACK-lost commit was settled before restore on the original primary. Retained state reattests while pending; rewind and target drift refuse. No forward-fix or restored admission."
+    },
+    {
+      "id": "P02-PG16-PRIVILEGE-WORKFLOW-MEDIA",
+      "candidateSha": "699da8832a3372d973a37db8a608e30ebd36931c",
+      "candidateTree": "e0bf7e76eca7ce20bae5de8ffe40ee5a630baeba",
+      "command": "Separate Linux arm64 PG16.16/Redis 7.4.12 isolated lanes: pnpm exec vitest run --no-file-parallelism --passWithNoTests=false <cohort test paths>",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "cohorts": [
+        {"paths":"AG02_DISPOSABLE_PG_CONFIRMED=1 tests/integration/platform-{function-privileges,r26-revocation,role-atomic-provisioning,tenant-isolation,installation-isolation,production-topology,view-surface}.test.ts","passed":68,"skipped":0,"logSha256":"db0b910a00e5409cc3f9ddfaf3e85f4bbedf4784c90bd1c4882a6f52fa149491"},
+        {"paths":"tests/integration/m04-m05-m06-runtime.test.ts -t 'M05:|M06:' then tests/integration/m02-persisted-offboarding.test.ts","passed":3,"skipped":1,"logSha256":"e29bc197f41329044c61869677a09644af1d70cc3cf482065ef7d58cba984a3d"},
+        {"paths":"tests/integration/media-object-validation.test.ts","passed":2,"skipped":0,"logSha256":"821005955c7d5faf51f5fe8d765cba5c48cc3143aeeef966819ae5ebb811e3bb"}
+      ],
+      "notes": "Only the workflow selection excluded Batch 03. Media used a real loopback S3-compatible Silo (RELEASE.2026-09-16T00-00-00Z, image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46) and an ephemeral fixture encryption key. Two setup attempts exited 1 before a passing suite: wrong workspace for AWS SDK resolution and missing fixture encryption key. The successful run verifies direct and multipart object/receipt validation; does not validate legacy media cutover. Privilege evidence is not D-03 owner-policy acceptance."
+    },
+    {
+      "id": "P02-SIGNED-HOST-AND-LOOPBACK-OIDC",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false <cohort test paths> in isolated PG16.16/Redis Linux containers",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "cohorts": [
+        {"paths":"packages/domains/plugins/tests/{signed-lms-pilot-postgres,marketplace-admission-postgres,plugin-upgrade-lifecycle}.test.ts","passed":7,"skipped":0,"logSha256":"a8fba5bada1c4d74917be9e2013677031879f3ad54337557ad8758a1d3d0dc41"},
+        {"paths":"apps/platform-reference/src/{oidc-live-integration,production-oidc-authentication-adapter}.test.ts","passed":18,"skipped":0,"logSha256":"5a588b83c4013eff34eae87d86234689807bb72e75b8c868122a475ec32cf578"}
+      ],
+      "notes": "Signed test Host and PostgreSQL admission/revocation are not live third-party Marketplace certification or a packed public CRM. OIDC exercises loopback HTTP discovery/JWKS plus injected adapter cases, not a production IdP."
     }
   ],
   "independentSessions": [
@@ -283,6 +387,10 @@
     {"role":"Agent 04","sessionId":"01a237e5-9e39-7077-96fc-cff25d4058cb","reviewedSha":"157ed0d0e753844363e5f7baef7772889387510f","scope":"APPROVE_WITH_CONDITIONS for bounded recovery evidence only; D-02 and production recovery blocked"},
     {"role":"Agent 05","sessionId":"01a237e5-9e4d-77fa-acbb-dfe3ffe37253","reviewedSha":"157ed0d0e753844363e5f7baef7772889387510f","scope":"Restricted operator evidence only; D-01 general READY V2 and D-03 trusted owner policy remain pending"},
     {"role":"Agent 06","sessionId":"01a237e7-80a6-7693-b9aa-28db18a2055a","reviewedSha":"b72d38fe851fd9d78b30860136c215fbbc171661","scope":"Independent read-only source and raw log review; bounded evidence accepted, P01 certification withheld pending fixture fixes and unresolved operator recovery."},
-    {"role":"Agent 06","sessionId":"01a237e7-80a6-7693-b9aa-28db18a2055a","reviewedSha":"a014623b73ef9a1da1951f475cdce94f3873f8e2","scope":"Separate reassessment found all prior fixture findings fixed. Reviewed source and saved targeted Vitest outputs; independently executed a stubbed matrix to check exit propagation. Did not rerun Vitest or independently verify mount/network probe exit statuses. Full P01 certification withheld."}
+    {"role":"Agent 06","sessionId":"01a237e7-80a6-7693-b9aa-28db18a2055a","reviewedSha":"a014623b73ef9a1da1951f475cdce94f3873f8e2","scope":"Separate reassessment found all prior fixture findings fixed. Reviewed source and saved targeted Vitest outputs; independently executed a stubbed matrix to check exit propagation. Did not rerun Vitest or independently verify mount/network probe exit statuses. Full P01 certification withheld."},
+    {"role":"Agent 02","sessionId":"01a237f2-ae91-7034-a813-746a791c3ea0","reviewedSha":"bd67b1a7640552d5e3089239a18449f41d82ca13","scope":"Read-only design review; supports pre-mutation anchored admission, requires verified lineage to distinguish post-rewind evidence and no automatic repair.","logSha256":"8fdbe409868791c56c4aef3d4fb6e69336a384bd03a0bf69ff6a277a1e8e60cb"},
+    {"role":"Agent 05","sessionId":"01a237f2-ae7e-739f-9552-77a484aeac30","reviewedSha":"bd67b1a7640552d5e3089239a18449f41d82ca13","scope":"Read-only D-01/D-03 disposition and P02 scope; no owner-approved generic READY V2 deferral or trusted-owner decision.","logSha256":"12ddb439f4de8964ccd4699f82b1940b2147ec2d4bac7942be2178c33f1e4e7d"},
+    {"role":"Agent 06","sessionId":"01a23a44-640e-7221-a48c-77a484aeac30","reviewedSha":"699da8832a3372d973a37db8a608e30ebd36931c","verdict":"REQUEST_CHANGES","scope":"Read-only frozen source and raw outputs; found stale-approval expectation, missing ACTIVE lifecycle admission and ambiguous PITR refusal attribution. No reruns; no P01 acceptance.","logSha256":"fdc90275b0bec125f0c8f85d15145cbf1c0a07328879809a8ae87eab5e7b57a7"},
+    {"role":"Agent 06","sessionId":"01a23a4a-472e-7735-a661-e27b639005f8","reviewedSha":"9326aae67385203ad53cf2ca4f2d49af5eee7d62","reviewedTree":"df703a9c73a9c9106ee3def443f9fc4af7285aac","verdict":"REQUEST_CHANGES","scope":"Read-only exact archive and raw focused, four-file, static and three PITR .log/.exit pairs. Confirmed prior findings fixed for tested scope; withheld certification for missing authenticated executable post-rewind repair and unresolved D-01/D-03. No independent test rerun or recomputation of the supplied Git identity.","logSha256":"f2b157d3226f5b24103167ed276e09c7cde1e28a42a54bfecc01a6514a4f980e"}
   ]
 }

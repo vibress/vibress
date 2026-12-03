@@ -3,7 +3,7 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "7511abdc7550ee4511404fb2acae50845ada3e51ad2acbd45dd6e0e36a93a39b"
+      "sha256": "b82dd3e3ae6d04a38a1fc540f84fabd7336a4e0bc2fab8a93972b8dcd785d5e7"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
@@ -255,7 +255,7 @@
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-      "sha256": "8cae7921851026c2aa5514638a44c70d3578af4b89b777e9b9aa3081bce98813"
+      "sha256": "bd8d7d9b6046e483dbf6c226bfd1096d8fcc3580802c0847bbeaeed51a757f36"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
