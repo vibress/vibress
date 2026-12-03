@@ -897,6 +897,37 @@ describe("M03 actual isolated normative infrastructure",()=>{
       console.info("M03_B04_BACKFILL_ACK_LOSS_RESTART_SAFE_REFUSAL=PASS");
     }finally{await proxy.close();}
   },60000);
+  it.each(["REVOKED","DB_COMMITTED"] as const)("B04-LIFECYCLE: a signed chunk cannot run against %s",async expected=>{
+    const f=await lab("life_"+expected.toLowerCase(),"reference-backfill"),m=crm(f,"website"),a=approval(f,null,m);
+    if(expected==="DB_COMMITTED"){
+      // Fixture-only activation fault: persist the real installer transaction,
+      // but refuse the installer's later independent ACTIVE transaction.
+      await f.admin.query("ALTER TABLE public.platform_schema_revision_states_v1 ADD CONSTRAINT fixture_no_activation CHECK(state<>'ACTIVE')");
+      await expect(apply(f,m,a)).rejects.toMatchObject({code:"23514"});
+    }else await apply(f,m,a);
+    const before=f.authority.authenticatedSnapshot(),customers=table(f,m,"customers");
+    expect(before).toMatchObject({pending:false,provisioningOperations:[{operationId:a.e.operationId,outcome:"COMMITTED"}]});
+    await f.admin.query("INSERT INTO "+customers+"(tenant_id,id,code,name) VALUES('tenant-a',$1,'owned','Original')",[randomUUID()]);
+    const e:ExperimentalBackfillApproval={version:1,installationId:f.scope.installationId,applicationId:f.scope.applicationId,databaseName:f.name,databaseOid:f.oid,epoch:before.epoch,ledgerId:before.ledgerId,authorityHead:before.head,authoritySequence:before.sequence,revision:m.digest,physicalDigest:compileProvisioningContract(m,f.scope).digest,operationId:randomUUID(),tenantId:"tenant-a",resourceId:"customers",column:"website",value:"no-write.example",limit:1};
+    const message=experimentalBackfillMessage(e),signature=sign(null,Buffer.from(message),credentials.privateKey).toString("base64url");
+    const run=()=>runExperimentalBackfillChunk(dbUrl(f.name,f.installer),message,signature,f.authority);
+    if(expected==="REVOKED"){
+      await f.admin.query("BEGIN");
+      let requested;
+      try{
+        await transition(f,m,a,"ACTIVE","REVOKED","fixture-security");
+        requested=run().then(result=>({result}),error=>({error}));
+        await expect.poll(async()=>(await root.query<{n:number}>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=$1 AND usename=$2 AND wait_event_type='Lock' AND query LIKE '%FOR SHARE'",[f.name,f.installer])).rows[0]!.n,{timeout:1500,interval:20}).toBe(1);
+        await f.admin.query("COMMIT");
+      }catch(error){await f.admin.query("ROLLBACK");await requested;throw error;}
+      expect(await requested).toMatchObject({error:{message:"M03_BACKFILL_REFUSED:LIFECYCLE"}});
+    }else await expect(run()).rejects.toThrow("M03_BACKFILL_REFUSED:LIFECYCLE");
+    expect((await f.admin.query("SELECT state FROM public.platform_schema_revision_states_v1")).rows).toEqual([{state:expected}]);
+    expect(f.authority.authenticatedSnapshot()).toEqual(before);
+    expect((await f.admin.query("SELECT website FROM "+customers)).rows).toEqual([{website:null}]);
+    expect((await f.admin.query("SELECT * FROM public.platform_schema_backfill_chunks_v1")).rows).toEqual([]);
+    expect((await f.admin.query("SELECT * FROM public.platform_schema_backfill_targets_v1")).rows).toEqual([]);
+  },60000);
   it.skipIf(process.env.M03_BACKFILL_PROCESS_DEATH!=="1").each([
     ["AFTER_BACKFILL_ADMISSION","ROLLED_BACK",0],
     ["BEFORE_BACKFILL_COMMIT","ROLLED_BACK",0],
@@ -921,7 +952,7 @@ describe("M03 actual isolated normative infrastructure",()=>{
     const pending=f.authority.authenticatedSnapshot(),record=pending.backfillOperations!.at(-1)!;
     expect(pending).toMatchObject({pending:true,backfillLease:e.operationId});
     expect(record).toMatchObject({operationId:e.operationId,outcome:"UNCERTAIN",ids:[id]});
-    await expect(runExperimentalBackfillChunk(dbUrl(f.name,f.installer),message,signature,f.authority)).rejects.toThrow();
+    await expect(runExperimentalBackfillChunk(dbUrl(f.name,f.installer),message,signature,f.authority)).rejects.toThrow("M03_BACKFILL_REFUSED:AUTHORITY_FENCE");
     await expect(collectExperimentalBackfillOutcome(f.admin,record,pending.provisioningOperations!)).rejects.toThrow("RECOVERY_FENCE");
     await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
     try{
@@ -1452,8 +1483,14 @@ describe("M03 actual isolated normative infrastructure",()=>{
     expect(await chunk(backfill)).toMatchObject({status:"COMMITTED",affected:1});
     expect(await chunk(backfill)).toMatchObject({status:"ALREADY_COMMITTED",affected:1});
     const unseen={...backfill,operationId:randomUUID()};
+    const committed=f.authority.authenticatedSnapshot();
+    const counts=()=>f.admin.query("SELECT chunks,affected_total,complete,(SELECT count(*) FROM public.platform_schema_backfill_chunks_v1) AS receipts FROM public.platform_schema_backfill_targets_v1").then(r=>r.rows);
+    const beforeReplay=await counts();
     await expect(chunk(unseen)).rejects.toThrow("M03_BACKFILL_REFUSED:STALE_APPROVAL");
     const current=f.authority.authenticatedSnapshot();
+    expect(current).toEqual(committed);
+    expect(await counts()).toEqual(beforeReplay);
+    expect((await uow.run(ta,tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:"backfilled"}]);
     expect(await chunk({...unseen,authorityHead:current.head,authoritySequence:current.sequence})).toMatchObject({status:"COMMITTED",affected:0});
     expect((await uow.run(ta,tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:"backfilled"}]);
     expect((await uow.run(scope(f,"tenant-b"),tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:null}]);
@@ -1871,7 +1908,8 @@ describe.skipIf(!process.env.M03_NORMATIVE_BACKFILL_PHYSICAL)("M03 normative int
     const retainedJournal=[expectedJournal(first,firstId),expectedJournal(interrupted,secondId)];
     expect(await journal()).toEqual(retainedJournal);
     expect(f.authority.authenticatedSnapshot().pending).toBe(true);
-    await expect(run(interrupted)).rejects.toThrow();
+    await expect(run(interrupted)).rejects.toThrow("M03_BACKFILL_REFUSED:AUTHORITY_FENCE");
+    await expect(run(issue())).rejects.toThrow("M03_BACKFILL_REFUSED:AUTHORITY_FENCE");
     // Quiesce writes and bind an operator-signed checkpoint to the authority
     // held outside PostgreSQL's backup and WAL directories.
     await f.pool.end();await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
@@ -1895,9 +1933,10 @@ describe.skipIf(!process.env.M03_NORMATIVE_BACKFILL_PHYSICAL)("M03 normative int
     f.admin=await connect(f.name);f.pool=new Pool({connectionString:dbUrl(f.name,f.runtime),max:1});
     f.authority=DisposableDurableRecoveryAuthority.open(f.dir,epochKeys.privateKey,f.anchor,adminKeys.publicKey);
     expect(snapshot()).toEqual(anchored);
-    // The pending authority, not just a disabled database connection, denies
-    // both the old replay and a newly signed operation while recovery is open.
-    await expect(run(interrupted)).rejects.toThrow();await expect(run(issue())).rejects.toThrow();
+    // The physical-identity check refuses access on the new timeline. The
+    // same-timeline control above isolates the independent PENDING fence.
+    await expect(run(interrupted)).rejects.toThrow("M03_PROVISIONING_REFUSED:PHYSICAL_IDENTITY");
+    await expect(run(issue())).rejects.toThrow("M03_PROVISIONING_REFUSED:PHYSICAL_IDENTITY");
     await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
     expect(await migrations()).toEqual(originalMigrations);expect(await history()).toEqual(originalHistory);
     expect(await data()).toEqual([

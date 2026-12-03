@@ -486,15 +486,21 @@ export async function runExperimentalBackfillChunk(connectionString:string,appro
     const t=await loadTrust(db),state=authority.authenticatedSnapshot();
     const keyBytes=Buffer.from(t.approval_key,"base64"),key=createPublicKey({key:keyBytes,format:"der",type:"spki"});
     if(hash(keyBytes)!==t.approval_key_digest||key.asymmetricKeyType!=="ed25519"||!verify(null,Buffer.from(approvalWire),key,Buffer.from(signature,"base64url"))||
-      state.pending||state.businessLease||state.backfillLease||state.epoch!==t.epoch||state.ledgerId!==t.ledger_id||state.installationId!==t.installation_id||state.databaseName!==t.database_name||
+      state.epoch!==t.epoch||state.ledgerId!==t.ledger_id||state.installationId!==t.installation_id||state.databaseName!==t.database_name||
       e.applicationId!==t.application_id||e.installationId!==t.installation_id||e.databaseName!==t.database_name||e.databaseOid!==t.database_oid||
       e.epoch!==t.epoch||e.ledgerId!==state.ledgerId)return fail();
+    if(state.pending||state.businessLease||state.backfillLease)return backfillRefusal("AUTHORITY_FENCE");
     const recorded=state.backfillOperations?.find(op=>op.operationId===e.operationId);
     const approvalDigest=backfillApprovalDigest(approvalWire,signature);
     if(recorded?(recorded.outcome!=="COMMITTED"||recorded.approvalDigest!==approvalDigest):e.authorityHead!==state.head||e.authoritySequence!==state.sequence)return backfillRefusal("STALE_APPROVAL");
     const history=await verifyProvisioningHistory(db,t,state.provisioningOperations??[]);
     const active=(await db.query<{manifest:string;manifest_digest:string}>("SELECT manifest,manifest_digest FROM public.platform_schema_registry WHERE installation_id=$1",[t.installation_id])).rows[0];
     if(!active||active.manifest_digest!==e.revision||history.at(-1)?.revision_digest!==e.revision)return fail();
+    // Hold the revision row through COMMIT. Lifecycle transitions take FOR
+    // UPDATE on the same row, so ACTIVE cannot be revoked between this check
+    // and a successful chunk COMMIT. A registry head alone is not admission.
+    const lifecycle=(await db.query<{revision_digest:string;state:string;epoch:string}>("SELECT revision_digest,state,authority_epoch::text AS epoch FROM public.platform_schema_revision_states_v1 WHERE installation_id=$1 AND (revision_digest=$2 OR state='ACTIVE') ORDER BY revision_digest FOR SHARE",[e.installationId,e.revision])).rows;
+    if(lifecycle.length!==1||lifecycle[0]?.revision_digest!==e.revision||lifecycle[0].state!=="ACTIVE"||lifecycle[0].epoch!==e.epoch)return backfillRefusal("LIFECYCLE");
     const manifest=parseSchemaManifest(JSON.parse(active.manifest)),physical=compileProvisioningContract(manifest,scopeOf(t));
     if(physical.digest!==e.physicalDigest||manifest.digest!==e.revision)return fail();
     const resource=physical.resources.find(x=>x.id===e.resourceId),column=resource?.columns.find(x=>x.name===e.column);
