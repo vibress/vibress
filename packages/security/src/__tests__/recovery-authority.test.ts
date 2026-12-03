@@ -15,6 +15,8 @@ class CasStore implements RecoveryAuthorityObjectStore {
   private readonly latestIndexes = new Map<string, number>();
   unavailable = false;
   conflictNext = false;
+  failAfterWriteKey: string | null = null;
+  loseNextEventAck = false;
   async readConditionalObject(key: string, maxBytes: number) {
     if (this.unavailable) throw Error("store unavailable");
     const value = this.objects.get(key);
@@ -69,6 +71,8 @@ class CasStore implements RecoveryAuthorityObjectStore {
     const history = [...(this.histories.get(input.key) ?? []), written];
     this.histories.set(input.key, history);
     this.latestIndexes.set(input.key, history.length - 1);
+    if (this.failAfterWriteKey === input.key) { this.failAfterWriteKey = null; throw Error("write acknowledgement lost"); }
+    if (this.loseNextEventAck && input.key.includes("/events/")) { this.loseNextEventAck = false; throw Error("event acknowledgement lost"); }
     return { etag };
   }
 }
@@ -172,21 +176,115 @@ describe("self-hostable object-store recovery authority contract", () => {
     await expect(authority.verifyProof(proof, expectation(challenge, alter(challenge)))).rejects.toThrow("RECOVERY_AUTHORITY_REFUSED");
   });
 
-  it("rejects malformed, forged, expired, replayed-after-successor, and revoked authority state", async () => {
+  it("reserves rather than activates an epoch, then activates only after exact commit reconciliation", async () => {
     const store = new CasStore();
     const authority = new ObjectStoreRecoveryAuthority(store, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
     await authority.initialize();
     const challenge = authority.createChallenge();
     const proof = await authority.issueProof(challenge, claims());
+    expect(await authority.recoveryState()).toMatchObject({ state: "RECOVERY_PENDING", activeEpoch: initialEpoch, pending: { freshEpoch } });
+    await expect(authority.beginCommitReconciliation({ proof, transactionId: "18446744073709551616" })).rejects.toThrow("XID8_INVALID");
+    const repairOperationId = randomUUID();
+    const repairPlanDigest = digest("repair-plan");
+    const repairAdmissionDigest = digest("repair-admission");
+    const repairRowsDigest = digest("rows");
+    const repairReceiptDigest = digest("repair-receipt");
+    const repairProgressDigest = digest("repair-progress");
+    const approvalId = randomUUID();
+    await authority.prepareRepair({ proof, repairOperationId, repairPlanDigest, repairAdmissionDigest,
+      repairRowsDigest, repairReceiptDigest, repairProgressDigest, approvalId });
+    await authority.prepareRepair({ proof, repairOperationId, repairPlanDigest, repairAdmissionDigest,
+      repairRowsDigest, repairReceiptDigest, repairProgressDigest, approvalId });
+    expect(await authority.recoveryState()).toMatchObject({ state: "REPAIR_PREPARED", activeEpoch: initialEpoch });
+    await authority.beginCommitReconciliation({ proof, transactionId: "18446744073709551615" });
+    await authority.beginCommitReconciliation({ proof, transactionId: "18446744073709551615" });
+    expect(await authority.recoveryState()).toMatchObject({ state: "COMMIT_RECONCILIATION", activeEpoch: initialEpoch });
+    const evidence = {
+      version: 1 as const, identity, sourceOperationId: operationId, repairOperationId, transactionId: "18446744073709551615",
+      planDigest: repairPlanDigest, rowsDigest: repairRowsDigest, receiptDigest: repairReceiptDigest, progressDigest: repairProgressDigest,
+      approvalId, repairAdmissionDigest,
+      ledger: { ledgerId, sequence: 42, head: digest("committed-repair-head"), operationId: repairOperationId, outcome: "COMMITTED" as const },
+      databaseJournalDigest: digest("database-journal"),
+    };
+    await expect(authority.activateAfterReconciliation(proof, { ...evidence, rowsDigest: digest("substituted") })).rejects.toThrow("RECONCILIATION_EVIDENCE_MISMATCH");
+    await authority.activateAfterReconciliation(proof, evidence);
+    await authority.activateAfterReconciliation(proof, evidence);
+    await expect(authority.activateAfterReconciliation(proof, { ...evidence, databaseJournalDigest: digest("substituted-journal") }))
+      .rejects.toThrow("RECONCILIATION_EVIDENCE_MISMATCH");
+    expect(await authority.recoveryState()).toMatchObject({ state: "ACTIVE", activeEpoch: freshEpoch, pending: null });
     await expect(authority.verifyProof({ ...proof, planDigest: digest("forged") }, expectation(challenge))).rejects.toThrow();
     await expect(authority.verifyProof(proof, expectation(challenge, { now: proof.expiresAt + 1 }))).rejects.toThrow("FRESHNESS");
     await expect(authority.verifyProof({ version: 99 }, expectation(challenge))).rejects.toThrow("MALFORMED");
     const nextChallenge = authority.createChallenge();
-    await authority.issueProof(nextChallenge, claims(freshEpoch, randomUUID()));
+    const nextEpoch = randomUUID();
+    const nextProof = await authority.issueProof(nextChallenge, claims(freshEpoch, nextEpoch));
     await expect(authority.verifyProof(proof, expectation(challenge))).rejects.toThrow("STALE_REPLAYED_OR_REVOKED");
     await authority.revoke();
-    await expect(authority.verifyProof(proof, expectation(challenge))).rejects.toThrow("STALE_REPLAYED_OR_REVOKED");
+    await expect(authority.verifyProof(nextProof, expectation(nextChallenge, { previousEpoch: freshEpoch }))).rejects.toThrow("STALE_REPLAYED_OR_REVOKED");
     await expect(authority.issueProof(authority.createChallenge(), claims(randomUUID(), randomUUID()))).rejects.toThrow("REVOKED");
+  });
+
+  it("fails closed on a lost head-write acknowledgement and recovers the exact proof after a lost event acknowledgement", async () => {
+    const incompleteStore = new CasStore();
+    const incomplete = new ObjectStoreRecoveryAuthority(incompleteStore, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await incomplete.initialize();
+    incompleteStore.failAfterWriteKey = "vibress/recovery/v1/recovery_test/head.json";
+    await expect(incomplete.issueProof(incomplete.createChallenge(), claims())).rejects.toThrow("write acknowledgement lost");
+    const fencedRestart = new ObjectStoreRecoveryAuthority(incompleteStore, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await expect(fencedRestart.recoveryState()).rejects.toThrow("AUTHORITY_EVENT_MISSING_OR_CHANGED");
+
+    const uncertainStore = new CasStore();
+    const uncertain = new ObjectStoreRecoveryAuthority(uncertainStore, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await uncertain.initialize();
+    const challenge = uncertain.createChallenge();
+    uncertainStore.failAfterWriteKey = `vibress/recovery/v1/recovery_test/events/000000000002-`;
+    // The fake store matches exact keys, so derive the event key from the signed head write by failing on the second write instead.
+    uncertainStore.failAfterWriteKey = null;
+    const failEvent = uncertainStore.putConditionalObject.bind(uncertainStore);
+    let successfulWrites = 0;
+    uncertainStore.putConditionalObject = async (input, etag) => {
+      const result = await failEvent(input, etag);
+      successfulWrites += 1;
+      if (successfulWrites === 2) throw Error("event acknowledgement lost");
+      return result;
+    };
+    await expect(uncertain.issueProof(challenge, claims())).rejects.toThrow("event acknowledgement lost");
+    const restarted = new ObjectStoreRecoveryAuthority(uncertainStore, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    const recovered = await restarted.reservedProofForChallenge(challenge);
+    expect(await restarted.recoveryState()).toMatchObject({ state: "RECOVERY_PENDING", pending: { challenge, freshEpoch } });
+    await expect(restarted.verifyProof(recovered, expectation(challenge))).resolves.toBeDefined();
+  });
+
+  it("reconciles prepared, commit-intent, and activated states after process restart at event-ack boundaries", async () => {
+    const store = new CasStore();
+    let authority = new ObjectStoreRecoveryAuthority(store, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await authority.initialize();
+    const challenge = authority.createChallenge();
+    const proof = await authority.issueProof(challenge, claims());
+    const preparation = { proof, repairOperationId: randomUUID(), repairPlanDigest: digest("crash-repair-plan"),
+      repairAdmissionDigest: digest("crash-repair-admission"), repairRowsDigest: digest("crash-rows"),
+      repairReceiptDigest: digest("crash-receipt"), repairProgressDigest: digest("crash-progress"), approvalId: randomUUID() };
+    store.loseNextEventAck = true;
+    await expect(authority.prepareRepair(preparation)).rejects.toThrow("EVENT_WRITE_UNCONFIRMED_FENCED");
+    authority = new ObjectStoreRecoveryAuthority(store, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await expect(authority.prepareRepair(preparation)).resolves.toMatchObject({ state: "REPAIR_PREPARED" });
+
+    store.loseNextEventAck = true;
+    await expect(authority.beginCommitReconciliation({ proof, transactionId: "9007199254740993" })).rejects.toThrow("EVENT_WRITE_UNCONFIRMED_FENCED");
+    authority = new ObjectStoreRecoveryAuthority(store, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await expect(authority.beginCommitReconciliation({ proof, transactionId: "9007199254740993" })).resolves.toMatchObject({ state: "COMMIT_RECONCILIATION" });
+
+    const evidence = { version: 1 as const, identity, sourceOperationId: operationId, repairOperationId: preparation.repairOperationId,
+      transactionId: "9007199254740993", planDigest: preparation.repairPlanDigest, rowsDigest: preparation.repairRowsDigest,
+      receiptDigest: preparation.repairReceiptDigest, progressDigest: preparation.repairProgressDigest, approvalId: preparation.approvalId,
+      repairAdmissionDigest: preparation.repairAdmissionDigest,
+      ledger: { ledgerId, sequence: 42, head: digest("crash-repair-committed"), operationId: preparation.repairOperationId, outcome: "COMMITTED" as const },
+      databaseJournalDigest: digest("crash-database-journal") };
+    store.loseNextEventAck = true;
+    await expect(authority.activateAfterReconciliation(proof, evidence)).rejects.toThrow("EVENT_WRITE_UNCONFIRMED_FENCED");
+    authority = new ObjectStoreRecoveryAuthority(store, scope, keys.privateKey, keys.publicKey, "vibress/recovery/v1");
+    await expect(authority.activateAfterReconciliation(proof, evidence)).resolves.toMatchObject({ state: "ACTIVE", activeEpoch: freshEpoch, pending: null });
+    await expect(authority.activateAfterReconciliation(proof, { ...evidence, databaseJournalDigest: digest("different") })).rejects.toThrow("RECONCILIATION_EVIDENCE_MISMATCH");
   });
 
   it("refuses missing event history and orphaned/forked sequence events", async () => {

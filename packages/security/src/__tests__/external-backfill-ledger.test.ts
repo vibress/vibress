@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ExternalBackfillLedger, type ExternalBackfillLedgerScope, type RecoveryAuthorityObjectStore } from "../index";
+import { ExternalBackfillLedger, externalBackfillOutcomeDigest, type ExternalBackfillLedgerScope, type RecoveryAuthorityObjectStore } from "../index";
 
 const sha = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 
@@ -79,6 +79,71 @@ describe("external BACKFILL operation ledger", () => {
     await expect(restarted.snapshot()).resolves.toMatchObject({ sequence: 3, head: committed.head, operations: [{ outcome: "COMMITTED" }] });
   });
 
+  it("admits one xid8-precise repair only for the exact committed source outcome and replays it idempotently", async () => {
+    const store = new MemoryLedgerStore();
+    const authority = ledger(store);
+    await authority.initialize();
+    const source = admission();
+    const sourceCommit = commit();
+    await authority.admit(source);
+    await authority.commit(source.operationId, sourceCommit);
+    const repairOperationId = randomUUID();
+    const repairPlanDigest = digest("corrective-plan");
+    const approvalId = randomUUID();
+    const repairAdmission = {
+      repairOperationId, sourceOperationId: source.operationId, sourceTransactionId: sourceCommit.transactionId,
+      sourcePlanDigest: source.planDigest, sourceOutcomeDigest: externalBackfillOutcomeDigest(source, sourceCommit),
+      installationId: scope.installationId, applicationId: scope.applicationId, databaseName: scope.databaseName,
+      systemIdentifier: scope.systemIdentifier, tenantId: source.tenantId, resourceId: source.resourceId, column: source.column,
+      targetValue: source.targetValue, rowIds: source.rowIds, beforeRowsDigest: source.beforeRowsDigest,
+      unchangedDataDigest: source.unchangedDataDigest, expectedRowsDigest: source.expectedRowsDigest,
+      repairPlanDigest, approvalId, previousEpoch: scope.epoch, freshEpoch: randomUUID(),
+      expectedReceiptDigest: digest("repair-receipt"),
+      expectedProgressDigest: digest("repair-progress"), admittedAt: new Date().toISOString(),
+    };
+    store.loseEventAckAfterWrite = true;
+    await expect(authority.admitRepair(repairAdmission)).rejects.toThrow("EVENT_WRITE_UNCONFIRMED_FENCED");
+    const admitted = await ledger(store).snapshot();
+    expect(admitted.repairs).toMatchObject([{ outcome: "ADMITTED", admission: { repairOperationId, sourceOperationId: source.operationId,
+      sourceTransactionId: "741", repairPlanDigest } }]);
+    expect((await authority.admitRepair(repairAdmission)).sequence).toBe(admitted.sequence);
+    await expect(authority.admitRepair({ ...repairAdmission, repairPlanDigest: digest("substituted") })).rejects.toThrow("REPAIR_ID_CONFLICT");
+    await expect(authority.admitRepair({ ...repairAdmission, repairOperationId: randomUUID() })).rejects.toThrow("REPAIR_ALREADY_ADMITTED");
+    const repairCommit = { correctiveTransactionId: sourceCommit.transactionId, commitLsn: "0/16B6C51",
+      committedAt: new Date().toISOString(), rowsDigest: repairAdmission.expectedRowsDigest,
+      receiptDigest: repairAdmission.expectedReceiptDigest, progressDigest: repairAdmission.expectedProgressDigest };
+    const committed = await authority.commitRepair(repairOperationId, repairCommit);
+    expect(committed.repairs).toMatchObject([{ outcome: "COMMITTED", commit: repairCommit }]);
+    await expect(authority.commitRepair(repairOperationId, repairCommit)).resolves.toMatchObject({ head: committed.head, sequence: committed.sequence });
+    await expect(authority.commitRepair(repairOperationId, { ...repairCommit, correctiveTransactionId: "18446744073709551616" })).rejects.toThrow("REPAIR_COMMIT_BINDING");
+    expect((await ledger(store).snapshot()).repairs[0]?.outcome).toBe("COMMITTED");
+  });
+
+  it("rejects cross-installation, malformed xid8, and source database/ledger divergence", async () => {
+    const store = new MemoryLedgerStore();
+    const authority = ledger(store);
+    await authority.initialize();
+    const source = admission();
+    const sourceCommit = commit();
+    await authority.admit(source);
+    await authority.commit(source.operationId, sourceCommit);
+    const base = {
+      repairOperationId: randomUUID(), sourceOperationId: source.operationId, sourceTransactionId: sourceCommit.transactionId,
+      sourcePlanDigest: source.planDigest, sourceOutcomeDigest: externalBackfillOutcomeDigest(source, sourceCommit),
+      installationId: scope.installationId, applicationId: scope.applicationId, databaseName: scope.databaseName,
+      systemIdentifier: scope.systemIdentifier, tenantId: source.tenantId, resourceId: source.resourceId, column: source.column,
+      targetValue: source.targetValue, rowIds: source.rowIds, beforeRowsDigest: source.beforeRowsDigest,
+      unchangedDataDigest: source.unchangedDataDigest, expectedRowsDigest: source.expectedRowsDigest,
+      repairPlanDigest: digest("repair-plan"), approvalId: randomUUID(), previousEpoch: scope.epoch, freshEpoch: randomUUID(),
+      expectedReceiptDigest: digest("repair-receipt"),
+      expectedProgressDigest: digest("repair-progress"), admittedAt: new Date().toISOString(),
+    };
+    await expect(authority.admitRepair({ ...base, installationId: "other_install" })).rejects.toThrow("REPAIR_ADMISSION_SCOPE");
+    await expect(authority.admitRepair({ ...base, sourceTransactionId: "18446744073709551616" })).rejects.toThrow("REPAIR_ADMISSION_SCOPE");
+    await expect(authority.admitRepair({ ...base, sourceOutcomeDigest: digest("database-ledger-divergence") })).rejects.toThrow("REPAIR_SOURCE_DIVERGENCE");
+    expect((await authority.snapshot()).repairs).toHaveLength(0);
+  });
+
   it("refuses concurrent pending operations, substituted outcomes, and unsorted row identities", async () => {
     const store = new MemoryLedgerStore();
     const authority = ledger(store);
@@ -88,7 +153,8 @@ describe("external BACKFILL operation ledger", () => {
     await expect(authority.commit(first.operations[0]!.admission.operationId, { ...commit(), rowsDigest: digest("other") })).rejects.toThrow("COMMIT_BINDING");
     await expect(authority.commit(first.operations[0]!.admission.operationId, { ...commit(), transactionId: "742" })).rejects.toThrow("COMMIT_BINDING");
     await expect(authority.admit({ ...admission(), rowIds: ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000001"] })).rejects.toThrow("ADMISSION_SCOPE");
-    await expect(authority.admit({ ...admission(), transactionId: "4294967296" })).rejects.toThrow("ADMISSION_SCOPE");
+    await expect(authority.admit({ ...admission(), transactionId: "18446744073709551616" })).rejects.toThrow("ADMISSION_SCOPE");
+    await expect(authority.admit({ ...admission(), transactionId: "18446744073709551615" })).rejects.toThrow("OPERATION_PENDING");
     expect((await authority.snapshot()).operations[0]?.outcome).toBe("ADMITTED");
   });
 

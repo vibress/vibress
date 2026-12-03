@@ -47,11 +47,50 @@ export interface ExternalBackfillCommit {
   readonly progressDigest: string;
 }
 
+/** A corrective transaction is a new identity, never the source XID. */
+export interface ExternalBackfillRepairAdmission {
+  readonly repairOperationId: string;
+  readonly sourceOperationId: string;
+  readonly sourceTransactionId: string;
+  readonly sourcePlanDigest: string;
+  readonly sourceOutcomeDigest: string;
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly databaseName: string;
+  readonly systemIdentifier: string;
+  readonly tenantId: string;
+  readonly resourceId: string;
+  readonly column: string;
+  readonly targetValue: string;
+  readonly rowIds: readonly string[];
+  readonly beforeRowsDigest: string;
+  readonly unchangedDataDigest: string;
+  readonly expectedRowsDigest: string;
+  readonly repairPlanDigest: string;
+  readonly approvalId: string;
+  readonly previousEpoch: string;
+  readonly freshEpoch: string;
+  readonly expectedReceiptDigest: string;
+  readonly expectedProgressDigest: string;
+  readonly admittedAt: string;
+}
+
+export interface ExternalBackfillRepairCommit {
+  readonly correctiveTransactionId: string;
+  readonly commitLsn: string;
+  readonly committedAt: string;
+  readonly rowsDigest: string;
+  readonly receiptDigest: string;
+  readonly progressDigest: string;
+}
+
 type LedgerEvent =
   | { readonly version: 1; readonly sequence: 1; readonly type: "GENESIS"; readonly scope: ExternalBackfillLedgerScope }
   | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_ADMITTED"; readonly previous: string; readonly admission: ExternalBackfillAdmission }
   | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_COMMITTED"; readonly previous: string; readonly operationId: string; readonly commit: ExternalBackfillCommit }
-  | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_ROLLED_BACK"; readonly previous: string; readonly operationId: string; readonly evidenceDigest: string };
+  | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_ROLLED_BACK"; readonly previous: string; readonly operationId: string; readonly evidenceDigest: string }
+  | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_REPAIR_ADMITTED"; readonly previous: string; readonly admission: ExternalBackfillRepairAdmission }
+  | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_REPAIR_COMMITTED"; readonly previous: string; readonly repairOperationId: string; readonly commit: ExternalBackfillRepairCommit };
 interface LedgerHead {
   readonly version: 1;
   readonly scope: ExternalBackfillLedgerScope;
@@ -66,6 +105,7 @@ export interface ExternalBackfillLedgerSnapshot {
   readonly head: string;
   readonly revoked: boolean;
   readonly operations: readonly { readonly admission: ExternalBackfillAdmission; readonly outcome: "ADMITTED" | "COMMITTED" | "ROLLED_BACK"; readonly commit?: ExternalBackfillCommit; readonly rollbackEvidenceDigest?: string }[];
+  readonly repairs: readonly { readonly admission: ExternalBackfillRepairAdmission; readonly outcome: "ADMITTED" | "COMMITTED"; readonly commit?: ExternalBackfillRepairCommit }[];
 }
 
 function fail(reason: string): never { throw new Error(`EXTERNAL_BACKFILL_LEDGER_REFUSED:${reason}`); }
@@ -83,7 +123,7 @@ function stable(value: unknown): string {
   return encoded;
 }
 function sha(value: string | Buffer): string { return createHash("sha256").update(value).digest("hex"); }
-function validTransactionId(value: unknown): boolean { return typeof value === "string" && /^[1-9]\d{0,9}$/.test(value) && BigInt(value) <= 0xffff_ffffn; }
+function validTransactionId(value: unknown): boolean { return typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn; }
 function scopeValid(scope: ExternalBackfillLedgerScope): boolean {
   return UUID.test(scope.ledgerId) && /^[a-z][a-z0-9_-]{1,62}$/.test(scope.installationId) &&
     /^[a-z][a-z0-9_-]{1,62}$/.test(scope.applicationId) && /^vibress_s03_[a-z0-9_]+$/.test(scope.databaseName) &&
@@ -106,6 +146,38 @@ function validAdmission(value: unknown, scope: ExternalBackfillLedgerScope): val
 function validCommit(value: unknown): value is ExternalBackfillCommit {
   if (!isObject(value) || !exact(value, ["transactionId", "commitLsn", "committedAt", "rowsDigest", "receiptDigest", "progressDigest"])) return false;
   return validTransactionId(value.transactionId) && /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/.test(String(value.commitLsn)) &&
+    typeof value.committedAt === "string" && Number.isFinite(Date.parse(value.committedAt)) &&
+    [value.rowsDigest, value.receiptDigest, value.progressDigest].every(x => SHA256.test(String(x)));
+}
+export function externalBackfillOutcomeDigest(admission: ExternalBackfillAdmission, commit: ExternalBackfillCommit): string {
+  return sha(stable(["VIBRESS-EXTERNAL-BACKFILL-OUTCOME-V1", admission, commit]));
+}
+export function externalBackfillRepairAdmissionDigest(admission: ExternalBackfillRepairAdmission): string {
+  return sha(stable(["VIBRESS-EXTERNAL-BACKFILL-REPAIR-ADMISSION-V1", admission]));
+}
+function validRepairAdmission(value: unknown, scope: ExternalBackfillLedgerScope): value is ExternalBackfillRepairAdmission {
+  if (!isObject(value) || !exact(value, ["repairOperationId", "sourceOperationId", "sourceTransactionId", "sourcePlanDigest", "sourceOutcomeDigest",
+    "installationId", "applicationId", "databaseName", "systemIdentifier", "tenantId", "resourceId", "column", "targetValue", "rowIds",
+    "beforeRowsDigest", "unchangedDataDigest", "expectedRowsDigest", "repairPlanDigest", "approvalId", "previousEpoch", "freshEpoch",
+    "expectedReceiptDigest", "expectedProgressDigest", "admittedAt"])) return false;
+  const a = value;
+  const rowIds = a.rowIds;
+  return UUID.test(String(a.repairOperationId)) && UUID.test(String(a.sourceOperationId)) && a.repairOperationId !== a.sourceOperationId &&
+    validTransactionId(a.sourceTransactionId) &&
+    [a.sourcePlanDigest, a.sourceOutcomeDigest, a.beforeRowsDigest, a.unchangedDataDigest, a.expectedRowsDigest, a.repairPlanDigest,
+      a.expectedReceiptDigest, a.expectedProgressDigest].every(x => SHA256.test(String(x))) && UUID.test(String(a.approvalId)) &&
+    a.installationId === scope.installationId && a.applicationId === scope.applicationId && a.databaseName === scope.databaseName &&
+    a.systemIdentifier === scope.systemIdentifier && a.previousEpoch === scope.epoch && UUID.test(String(a.freshEpoch)) && a.freshEpoch !== a.previousEpoch &&
+    /^[a-z][a-z0-9_-]{1,62}$/.test(String(a.tenantId)) && a.tenantId !== "pub_default" &&
+    /^[a-z][a-z0-9_]{0,62}$/.test(String(a.resourceId)) && /^[a-z][a-z0-9_]{0,62}$/.test(String(a.column)) &&
+    typeof a.targetValue === "string" && a.targetValue.length <= 4096 && !a.targetValue.includes("\u0000") &&
+    Array.isArray(rowIds) && rowIds.length > 0 && rowIds.length <= 100 && rowIds.every((id: unknown, i: number) => typeof id === "string" && UUID.test(id) && (i === 0 || String(rowIds[i - 1]) < id)) &&
+    sha(JSON.stringify(rowIds.map((id: string) => ({ id, value: JSON.stringify(a.targetValue) })))) === a.expectedRowsDigest &&
+    typeof a.admittedAt === "string" && Number.isFinite(Date.parse(a.admittedAt));
+}
+function validRepairCommit(value: unknown): value is ExternalBackfillRepairCommit {
+  if (!isObject(value) || !exact(value, ["correctiveTransactionId", "commitLsn", "committedAt", "rowsDigest", "receiptDigest", "progressDigest"])) return false;
+  return validTransactionId(value.correctiveTransactionId) && /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/.test(String(value.commitLsn)) &&
     typeof value.committedAt === "string" && Number.isFinite(Date.parse(value.committedAt)) &&
     [value.rowsDigest, value.receiptDigest, value.progressDigest].every(x => SHA256.test(String(x)));
 }
@@ -166,6 +238,7 @@ export class ExternalBackfillLedger {
       bySequence.set(sequence, key);
     }
     const operations = new Map<string, { admission: ExternalBackfillAdmission; outcome: "ADMITTED" | "COMMITTED" | "ROLLED_BACK"; commit?: ExternalBackfillCommit; rollbackEvidenceDigest?: string }>();
+    const repairs = new Map<string, { admission: ExternalBackfillRepairAdmission; outcome: "ADMITTED" | "COMMITTED"; commit?: ExternalBackfillRepairCommit }>();
     let previous: string | null = null;
     let finalHash = "";
     for (let sequence = 1; sequence <= head.sequence; sequence += 1) {
@@ -199,6 +272,26 @@ export class ExternalBackfillLedger {
           const operation = operations.get(event.operationId);
           if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "previous", "operationId", "evidenceDigest"]) || !operation || operation.outcome !== "ADMITTED" || !SHA256.test(event.evidenceDigest)) return fail("ROLLBACK_INVALID");
           operations.set(event.operationId, { ...operation, outcome: "ROLLED_BACK", rollbackEvidenceDigest: event.evidenceDigest });
+        } else if (event.type === "BACKFILL_REPAIR_ADMITTED") {
+          const admission = event.admission;
+          const source = isObject(admission) ? operations.get(String(admission.sourceOperationId)) : undefined;
+          if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "previous", "admission"]) ||
+              !validRepairAdmission(admission, this.scope) || repairs.has(admission.repairOperationId) ||
+              [...operations.values()].some(op => op.outcome === "ADMITTED") || [...repairs.values()].some(repair => repair.outcome === "ADMITTED") ||
+              !source || source.outcome !== "COMMITTED" || !source.commit || source.admission.planDigest !== admission.sourcePlanDigest ||
+              source.commit.transactionId !== admission.sourceTransactionId || externalBackfillOutcomeDigest(source.admission, source.commit) !== admission.sourceOutcomeDigest ||
+              source.admission.tenantId !== admission.tenantId || source.admission.resourceId !== admission.resourceId || source.admission.column !== admission.column ||
+              source.admission.targetValue !== admission.targetValue || stable(source.admission.rowIds) !== stable(admission.rowIds) ||
+              source.admission.beforeRowsDigest !== admission.beforeRowsDigest || source.admission.unchangedDataDigest !== admission.unchangedDataDigest ||
+              source.admission.expectedRowsDigest !== admission.expectedRowsDigest || [...repairs.values()].some(repair => repair.admission.sourceOperationId === admission.sourceOperationId)) return fail("REPAIR_ADMISSION_INVALID");
+          repairs.set(admission.repairOperationId, { admission, outcome: "ADMITTED" });
+        } else if (event.type === "BACKFILL_REPAIR_COMMITTED") {
+          const repair = repairs.get(event.repairOperationId);
+          if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "previous", "repairOperationId", "commit"]) ||
+              !repair || repair.outcome !== "ADMITTED" || !validRepairCommit(event.commit) ||
+              event.commit.rowsDigest !== repair.admission.expectedRowsDigest ||
+              event.commit.receiptDigest !== repair.admission.expectedReceiptDigest || event.commit.progressDigest !== repair.admission.expectedProgressDigest) return fail("REPAIR_COMMIT_INVALID");
+          repairs.set(event.repairOperationId, { ...repair, outcome: "COMMITTED", commit: event.commit });
         } else return fail("EVENT_TYPE");
       }
       previous = eventHash(body);
@@ -206,14 +299,15 @@ export class ExternalBackfillLedger {
     }
     if (head.eventHash !== finalHash || head.sequence !== keys.length) return fail("HEAD_EVENT_MISMATCH");
     return Object.freeze({ scope: this.scope, sequence: head.sequence, head: head.eventHash, revoked: head.revoked,
-      operations: Object.freeze([...operations.values()].map(operation => Object.freeze(operation))) });
+      operations: Object.freeze([...operations.values()].map(operation => Object.freeze(operation))),
+      repairs: Object.freeze([...repairs.values()].map(repair => Object.freeze(repair))) });
   }
 
   async admit(admission: ExternalBackfillAdmission): Promise<ExternalBackfillLedgerSnapshot> {
     const snapshot = await this.snapshot();
     if (snapshot.revoked) return fail("REVOKED");
     if (!validAdmission(admission, this.scope)) return fail("ADMISSION_SCOPE");
-    const pending = snapshot.operations.some(operation => operation.outcome === "ADMITTED");
+    const pending = snapshot.operations.some(operation => operation.outcome === "ADMITTED") || snapshot.repairs.some(repair => repair.outcome === "ADMITTED");
     if (pending) return fail("OPERATION_PENDING");
     const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_ADMITTED", previous: snapshot.head, admission };
     await this.append(snapshot, event);
@@ -224,10 +318,45 @@ export class ExternalBackfillLedger {
     const snapshot = await this.snapshot();
     if (snapshot.revoked) return fail("REVOKED");
     const operation = snapshot.operations.find(item => item.admission.operationId === operationId);
-    if (!operation || operation.outcome !== "ADMITTED" || !validCommit(commit) || commit.transactionId !== operation.admission.transactionId ||
+    if (!operation || !validCommit(commit) || commit.transactionId !== operation.admission.transactionId ||
       commit.rowsDigest !== operation.admission.expectedRowsDigest || commit.receiptDigest !== operation.admission.expectedReceiptDigest ||
       commit.progressDigest !== operation.admission.expectedProgressDigest) return fail("COMMIT_BINDING");
+    if (operation.outcome === "COMMITTED" && stable(operation.commit) === stable(commit)) return snapshot;
+    if (operation.outcome !== "ADMITTED") return fail("COMMIT_BINDING");
     const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_COMMITTED", previous: snapshot.head, operationId, commit };
+    await this.append(snapshot, event);
+    return this.snapshot();
+  }
+
+  async admitRepair(admission: ExternalBackfillRepairAdmission): Promise<ExternalBackfillLedgerSnapshot> {
+    const snapshot = await this.snapshot();
+    if (snapshot.revoked) return fail("REVOKED");
+    if (!validRepairAdmission(admission, this.scope)) return fail("REPAIR_ADMISSION_SCOPE");
+    const existingById = snapshot.repairs.find(repair => repair.admission.repairOperationId === admission.repairOperationId);
+    if (existingById) return stable(existingById.admission) === stable(admission) ? snapshot : fail("REPAIR_ID_CONFLICT");
+    if (snapshot.repairs.some(repair => repair.admission.sourceOperationId === admission.sourceOperationId)) return fail("REPAIR_ALREADY_ADMITTED");
+    if (snapshot.operations.some(operation => operation.outcome === "ADMITTED") || snapshot.repairs.some(repair => repair.outcome === "ADMITTED")) return fail("OPERATION_PENDING");
+    const source = snapshot.operations.find(operation => operation.admission.operationId === admission.sourceOperationId);
+    if (!source || source.outcome !== "COMMITTED" || !source.commit || source.admission.planDigest !== admission.sourcePlanDigest ||
+        source.commit.transactionId !== admission.sourceTransactionId || externalBackfillOutcomeDigest(source.admission, source.commit) !== admission.sourceOutcomeDigest ||
+        source.admission.tenantId !== admission.tenantId || source.admission.resourceId !== admission.resourceId || source.admission.column !== admission.column ||
+        source.admission.targetValue !== admission.targetValue || stable(source.admission.rowIds) !== stable(admission.rowIds) ||
+        source.admission.beforeRowsDigest !== admission.beforeRowsDigest || source.admission.unchangedDataDigest !== admission.unchangedDataDigest ||
+        source.admission.expectedRowsDigest !== admission.expectedRowsDigest) return fail("REPAIR_SOURCE_DIVERGENCE");
+    const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_REPAIR_ADMITTED", previous: snapshot.head, admission };
+    await this.append(snapshot, event);
+    return this.snapshot();
+  }
+
+  async commitRepair(repairOperationId: string, commit: ExternalBackfillRepairCommit): Promise<ExternalBackfillLedgerSnapshot> {
+    const snapshot = await this.snapshot();
+    if (snapshot.revoked) return fail("REVOKED");
+    const repair = snapshot.repairs.find(item => item.admission.repairOperationId === repairOperationId);
+    if (!repair || !validRepairCommit(commit) || commit.rowsDigest !== repair.admission.expectedRowsDigest || commit.receiptDigest !== repair.admission.expectedReceiptDigest ||
+        commit.progressDigest !== repair.admission.expectedProgressDigest) return fail("REPAIR_COMMIT_BINDING");
+    if (repair.outcome === "COMMITTED" && stable(repair.commit) === stable(commit)) return snapshot;
+    if (repair.outcome !== "ADMITTED") return fail("REPAIR_COMMIT_BINDING");
+    const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_REPAIR_COMMITTED", previous: snapshot.head, repairOperationId, commit };
     await this.append(snapshot, event);
     return this.snapshot();
   }

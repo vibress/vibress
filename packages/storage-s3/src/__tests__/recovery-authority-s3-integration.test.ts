@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CreateBucketCommand, HeadBucketCommand, PutObjectLockConfigurationCommand, S3Client } from "@aws-sdk/client-s3";
 import { ObjectStoreRecoveryAuthority, recoveryTimelineAncestryDigest } from "../../../security/src/recovery-authority";
-import { ExternalBackfillLedger, type ExternalBackfillLedgerScope } from "../../../security/src/external-backfill-ledger";
+import { ExternalBackfillLedger, externalBackfillOutcomeDigest, type ExternalBackfillLedgerScope } from "../../../security/src/external-backfill-ledger";
 import { S3StorageProvider } from "../s3-storage-provider";
 
 const endpointHost = process.env.RECOVERY_AUTHORITY_S3_ENDPOINT ? new URL(process.env.RECOVERY_AUTHORITY_S3_ENDPOINT).hostname : "";
@@ -72,6 +72,21 @@ describe.skipIf(!enabled)("D02-A object-store recovery proof over real S3-compat
       planDigest: digest("canonical-plan"), tenantId: "tenant_a", resourceId: "customers", column: "website",
       expectedRowsDigest: digest("row-manifest"), receiptDigest: digest("receipt-set"), progressDigest: digest("progress-record"), previousEpoch: initialEpoch };
     expect(await restartedAuthority.verifyProof(proof, expected)).toMatchObject({ operation: { freshEpoch } });
+    const repairOperationId = randomUUID();
+    const repairPlanDigest = digest("repair-plan");
+    const repairAdmissionDigest = digest("repair-admission");
+    const repairRowsDigest = claims.operation.expectedRowsDigest;
+    const repairReceiptDigest = digest("repair-receipt");
+    const repairProgressDigest = digest("repair-progress");
+    const approvalId = randomUUID();
+    await restartedAuthority.prepareRepair({ proof, repairOperationId, repairPlanDigest, repairAdmissionDigest, repairRowsDigest,
+      repairReceiptDigest, repairProgressDigest, approvalId });
+    await restartedAuthority.beginCommitReconciliation({ proof, transactionId: "9007199254740993" });
+    await restartedAuthority.activateAfterReconciliation(proof, { version: 1, identity, sourceOperationId: operationId,
+      repairOperationId, transactionId: "9007199254740993", planDigest: repairPlanDigest, rowsDigest: repairRowsDigest,
+      receiptDigest: repairReceiptDigest, progressDigest: repairProgressDigest, approvalId, repairAdmissionDigest,
+      ledger: { ledgerId, sequence: 42, head: digest("repair-ledger-commit"), operationId: repairOperationId, outcome: "COMMITTED" },
+      databaseJournalDigest: digest("repair-database-journal") });
     const successor = { ...claims, operation: { ...claims.operation, operationId: randomUUID(), previousEpoch: freshEpoch, freshEpoch: randomUUID() } };
     await restartedAuthority.issueProof(restartedAuthority.createChallenge(), successor);
     await expect(restartedAuthority.verifyProof(proof, expected)).rejects.toThrow("STALE_REPLAYED_OR_REVOKED");
@@ -97,8 +112,24 @@ describe.skipIf(!enabled)("D02-A object-store recovery proof over real S3-compat
     const commit = { transactionId: "741", commitLsn: "0/16B6C50", committedAt: new Date().toISOString(), rowsDigest: expectedRowsDigest,
       receiptDigest: digest("receipt"), progressDigest: digest("progress") };
     const completed = await ledger.commit(operationId, commit);
+    const repairOperationId = randomUUID();
+    const repairAdmission = { repairOperationId, sourceOperationId: operationId, sourceTransactionId: commit.transactionId,
+      sourcePlanDigest: admission.planDigest, sourceOutcomeDigest: externalBackfillOutcomeDigest(admission, commit),
+      installationId: ledgerScope.installationId, applicationId: ledgerScope.applicationId, databaseName: ledgerScope.databaseName,
+      systemIdentifier: ledgerScope.systemIdentifier, tenantId: admission.tenantId, resourceId: admission.resourceId, column: admission.column,
+      targetValue, rowIds, beforeRowsDigest: admission.beforeRowsDigest, unchangedDataDigest: admission.unchangedDataDigest,
+      expectedRowsDigest, repairPlanDigest: digest("repair-plan"), approvalId: randomUUID(), previousEpoch: ledgerScope.epoch,
+      freshEpoch: randomUUID(), expectedReceiptDigest: digest("repair-receipt"), expectedProgressDigest: digest("repair-progress"),
+      admittedAt: new Date().toISOString() };
+    await ledger.admitRepair(repairAdmission);
+    const repairCommit = { correctiveTransactionId: "18446744073709551615", commitLsn: "0/16B6C51",
+      committedAt: new Date().toISOString(), rowsDigest: expectedRowsDigest, receiptDigest: repairAdmission.expectedReceiptDigest,
+      progressDigest: repairAdmission.expectedProgressDigest };
+    const repaired = await ledger.commitRepair(repairOperationId, repairCommit);
     const reopened = new ExternalBackfillLedger(provider, ledgerScope, keyPair.privateKey, keyPair.publicKey, objectPrefix);
-    expect(await reopened.snapshot()).toMatchObject({ sequence: 3, head: completed.head, operations: [{ outcome: "COMMITTED", commit }] });
+    expect(await reopened.snapshot()).toMatchObject({ sequence: 5, head: repaired.head, operations: [{ outcome: "COMMITTED", commit }],
+      repairs: [{ outcome: "COMMITTED", admission: { repairOperationId, sourceOperationId: operationId }, commit: repairCommit }] });
+    expect(repaired.head).not.toBe(completed.head);
   });
 
   it("allows one real S3 CAS winner for concurrent external-ledger admissions", async () => {

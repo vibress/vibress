@@ -484,6 +484,13 @@
       "when": 1796328708000,
       "tag": "0069_platform_schema_backfill_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796333277000,
+      "tag": "0070_backfill_recovery_protocol_state",
+      "breakpoints": true
     }
   ]
 }

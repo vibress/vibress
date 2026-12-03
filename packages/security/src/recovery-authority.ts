@@ -129,6 +129,50 @@ export interface RecoveryProofExpectation {
   readonly now?: number;
 }
 
+export type RecoveryProtocolState = "ACTIVE" | "RECOVERY_PENDING" | "REPAIR_PREPARED" | "COMMIT_RECONCILIATION" | "FENCED";
+
+export interface PendingRecoveryOperation {
+  readonly state: Exclude<RecoveryProtocolState, "ACTIVE">;
+  /** Original BACKFILL operation identity bound by the restore proof. */
+  readonly operationId: string;
+  readonly challenge: string;
+  readonly previousEpoch: string;
+  readonly freshEpoch: string;
+  readonly proofHash: string;
+  readonly planDigest: string;
+  readonly repairOperationId: string | null;
+  readonly repairPlanDigest: string | null;
+  readonly repairAdmissionDigest: string | null;
+  readonly repairRowsDigest: string | null;
+  readonly repairReceiptDigest: string | null;
+  readonly repairProgressDigest: string | null;
+  readonly approvalId: string | null;
+  readonly transactionId: string | null;
+}
+
+export interface RecoveryAuthorityState {
+  readonly state: RecoveryProtocolState;
+  readonly activeEpoch: string;
+  readonly pending: PendingRecoveryOperation | null;
+  readonly revoked: boolean;
+}
+
+export interface VerifiedRecoveryCommitEvidence {
+  readonly version: 1;
+  readonly identity: RecoveryDatabaseIdentity;
+  readonly sourceOperationId: string;
+  readonly repairOperationId: string;
+  readonly transactionId: string;
+  readonly planDigest: string;
+  readonly rowsDigest: string;
+  readonly receiptDigest: string;
+  readonly progressDigest: string;
+  readonly approvalId: string;
+  readonly repairAdmissionDigest: string;
+  readonly ledger: { readonly ledgerId: string; readonly sequence: number; readonly head: string; readonly operationId: string; readonly outcome: "COMMITTED" };
+  readonly databaseJournalDigest: string;
+}
+
 interface AuthorityHead {
   readonly version: 1;
   readonly issuerId: string;
@@ -140,6 +184,10 @@ interface AuthorityHead {
   readonly activeEpoch: string;
   readonly latestProofHash: string | null;
   readonly revoked: boolean;
+  /** Missing only on legacy v1 heads; interpreted as ACTIVE with no pending operation. */
+  readonly protocolState?: RecoveryProtocolState;
+  readonly pendingRecovery?: PendingRecoveryOperation | null;
+  readonly activatedEvidenceDigest?: string | null;
 }
 interface SignedHead { readonly value: AuthorityHead; readonly signature: string }
 
@@ -172,6 +220,20 @@ function validIdentity(raw: unknown): raw is RecoveryDatabaseIdentity {
     typeof raw.systemIdentifier === "string" && /^\d{1,20}$/.test(raw.systemIdentifier) && raw.postgresMajor === 16;
 }
 function sameIdentity(a: RecoveryDatabaseIdentity, b: RecoveryDatabaseIdentity): boolean { return stable(a) === stable(b); }
+function validPendingRecovery(raw: unknown): raw is PendingRecoveryOperation {
+  if (!isObject(raw) || !exactKeys(raw, ["state", "operationId", "challenge", "previousEpoch", "freshEpoch", "proofHash", "planDigest", "repairOperationId", "repairPlanDigest", "repairAdmissionDigest", "repairRowsDigest", "repairReceiptDigest", "repairProgressDigest", "approvalId", "transactionId"])) return false;
+  return ["RECOVERY_PENDING", "REPAIR_PREPARED", "COMMIT_RECONCILIATION", "FENCED"].includes(String(raw.state)) &&
+    UUID.test(String(raw.operationId)) && UUID.test(String(raw.challenge)) && UUID.test(String(raw.previousEpoch)) && UUID.test(String(raw.freshEpoch)) &&
+    raw.previousEpoch !== raw.freshEpoch && SHA256.test(String(raw.proofHash)) && SHA256.test(String(raw.planDigest)) &&
+    (raw.repairOperationId === null || UUID.test(String(raw.repairOperationId))) &&
+    (raw.repairPlanDigest === null || SHA256.test(String(raw.repairPlanDigest))) &&
+    (raw.repairAdmissionDigest === null || SHA256.test(String(raw.repairAdmissionDigest))) &&
+    (raw.repairRowsDigest === null || SHA256.test(String(raw.repairRowsDigest))) &&
+    (raw.repairReceiptDigest === null || SHA256.test(String(raw.repairReceiptDigest))) &&
+    (raw.repairProgressDigest === null || SHA256.test(String(raw.repairProgressDigest))) &&
+    (raw.approvalId === null || UUID.test(String(raw.approvalId))) &&
+    (raw.transactionId === null || (typeof raw.transactionId === "string" && /^(0|[1-9][0-9]{0,19})$/.test(raw.transactionId) && BigInt(raw.transactionId) <= 0xffff_ffff_ffff_ffffn));
+}
 function validClaims(raw: unknown): raw is RecoveryProofClaims {
   if (!isObject(raw) || !exactKeys(raw, ["version","issuerId","keyId","challenge","issuedAt","expiresAt","authoritySequence","authorityHead","identity","backup","restore","ledger","operation"]) || raw.version !== 1 || typeof raw.issuerId !== "string" || !IDENT.test(raw.issuerId) ||
       typeof raw.keyId !== "string" || !SHA256.test(raw.keyId) || typeof raw.challenge !== "string" || !UUID.test(raw.challenge) ||
@@ -230,11 +292,18 @@ function signHead(value: AuthorityHead, key: KeyObject): SignedHead { return { v
 function validateHead(value: unknown, publicKey: KeyObject, scope: RecoveryAuthorityScope): value is SignedHead {
   if (!isObject(value) || !exactKeys(value, ["value","signature"]) || !isObject(value.value) || typeof value.signature !== "string") return false;
   const h = value.value;
-  return exactKeys(h, ["version","issuerId","keyId","ledgerId","identity","sequence","eventHash","activeEpoch","latestProofHash","revoked"]) &&
-    h.version === 1 && h.issuerId === scope.issuerId && h.keyId === scope.keyId && h.ledgerId === scope.ledgerId &&
+  const legacy = exactKeys(h, ["version","issuerId","keyId","ledgerId","identity","sequence","eventHash","activeEpoch","latestProofHash","revoked"]);
+  const current = exactKeys(h, ["version","issuerId","keyId","ledgerId","identity","sequence","eventHash","activeEpoch","latestProofHash","revoked","protocolState","pendingRecovery"]);
+  const currentWithReconciliation = exactKeys(h, ["version","issuerId","keyId","ledgerId","identity","sequence","eventHash","activeEpoch","latestProofHash","revoked","protocolState","pendingRecovery","activatedEvidenceDigest"]);
+  const stateValid = legacy || (current || currentWithReconciliation) && ["ACTIVE", "RECOVERY_PENDING", "REPAIR_PREPARED", "COMMIT_RECONCILIATION", "FENCED"].includes(String(h.protocolState)) &&
+    (h.pendingRecovery === null || validPendingRecovery(h.pendingRecovery)) &&
+    ((h.protocolState === "ACTIVE" && h.pendingRecovery === null) || (h.protocolState !== "ACTIVE" && h.pendingRecovery !== null && h.pendingRecovery.state === h.protocolState) ||
+      (h.protocolState === "FENCED" && h.revoked === true && h.pendingRecovery === null));
+  return stateValid && h.version === 1 && h.issuerId === scope.issuerId && h.keyId === scope.keyId && h.ledgerId === scope.ledgerId &&
     validIdentity(h.identity) && sameIdentity(h.identity, scope.identity) && Number.isSafeInteger(h.sequence) && (h.sequence as number) >= 1 &&
     SHA256.test(String(h.eventHash)) && UUID.test(String(h.activeEpoch)) &&
     (h.latestProofHash === null || SHA256.test(String(h.latestProofHash))) && typeof h.revoked === "boolean" &&
+    (h.activatedEvidenceDigest === undefined || h.activatedEvidenceDigest === null || SHA256.test(String(h.activatedEvidenceDigest))) &&
     /^[A-Za-z0-9_-]{86}$/.test(value.signature) && verify(null, headMessage(h as unknown as AuthorityHead), publicKey, Buffer.from(value.signature, "base64url"));
 }
 
@@ -290,7 +359,10 @@ export class ObjectStoreRecoveryAuthority {
     let previousHash: string | null = null;
     let activeEpoch = this.scope.initialEpoch;
     let latestProofHash: string | null = null;
+    let protocolState: RecoveryProtocolState = "ACTIVE";
+    let pending: PendingRecoveryOperation | null = null;
     let revoked = false;
+    let activatedEvidenceDigest: string | null = null;
     let finalHash = "";
     for (let sequence = 1; sequence <= head.sequence; sequence += 1) {
       const key = eventKeys.get(sequence);
@@ -308,28 +380,83 @@ export class ObjectStoreRecoveryAuthority {
         if (previousHash !== null || !exactKeys(raw, ["version", "sequence", "type", "ledgerId", "initialEpoch"]) ||
             raw.type !== "GENESIS" || raw.ledgerId !== this.scope.ledgerId || raw.initialEpoch !== this.scope.initialEpoch) return fail("GENESIS_MISMATCH");
       } else {
-        if (revoked || !exactKeys(raw, raw.type === "PROOF" ? ["version", "sequence", "type", "previous", "proof"] : ["version", "sequence", "type", "previous"]) ||
-            raw.previous !== previousHash) return fail("EVENT_HISTORY_CHAIN");
-        if (raw.type === "PROOF") {
-          if (!isObject(raw.proof) || !exactKeys(raw.proof, ["version", "issuerId", "keyId", "challenge", "issuedAt", "expiresAt", "authoritySequence", "authorityHead", "identity", "backup", "restore", "ledger", "operation", "signature"])) return fail("PROOF_EVENT_MISMATCH");
+        if (revoked || raw.previous !== previousHash) return fail("EVENT_HISTORY_CHAIN");
+        if (raw.type === "PROOF" || raw.type === "RECOVERY_RESERVED") {
+          if (!exactKeys(raw, ["version", "sequence", "type", "previous", "proof"]) || !isObject(raw.proof) ||
+              !exactKeys(raw.proof, ["version", "issuerId", "keyId", "challenge", "issuedAt", "expiresAt", "authoritySequence", "authorityHead", "identity", "backup", "restore", "ledger", "operation", "signature"])) return fail("PROOF_EVENT_MISMATCH");
           const { signature, ...eventClaims } = raw.proof;
           if (!validClaims(eventClaims) || typeof signature !== "string" || !verify(null, proofMessage(eventClaims), this.publicKey, Buffer.from(signature, "base64url")) ||
               eventClaims.authoritySequence !== sequence || eventClaims.authorityHead !== previousHash || eventClaims.issuerId !== this.scope.issuerId ||
               eventClaims.keyId !== this.keyId || !sameIdentity(eventClaims.identity, this.scope.identity) || eventClaims.ledger.ledgerId !== this.scope.ledgerId ||
               eventClaims.operation.previousEpoch !== activeEpoch || eventClaims.operation.freshEpoch === activeEpoch) return fail("PROOF_EVENT_MISMATCH");
-          latestProofHash = proofHash({ ...eventClaims, signature } as SignedRecoveryProof);
-          activeEpoch = eventClaims.operation.freshEpoch;
+          if (raw.type === "PROOF") {
+            // Legacy v1 proof records activated immediately. Continue accepting and
+            // replaying them exactly as written; new controller proofs are reservations.
+            if (protocolState !== "ACTIVE") return fail("LEGACY_PROOF_DURING_RECOVERY");
+            latestProofHash = proofHash({ ...eventClaims, signature } as SignedRecoveryProof);
+            activeEpoch = eventClaims.operation.freshEpoch;
+            protocolState = "ACTIVE";
+            pending = null;
+          } else {
+            if (protocolState !== "ACTIVE") return fail("RECOVERY_ALREADY_PENDING");
+            latestProofHash = proofHash({ ...eventClaims, signature } as SignedRecoveryProof);
+            pending = { state: "RECOVERY_PENDING", operationId: eventClaims.operation.operationId, challenge: eventClaims.challenge,
+              previousEpoch: eventClaims.operation.previousEpoch, freshEpoch: eventClaims.operation.freshEpoch, proofHash: latestProofHash,
+              planDigest: eventClaims.operation.planDigest, repairOperationId: null, repairPlanDigest: null,
+              repairAdmissionDigest: null, repairRowsDigest: null, repairReceiptDigest: null, repairProgressDigest: null,
+              approvalId: null, transactionId: null };
+            protocolState = "RECOVERY_PENDING";
+          }
+        } else if (raw.type === "REPAIR_PREPARED") {
+          if (!exactKeys(raw, ["version", "sequence", "type", "previous", "operationId", "proofHash", "planDigest", "repairOperationId", "repairPlanDigest", "repairAdmissionDigest", "repairRowsDigest", "repairReceiptDigest", "repairProgressDigest", "approvalId"]) ||
+              protocolState !== "RECOVERY_PENDING" || !pending || raw.operationId !== pending.operationId || raw.proofHash !== pending.proofHash ||
+              raw.planDigest !== pending.planDigest || !UUID.test(String(raw.repairOperationId)) || !SHA256.test(String(raw.repairPlanDigest)) ||
+              !SHA256.test(String(raw.repairAdmissionDigest)) || !SHA256.test(String(raw.repairRowsDigest)) || !SHA256.test(String(raw.repairReceiptDigest)) ||
+              !SHA256.test(String(raw.repairProgressDigest)) || !UUID.test(String(raw.approvalId))) return fail("REPAIR_PREPARED_INVALID");
+          const prior: PendingRecoveryOperation = pending ?? fail("REPAIR_PREPARED_INVALID");
+          pending = { ...prior, state: "REPAIR_PREPARED", repairOperationId: String(raw.repairOperationId), repairPlanDigest: String(raw.repairPlanDigest),
+            repairAdmissionDigest: String(raw.repairAdmissionDigest), repairRowsDigest: String(raw.repairRowsDigest),
+            repairReceiptDigest: String(raw.repairReceiptDigest), repairProgressDigest: String(raw.repairProgressDigest), approvalId: String(raw.approvalId) };
+          protocolState = "REPAIR_PREPARED";
+        } else if (raw.type === "COMMIT_RECONCILIATION") {
+          if (!exactKeys(raw, ["version", "sequence", "type", "previous", "operationId", "repairOperationId", "proofHash", "transactionId"]) ||
+              protocolState !== "REPAIR_PREPARED" || !pending || raw.operationId !== pending.operationId || raw.repairOperationId !== pending.repairOperationId || raw.proofHash !== pending.proofHash ||
+              typeof raw.transactionId !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(raw.transactionId) || BigInt(raw.transactionId) > 0xffff_ffff_ffff_ffffn) return fail("COMMIT_RECONCILIATION_INVALID");
+          const prior: PendingRecoveryOperation = pending ?? fail("COMMIT_RECONCILIATION_INVALID");
+          pending = { ...prior, state: "COMMIT_RECONCILIATION", transactionId: raw.transactionId };
+          protocolState = "COMMIT_RECONCILIATION";
+        } else if (raw.type === "EPOCH_ACTIVATED") {
+          if (!exactKeys(raw, ["version", "sequence", "type", "previous", "operationId", "repairOperationId", "proofHash", "transactionId", "reconciliationDigest"]) ||
+              protocolState !== "COMMIT_RECONCILIATION" || !pending || raw.operationId !== pending.operationId || raw.repairOperationId !== pending.repairOperationId || raw.proofHash !== pending.proofHash ||
+              raw.transactionId !== pending.transactionId || !SHA256.test(String(raw.reconciliationDigest))) return fail("EPOCH_ACTIVATION_INVALID");
+          if (!pending) return fail("EPOCH_ACTIVATION_INVALID");
+          activeEpoch = pending.freshEpoch;
+          activatedEvidenceDigest = String(raw.reconciliationDigest);
+          pending = null;
+          protocolState = "ACTIVE";
+        } else if (raw.type === "RECOVERY_FENCED") {
+          if (!exactKeys(raw, ["version", "sequence", "type", "previous", "operationId", "proofHash", "reasonDigest"]) ||
+              protocolState === "ACTIVE" || !pending || raw.operationId !== pending.operationId || raw.proofHash !== pending.proofHash ||
+              !SHA256.test(String(raw.reasonDigest))) return fail("RECOVERY_FENCE_INVALID");
+          const prior: PendingRecoveryOperation = pending ?? fail("RECOVERY_FENCE_INVALID");
+          pending = { ...prior, state: "FENCED" };
+          protocolState = "FENCED";
         } else if (raw.type === "REVOKED") {
-          if (!SHA256.test(String(raw.previous))) return fail("REVOCATION_EVENT");
+          if (!exactKeys(raw, ["version", "sequence", "type", "previous"])) return fail("REVOCATION_EVENT");
           latestProofHash = null;
+          pending = null;
+          protocolState = "FENCED";
           revoked = true;
         } else return fail("UNKNOWN_AUTHORITY_EVENT");
       }
       previousHash = eventHash;
       finalHash = eventHash;
     }
+    const storedState = head.protocolState ?? "ACTIVE";
+    const storedPending = head.pendingRecovery ?? null;
     if (head.sequence !== keys.length || head.eventHash !== finalHash || head.activeEpoch !== activeEpoch ||
-        head.latestProofHash !== latestProofHash || head.revoked !== revoked) return fail("AUTHORITY_HEAD_EVENT_HISTORY_MISMATCH");
+        head.latestProofHash !== latestProofHash || head.revoked !== revoked || storedState !== protocolState || stable(storedPending) !== stable(pending) ||
+        (head.activatedEvidenceDigest ?? null) !== activatedEvidenceDigest) return fail("AUTHORITY_HEAD_EVENT_HISTORY_MISMATCH");
   }
 
   private async readHead(): Promise<{ record: SignedHead; etag: string } | null> {
@@ -356,19 +483,8 @@ export class ObjectStoreRecoveryAuthority {
     let eventRecord: unknown;
     try { eventRecord = JSON.parse(event.body.toString("utf8")); } catch { return fail("MALFORMED_EVENT"); }
     if (!isObject(eventRecord) || eventRecord.version !== 1 || eventRecord.sequence !== parsed.value.sequence) return fail("EVENT_SEQUENCE");
-    if (parsed.value.sequence === 1) {
-      if (!exactKeys(eventRecord, ["version","sequence","type","ledgerId","initialEpoch"]) || eventRecord.type !== "GENESIS" || eventRecord.ledgerId !== parsed.value.ledgerId || eventRecord.initialEpoch !== parsed.value.activeEpoch || parsed.value.latestProofHash !== null) return fail("GENESIS_MISMATCH");
-    } else if (parsed.value.revoked) {
-      if (!exactKeys(eventRecord, ["version","sequence","type","previous"]) || eventRecord.type !== "REVOKED" || !SHA256.test(String(eventRecord.previous)) || parsed.value.latestProofHash !== null) return fail("REVOCATION_EVENT");
-    } else {
-      if (!exactKeys(eventRecord, ["version","sequence","type","previous","proof"]) || eventRecord.type !== "PROOF" || !SHA256.test(String(eventRecord.previous)) || !isObject(eventRecord.proof) || !exactKeys(eventRecord.proof, ["version","issuerId","keyId","challenge","issuedAt","expiresAt","authoritySequence","authorityHead","identity","backup","restore","ledger","operation","signature"])) return fail("PROOF_EVENT_MISMATCH");
-      const { signature, ...eventClaims } = eventRecord.proof;
-      if (!validClaims(eventClaims) || typeof signature !== "string" || !verify(null, proofMessage(eventClaims), this.publicKey, Buffer.from(signature, "base64url")) ||
-          eventClaims.authoritySequence !== parsed.value.sequence || eventClaims.authorityHead !== eventRecord.previous ||
-          eventClaims.issuerId !== this.scope.issuerId || eventClaims.keyId !== this.keyId || !sameIdentity(eventClaims.identity, this.scope.identity) ||
-          eventClaims.ledger.ledgerId !== this.scope.ledgerId || proofHash({ ...eventClaims, signature } as SignedRecoveryProof) !== parsed.value.latestProofHash ||
-          eventClaims.operation.freshEpoch !== parsed.value.activeEpoch) return fail("PROOF_EVENT_MISMATCH");
-    }
+    if (parsed.value.sequence === 1 && (!exactKeys(eventRecord, ["version","sequence","type","ledgerId","initialEpoch"]) ||
+        eventRecord.type !== "GENESIS" || eventRecord.ledgerId !== parsed.value.ledgerId || eventRecord.initialEpoch !== parsed.value.activeEpoch || parsed.value.latestProofHash !== null)) return fail("GENESIS_MISMATCH");
     await this.verifyEventHistory(parsed.value);
     return { record: parsed, etag: object.etag };
   }
@@ -379,12 +495,137 @@ export class ObjectStoreRecoveryAuthority {
     const eventHash = sha(event);
     const value: AuthorityHead = { version: 1, issuerId: this.scope.issuerId, keyId: this.keyId,
       ledgerId: this.scope.ledgerId, identity: this.scope.identity, sequence: 1, eventHash,
-      activeEpoch: this.scope.initialEpoch, latestProofHash: null, revoked: false };
+      activeEpoch: this.scope.initialEpoch, latestProofHash: null, revoked: false, protocolState: "ACTIVE", pendingRecovery: null, activatedEvidenceDigest: null };
     const initialized = signHead(value, this.privateKey);
     const eventWrite = await this.store.putConditionalObject({ key: this.eventKey(1, eventHash), body: event, contentType: "application/json" }, null);
     if (!eventWrite.etag) return fail("EVENT_WRITE_UNCONFIRMED");
     const result = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(initialized)), contentType: "application/json" }, null);
     if (!result.etag) return fail("HEAD_WRITE_UNCONFIRMED");
+  }
+  private async appendProtocolEvent(
+    current: { readonly record: SignedHead; readonly etag: string },
+    payload: Record<string, unknown>,
+    patch: Partial<AuthorityHead>,
+  ): Promise<AuthorityHead> {
+    const old = current.record.value;
+    const sequence = old.sequence + 1;
+    const event = { version: 1, sequence, previous: old.eventHash, ...payload };
+    const body = Buffer.from(stable(event));
+    const eventHash = sha(body);
+    const nextValue: AuthorityHead = { ...old, ...patch, sequence, eventHash };
+    const signed = signHead(nextValue, this.privateKey);
+    let headWrite: { etag?: string };
+    try { headWrite = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(signed)), contentType: "application/json" }, current.etag); }
+    catch { return fail("HEAD_WRITE_UNCONFIRMED"); }
+    if (!headWrite.etag) return fail("HEAD_WRITE_UNCONFIRMED");
+    let eventWrite: { etag?: string };
+    try { eventWrite = await this.store.putConditionalObject({ key: this.eventKey(sequence, eventHash), body, contentType: "application/json" }, null); }
+    catch { return fail("EVENT_WRITE_UNCONFIRMED_FENCED"); }
+    if (!eventWrite.etag) return fail("EVENT_WRITE_UNCONFIRMED_FENCED");
+    return nextValue;
+  }
+  async recoveryState(): Promise<RecoveryAuthorityState> {
+    const current = await this.readHead();
+    if (!current) return fail("AUTHORITY_MISSING");
+    return Object.freeze({ state: current.record.value.protocolState ?? "ACTIVE", activeEpoch: current.record.value.activeEpoch,
+      pending: current.record.value.pendingRecovery ?? null, revoked: current.record.value.revoked });
+  }
+  /** Recover the exact signed reservation after a lost response; never re-issues or changes its epoch. */
+  async reservedProofForChallenge(challenge: string): Promise<SignedRecoveryProof> {
+    if (!UUID.test(challenge)) return fail("CHALLENGE_OR_TTL");
+    const current = await this.readHead();
+    if (!current || current.record.value.revoked || (current.record.value.protocolState ?? "ACTIVE") === "ACTIVE") return fail("RECOVERY_NOT_PENDING");
+    const pending = current.record.value.pendingRecovery;
+    if (!pending || pending.challenge !== challenge) return fail("RECOVERY_CHALLENGE_MISMATCH");
+    const keys = await this.store.listVersionedObjectKeys(this.eventPrefix, MAX_AUTHORITY_EVENTS);
+    for (const key of keys) {
+      const versions = await this.store.readVersionedObjectHistory(key, MAX_OBJECT_BYTES, 2);
+      const body = versions.find(item => item.isLatest)?.body;
+      if (!body) continue;
+      let raw: unknown;
+      try { raw = JSON.parse(body.toString("utf8")); } catch { return fail("MALFORMED_EVENT_HISTORY"); }
+      if (!isObject(raw) || raw.type !== "RECOVERY_RESERVED" || !isObject(raw.proof) || raw.proof.challenge !== challenge) continue;
+      const proof = raw.proof as unknown as SignedRecoveryProof;
+      const { signature, ...claims } = proof;
+      if (!validClaims(claims) || typeof signature !== "string" || !verify(null, proofMessage(claims), this.publicKey, Buffer.from(signature, "base64url")) ||
+          proofHash(proof) !== pending.proofHash || proof.operation.freshEpoch !== pending.freshEpoch) return fail("RECOVERY_RESERVATION_MISMATCH");
+      return Object.freeze(proof);
+    }
+    return fail("RECOVERY_RESERVATION_MISSING");
+  }
+  async prepareRepair(input: { readonly proof: SignedRecoveryProof; readonly repairOperationId: string; readonly repairPlanDigest: string;
+    readonly repairAdmissionDigest: string; readonly repairRowsDigest: string; readonly repairReceiptDigest: string;
+    readonly repairProgressDigest: string; readonly approvalId: string }): Promise<RecoveryAuthorityState> {
+    const { proof, repairOperationId, repairPlanDigest, repairAdmissionDigest, repairRowsDigest, repairReceiptDigest, repairProgressDigest, approvalId } = input;
+    if (!UUID.test(repairOperationId) || !UUID.test(approvalId) || ![repairPlanDigest, repairAdmissionDigest, repairRowsDigest, repairReceiptDigest, repairProgressDigest].every(value => SHA256.test(value))) return fail("REPAIR_PREPARATION_SCHEMA");
+    const current = await this.readHead();
+    if (!current || current.record.value.revoked) return fail("AUTHORITY_UNAVAILABLE_OR_REVOKED");
+    const pending = current.record.value.pendingRecovery ?? null;
+    const hashValue = proofHash(proof);
+    if (current.record.value.protocolState === "REPAIR_PREPARED" && pending?.proofHash === hashValue && pending.repairOperationId === repairOperationId &&
+        pending.repairPlanDigest === repairPlanDigest && pending.repairAdmissionDigest === repairAdmissionDigest && pending.repairRowsDigest === repairRowsDigest &&
+        pending.repairReceiptDigest === repairReceiptDigest && pending.repairProgressDigest === repairProgressDigest && pending.approvalId === approvalId) return this.recoveryState();
+    if (current.record.value.protocolState !== "RECOVERY_PENDING" || !pending || pending.proofHash !== hashValue || pending.operationId !== proof.operation.operationId ||
+        proof.operation.planDigest !== pending.planDigest || proof.operation.freshEpoch !== pending.freshEpoch) return fail("RECOVERY_NOT_PENDING");
+    const nextPending: PendingRecoveryOperation = { ...pending, state: "REPAIR_PREPARED", repairOperationId, repairPlanDigest, repairAdmissionDigest,
+      repairRowsDigest, repairReceiptDigest, repairProgressDigest, approvalId };
+    await this.appendProtocolEvent(current, { type: "REPAIR_PREPARED", operationId: pending.operationId, proofHash: hashValue, planDigest: pending.planDigest,
+      repairOperationId, repairPlanDigest, repairAdmissionDigest, repairRowsDigest, repairReceiptDigest, repairProgressDigest, approvalId },
+      { protocolState: "REPAIR_PREPARED", pendingRecovery: nextPending });
+    return this.recoveryState();
+  }
+  async beginCommitReconciliation(input: { readonly proof: SignedRecoveryProof; readonly transactionId: string }): Promise<RecoveryAuthorityState> {
+    const { proof, transactionId } = input;
+    if (!/^(0|[1-9][0-9]{0,19})$/.test(transactionId) || BigInt(transactionId) > 0xffff_ffff_ffff_ffffn) return fail("XID8_INVALID");
+    const current = await this.readHead();
+    if (!current || current.record.value.revoked) return fail("AUTHORITY_UNAVAILABLE_OR_REVOKED");
+    const pending = current.record.value.pendingRecovery ?? null;
+    const hashValue = proofHash(proof);
+    if (current.record.value.protocolState === "COMMIT_RECONCILIATION" && pending?.proofHash === hashValue && pending.transactionId === transactionId) return this.recoveryState();
+    if (current.record.value.protocolState !== "REPAIR_PREPARED" || !pending || pending.proofHash !== hashValue || !pending.repairOperationId) return fail("REPAIR_NOT_PREPARED");
+    const nextPending: PendingRecoveryOperation = { ...pending, state: "COMMIT_RECONCILIATION", transactionId };
+    await this.appendProtocolEvent(current, { type: "COMMIT_RECONCILIATION", operationId: pending.operationId, repairOperationId: pending.repairOperationId,
+      proofHash: hashValue, transactionId }, { protocolState: "COMMIT_RECONCILIATION", pendingRecovery: nextPending });
+    return this.recoveryState();
+  }
+  async activateAfterReconciliation(proof: SignedRecoveryProof, evidence: VerifiedRecoveryCommitEvidence): Promise<RecoveryAuthorityState> {
+    if (!isObject(evidence) || !exactKeys(evidence as unknown as Record<string, unknown>, ["version", "identity", "sourceOperationId", "repairOperationId", "transactionId", "planDigest", "rowsDigest", "receiptDigest", "progressDigest", "approvalId", "repairAdmissionDigest", "ledger", "databaseJournalDigest"]) ||
+        evidence.version !== 1 || !validIdentity(evidence.identity) || !isObject(evidence.ledger) ||
+        !exactKeys(evidence.ledger as unknown as Record<string, unknown>, ["ledgerId", "sequence", "head", "operationId", "outcome"]) || evidence.ledger.outcome !== "COMMITTED" ||
+        !Number.isSafeInteger(evidence.ledger.sequence) || evidence.ledger.sequence < 2 || !SHA256.test(evidence.ledger.head) ||
+        ![evidence.rowsDigest, evidence.receiptDigest, evidence.progressDigest, evidence.repairAdmissionDigest, evidence.databaseJournalDigest, evidence.planDigest].every(value => SHA256.test(value)) ||
+        !UUID.test(evidence.approvalId) || !/^(0|[1-9][0-9]{0,19})$/.test(evidence.transactionId) || BigInt(evidence.transactionId) > 0xffff_ffff_ffff_ffffn) return fail("RECONCILIATION_EVIDENCE_SCHEMA");
+    const current = await this.readHead();
+    if (!current || current.record.value.revoked) return fail("AUTHORITY_UNAVAILABLE_OR_REVOKED");
+    const pending = current.record.value.pendingRecovery ?? null;
+    const hashValue = proofHash(proof);
+    const reconciliationDigest = sha(stable(["VIBRESS-RECOVERY-COMMIT-RECONCILIATION-V1", evidence]));
+    if (current.record.value.protocolState === "ACTIVE" && current.record.value.activeEpoch === proof.operation.freshEpoch &&
+        current.record.value.latestProofHash === hashValue && current.record.value.activatedEvidenceDigest === reconciliationDigest) return this.recoveryState();
+    if (current.record.value.protocolState !== "COMMIT_RECONCILIATION" || !pending || pending.proofHash !== hashValue ||
+        evidence.identity.systemIdentifier !== this.scope.identity.systemIdentifier || !sameIdentity(evidence.identity, this.scope.identity) ||
+        evidence.sourceOperationId !== pending.operationId || evidence.repairOperationId !== pending.repairOperationId ||
+        evidence.transactionId !== pending.transactionId || evidence.planDigest !== pending.repairPlanDigest || evidence.approvalId !== pending.approvalId ||
+        evidence.repairAdmissionDigest !== pending.repairAdmissionDigest || evidence.rowsDigest !== pending.repairRowsDigest ||
+        evidence.receiptDigest !== pending.repairReceiptDigest || evidence.progressDigest !== pending.repairProgressDigest ||
+        evidence.ledger.ledgerId !== this.scope.ledgerId || evidence.ledger.operationId !== pending.repairOperationId) return fail("RECONCILIATION_EVIDENCE_MISMATCH");
+    await this.appendProtocolEvent(current, { type: "EPOCH_ACTIVATED", operationId: pending.operationId, repairOperationId: pending.repairOperationId,
+      proofHash: hashValue, transactionId: pending.transactionId, reconciliationDigest },
+      { activeEpoch: pending.freshEpoch, protocolState: "ACTIVE", pendingRecovery: null, activatedEvidenceDigest: reconciliationDigest });
+    return this.recoveryState();
+  }
+  async fenceRecovery(proof: SignedRecoveryProof, reasonDigest: string): Promise<RecoveryAuthorityState> {
+    if (!SHA256.test(reasonDigest)) return fail("RECOVERY_FENCE_SCHEMA");
+    const current = await this.readHead();
+    if (!current) return fail("AUTHORITY_MISSING");
+    const pending = current.record.value.pendingRecovery ?? null;
+    const hashValue = proofHash(proof);
+    if (current.record.value.protocolState === "FENCED" && pending?.proofHash === hashValue) return this.recoveryState();
+    if (!pending || pending.proofHash !== hashValue || current.record.value.protocolState === "ACTIVE") return fail("RECOVERY_NOT_FENCED");
+    const nextPending: PendingRecoveryOperation = { ...pending, state: "FENCED" };
+    await this.appendProtocolEvent(current, { type: "RECOVERY_FENCED", operationId: pending.operationId, proofHash: hashValue, reasonDigest },
+      { protocolState: "FENCED", pendingRecovery: nextPending });
+    return this.recoveryState();
   }
   async issueProof(challenge: string, claimsInput: RecoveryProofInput, ttlMs = 60_000): Promise<SignedRecoveryProof> {
     if (process.env.NODE_ENV !== "test") return fail("UNTRUSTED_CALLER_CLAIMS");
@@ -422,6 +663,7 @@ export class ObjectStoreRecoveryAuthority {
     if (!UUID.test(challenge) || !Number.isSafeInteger(ttlMs) || ttlMs < 1_000 || ttlMs > MAX_PROOF_AGE_MS) return fail("CHALLENGE_OR_TTL");
     const current = await this.readHead();
     if (!current || current.record.value.revoked) return fail("AUTHORITY_UNAVAILABLE_OR_REVOKED");
+    if ((current.record.value.protocolState ?? "ACTIVE") !== "ACTIVE" || (current.record.value.pendingRecovery ?? null) !== null) return fail("RECOVERY_ALREADY_PENDING");
     if (!sameIdentity(claimsInput.identity, this.scope.identity) || claimsInput.ledger.ledgerId !== this.scope.ledgerId ||
         claimsInput.operation.previousEpoch !== current.record.value.activeEpoch || claimsInput.operation.freshEpoch === current.record.value.activeEpoch) return fail("SCOPE_OR_EPOCH");
     const now = Date.now();
@@ -435,10 +677,15 @@ export class ObjectStoreRecoveryAuthority {
     if (!validClaims(claims)) return fail("CLAIMS_INVALID");
     const proof: SignedRecoveryProof = { ...claims, signature: sign(null, proofMessage(claims), this.privateKey).toString("base64url") };
     const hashValue = proofHash(proof);
-    const eventBody = Buffer.from(stable({ version: 1, sequence: claims.authoritySequence, type: "PROOF", previous: current.record.value.eventHash, proof }));
+    const eventBody = Buffer.from(stable({ version: 1, sequence: claims.authoritySequence, type: "RECOVERY_RESERVED", previous: current.record.value.eventHash, proof }));
     const eventHash = sha(eventBody);
+    const pending: PendingRecoveryOperation = { state: "RECOVERY_PENDING", operationId: claims.operation.operationId,
+      challenge: claims.challenge, previousEpoch: claims.operation.previousEpoch, freshEpoch: claims.operation.freshEpoch,
+      proofHash: hashValue, planDigest: claims.operation.planDigest, repairOperationId: null, repairPlanDigest: null,
+      repairAdmissionDigest: null, repairRowsDigest: null, repairReceiptDigest: null, repairProgressDigest: null,
+      approvalId: null, transactionId: null };
     const nextValue: AuthorityHead = { ...current.record.value, sequence: claims.authoritySequence,
-      eventHash, activeEpoch: claims.operation.freshEpoch, latestProofHash: hashValue };
+      eventHash, activeEpoch: claims.operation.previousEpoch, latestProofHash: hashValue, protocolState: "RECOVERY_PENDING", pendingRecovery: pending };
     const next = signHead(nextValue, this.privateKey);
     // CAS the head first so losing concurrent writers cannot leave competing event records.
     // A crash before the immutable event write makes the authority unavailable, never permissive.
@@ -466,8 +713,12 @@ export class ObjectStoreRecoveryAuthority {
         proof.operation.expectedRowsDigest !== expected.expectedRowsDigest || proof.operation.receiptDigest !== expected.receiptDigest ||
         proof.operation.progressDigest !== expected.progressDigest || proof.operation.previousEpoch !== expected.previousEpoch) return fail("PROOF_BINDING_OR_FRESHNESS");
     const current = await this.readHead();
-    if (!current || current.record.value.revoked || current.record.value.sequence !== proof.authoritySequence ||
-        current.record.value.latestProofHash !== proofHash(proof) || current.record.value.activeEpoch !== proof.operation.freshEpoch) return fail("STALE_REPLAYED_OR_REVOKED");
+    if (!current || current.record.value.revoked || current.record.value.latestProofHash !== proofHash(proof)) return fail("STALE_REPLAYED_OR_REVOKED");
+    const state = current.record.value.protocolState ?? "ACTIVE";
+    const pending = current.record.value.pendingRecovery ?? null;
+    const reserved = state !== "ACTIVE" && pending?.proofHash === proofHash(proof) && pending.freshEpoch === proof.operation.freshEpoch;
+    const activated = state === "ACTIVE" && current.record.value.activeEpoch === proof.operation.freshEpoch;
+    if (!reserved && !activated) return fail("STALE_REPLAYED_OR_REVOKED");
     return proof;
   }
   async revoke(): Promise<void> {
@@ -476,7 +727,7 @@ export class ObjectStoreRecoveryAuthority {
     if (current.record.value.revoked) return;
     const event = Buffer.from(stable({ version: 1, sequence: current.record.value.sequence + 1, type: "REVOKED", previous: current.record.value.eventHash }));
     const value: AuthorityHead = { ...current.record.value, sequence: current.record.value.sequence + 1,
-      eventHash: sha(event), latestProofHash: null, revoked: true };
+      eventHash: sha(event), latestProofHash: null, revoked: true, protocolState: "FENCED", pendingRecovery: null };
     const record = signHead(value, this.privateKey);
     const result = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(record)), contentType: "application/json" }, current.etag);
     if (!result.etag) return fail("HEAD_WRITE_UNCONFIRMED");
