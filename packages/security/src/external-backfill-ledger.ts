@@ -1,0 +1,283 @@
+import { createHash, sign, verify, type KeyObject } from "node:crypto";
+import type { RecoveryAuthorityObjectStore } from "./recovery-authority";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const MAX_EVENTS = 10_000;
+const MAX_EVENT_BYTES = 128 * 1024;
+
+export interface ExternalBackfillLedgerScope {
+  readonly ledgerId: string;
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly databaseName: string;
+  readonly systemIdentifier: string;
+  readonly epoch: string;
+}
+
+/** Exact pre-commit admission. Row IDs and projections come from the operator's
+ * locked PostgreSQL snapshot, not an API caller or restored database. */
+export interface ExternalBackfillAdmission {
+  readonly operationId: string;
+  readonly transactionId: string;
+  readonly approvalId: string;
+  readonly planDigest: string;
+  readonly manifestDigest: string;
+  readonly physicalDigest: string;
+  readonly tenantId: string;
+  readonly resourceId: string;
+  readonly column: string;
+  readonly rowIds: readonly string[];
+  readonly beforeRowsDigest: string;
+  readonly expectedRowsDigest: string;
+  readonly expectedReceiptDigest: string;
+  readonly expectedProgressDigest: string;
+  readonly previousEpoch: string;
+  readonly admittedAt: string;
+}
+
+export interface ExternalBackfillCommit {
+  readonly transactionId: string;
+  readonly commitLsn: string;
+  readonly committedAt: string;
+  readonly rowsDigest: string;
+  readonly receiptDigest: string;
+  readonly progressDigest: string;
+}
+
+type LedgerEvent =
+  | { readonly version: 1; readonly sequence: 1; readonly type: "GENESIS"; readonly scope: ExternalBackfillLedgerScope }
+  | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_ADMITTED"; readonly previous: string; readonly admission: ExternalBackfillAdmission }
+  | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_COMMITTED"; readonly previous: string; readonly operationId: string; readonly commit: ExternalBackfillCommit }
+  | { readonly version: 1; readonly sequence: number; readonly type: "BACKFILL_ROLLED_BACK"; readonly previous: string; readonly operationId: string; readonly evidenceDigest: string };
+interface LedgerHead {
+  readonly version: 1;
+  readonly scope: ExternalBackfillLedgerScope;
+  readonly sequence: number;
+  readonly eventHash: string;
+  readonly revoked: boolean;
+}
+interface SignedHead { readonly head: LedgerHead; readonly signature: string }
+export interface ExternalBackfillLedgerSnapshot {
+  readonly scope: ExternalBackfillLedgerScope;
+  readonly sequence: number;
+  readonly head: string;
+  readonly revoked: boolean;
+  readonly operations: readonly { readonly admission: ExternalBackfillAdmission; readonly outcome: "ADMITTED" | "COMMITTED" | "ROLLED_BACK"; readonly commit?: ExternalBackfillCommit; readonly rollbackEvidenceDigest?: string }[];
+}
+
+function fail(reason: string): never { throw new Error(`EXTERNAL_BACKFILL_LEDGER_REFUSED:${reason}`); }
+function isObject(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }
+function exact(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length && actual.every((key, i) => key === expected[i]);
+}
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (isObject(value)) return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  const encoded = JSON.stringify(value);
+  if (encoded === undefined) return fail("NON_CANONICAL");
+  return encoded;
+}
+function sha(value: string | Buffer): string { return createHash("sha256").update(value).digest("hex"); }
+function scopeValid(scope: ExternalBackfillLedgerScope): boolean {
+  return UUID.test(scope.ledgerId) && /^[a-z][a-z0-9_-]{1,62}$/.test(scope.installationId) &&
+    /^[a-z][a-z0-9_-]{1,62}$/.test(scope.applicationId) && /^vibress_s03_[a-z0-9_]+$/.test(scope.databaseName) &&
+    /^\d{1,20}$/.test(scope.systemIdentifier) && UUID.test(scope.epoch);
+}
+function headMessage(head: LedgerHead): Buffer { return Buffer.from(stable(["VIBRESS-EXTERNAL-BACKFILL-HEAD-V1", head])); }
+function eventMessage(event: LedgerEvent): Buffer { return Buffer.from(stable(["VIBRESS-EXTERNAL-BACKFILL-EVENT-V1", event])); }
+function eventHash(body: Buffer): string { return sha(body); }
+function validAdmission(value: unknown, scope: ExternalBackfillLedgerScope): value is ExternalBackfillAdmission {
+  if (!isObject(value) || !exact(value, ["operationId", "transactionId", "approvalId", "planDigest", "manifestDigest", "physicalDigest", "tenantId", "resourceId", "column", "rowIds", "beforeRowsDigest", "expectedRowsDigest", "expectedReceiptDigest", "expectedProgressDigest", "previousEpoch", "admittedAt"])) return false;
+  const a = value;
+  const rowIds = a.rowIds;
+  return UUID.test(String(a.operationId)) && /^\d{1,20}$/.test(String(a.transactionId)) && UUID.test(String(a.approvalId)) && [a.planDigest, a.manifestDigest, a.physicalDigest, a.beforeRowsDigest, a.expectedRowsDigest, a.expectedReceiptDigest, a.expectedProgressDigest].every(x => SHA256.test(String(x))) &&
+    /^[a-z][a-z0-9_-]{1,62}$/.test(String(a.tenantId)) && a.tenantId !== "pub_default" && /^[a-z][a-z0-9_]{0,62}$/.test(String(a.resourceId)) && /^[a-z][a-z0-9_]{0,62}$/.test(String(a.column)) &&
+    Array.isArray(rowIds) && rowIds.length > 0 && rowIds.length <= 100 && rowIds.every((id: unknown, i: number) => typeof id === "string" && UUID.test(id) && (i === 0 || String(rowIds[i - 1]) < id)) &&
+    a.previousEpoch === scope.epoch && typeof a.admittedAt === "string" && Number.isFinite(Date.parse(a.admittedAt));
+}
+function validCommit(value: unknown): value is ExternalBackfillCommit {
+  if (!isObject(value) || !exact(value, ["transactionId", "commitLsn", "committedAt", "rowsDigest", "receiptDigest", "progressDigest"])) return false;
+  return /^\d{1,20}$/.test(String(value.transactionId)) && /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/.test(String(value.commitLsn)) &&
+    typeof value.committedAt === "string" && Number.isFinite(Date.parse(value.committedAt)) &&
+    [value.rowsDigest, value.receiptDigest, value.progressDigest].every(x => SHA256.test(String(x)));
+}
+
+/**
+ * Object-store-backed append-only BACKFILL operation ledger. It is deliberately
+ * separate from PostgreSQL backup/restore state. A head CAS is written before
+ * its immutable event; if the process dies in that gap, reads fail closed and
+ * callers remain fenced. No missing event or outcome is inferred here.
+ */
+export class ExternalBackfillLedger {
+  private readonly keyId: string;
+  private readonly prefix: string;
+  constructor(
+    private readonly store: RecoveryAuthorityObjectStore,
+    private readonly scope: ExternalBackfillLedgerScope,
+    private readonly privateKey: KeyObject,
+    private readonly publicKey: KeyObject,
+    prefix: string,
+  ) {
+    if (!scopeValid(scope) || privateKey.type !== "private" || privateKey.asymmetricKeyType !== "ed25519" ||
+      publicKey.type !== "public" || publicKey.asymmetricKeyType !== "ed25519" ||
+      typeof store.readConditionalObject !== "function" || typeof store.putConditionalObject !== "function" ||
+      typeof store.readVersionedObjectHistory !== "function" || typeof store.listVersionedObjectKeys !== "function" ||
+      !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,180}$/.test(prefix)) fail("CONFIGURATION");
+    this.keyId = sha(publicKey.export({ type: "spki", format: "der" }));
+    this.prefix = `${prefix.replace(/\/+$/, "")}/${scope.installationId}/${scope.ledgerId}`;
+  }
+  private get headKey(): string { return `${this.prefix}/head.json`; }
+  private get eventPrefix(): string { return `${this.prefix}/events/`; }
+  private eventKey(sequence: number, digest: string): string { return `${this.eventPrefix}${String(sequence).padStart(12, "0")}-${digest}.json`; }
+
+  async initialize(): Promise<void> {
+    if (await this.readHead()) return fail("ALREADY_INITIALIZED");
+    const event: LedgerEvent = { version: 1, sequence: 1, type: "GENESIS", scope: this.scope };
+    const body = Buffer.from(stable({ event, signature: sign(null, eventMessage(event), this.privateKey).toString("base64url") }));
+    const hash = eventHash(body);
+    const signedHead: SignedHead = { head: { version: 1, scope: this.scope, sequence: 1, eventHash: hash, revoked: false },
+      signature: sign(null, headMessage({ version: 1, scope: this.scope, sequence: 1, eventHash: hash, revoked: false }), this.privateKey).toString("base64url") };
+    const eventResult = await this.store.putConditionalObject({ key: this.eventKey(1, hash), body, contentType: "application/json" }, null);
+    if (!eventResult.etag) return fail("GENESIS_EVENT_UNCONFIRMED");
+    const headResult = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(signedHead)), contentType: "application/json" }, null);
+    if (!headResult.etag) return fail("GENESIS_HEAD_UNCONFIRMED");
+  }
+
+  async snapshot(): Promise<ExternalBackfillLedgerSnapshot> {
+    const current = await this.readHead();
+    if (!current) return fail("NOT_INITIALIZED");
+    const { head } = current;
+    const keys = await this.store.listVersionedObjectKeys(this.eventPrefix, MAX_EVENTS);
+    if (head.sequence > MAX_EVENTS || keys.length !== head.sequence) return fail("EVENT_HISTORY_INCOMPLETE_OR_FORKED");
+    const bySequence = new Map<number, string>();
+    for (const key of keys) {
+      if (!key.startsWith(this.eventPrefix)) return fail("EVENT_KEY");
+      const match = /^(\d{12})-([0-9a-f]{64})\.json$/.exec(key.slice(this.eventPrefix.length));
+      const sequence = match ? Number(match[1]) : NaN;
+      if (!match || sequence < 1 || sequence > head.sequence || bySequence.has(sequence)) return fail("EVENT_SEQUENCE_FORK");
+      bySequence.set(sequence, key);
+    }
+    const operations = new Map<string, { admission: ExternalBackfillAdmission; outcome: "ADMITTED" | "COMMITTED" | "ROLLED_BACK"; commit?: ExternalBackfillCommit; rollbackEvidenceDigest?: string }>();
+    let previous: string | null = null;
+    let finalHash = "";
+    for (let sequence = 1; sequence <= head.sequence; sequence += 1) {
+      const key = bySequence.get(sequence);
+      if (!key) return fail("EVENT_SEQUENCE_GAP");
+      const keyMatch = /^(\d{12})-([0-9a-f]{64})\.json$/.exec(key.slice(this.eventPrefix.length));
+      if (!keyMatch || keyMatch[1] !== String(sequence).padStart(12, "0")) return fail("EVENT_KEY");
+      const versions = await this.store.readVersionedObjectHistory(key, MAX_EVENT_BYTES, 2);
+      if (versions.length !== 1 || !versions[0]!.isLatest || versions[0]!.retentionMode !== "COMPLIANCE" ||
+        versions[0]!.retainUntil.getTime() <= Date.now() || sha(versions[0]!.body) !== keyMatch[2]) return fail("EVENT_NOT_IMMUTABLE");
+      const body = versions[0]!.body;
+      let raw: unknown;
+      try { raw = JSON.parse(body.toString("utf8")); } catch { return fail("EVENT_JSON"); }
+      if (!isObject(raw) || !exact(raw, ["event", "signature"]) || !isObject(raw.event) || typeof raw.signature !== "string" ||
+        !/^[A-Za-z0-9_-]{86}$/.test(raw.signature)) return fail("EVENT_SCHEMA");
+      const event = raw.event as unknown as LedgerEvent;
+      if (!verify(null, eventMessage(event), this.publicKey, Buffer.from(raw.signature, "base64url")) || event.version !== 1 || event.sequence !== sequence) return fail("EVENT_SIGNATURE");
+      if (sequence === 1) {
+        if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "scope"]) || event.type !== "GENESIS" || stable(event.scope) !== stable(this.scope)) return fail("GENESIS_MISMATCH");
+      } else {
+        if (!isObject(event) || event.type === "GENESIS" || event.previous !== previous) return fail("EVENT_CHAIN");
+        if (event.type === "BACKFILL_ADMITTED") {
+          if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "previous", "admission"]) || !validAdmission(event.admission, this.scope) || operations.has(event.admission.operationId) || [...operations.values()].some(op => op.outcome === "ADMITTED")) return fail("ADMISSION_INVALID");
+          operations.set(event.admission.operationId, { admission: event.admission, outcome: "ADMITTED" });
+        } else if (event.type === "BACKFILL_COMMITTED") {
+          const operation = operations.get(event.operationId);
+          if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "previous", "operationId", "commit"]) || !operation || operation.outcome !== "ADMITTED" || !validCommit(event.commit) ||
+            event.commit.rowsDigest !== operation.admission.expectedRowsDigest || event.commit.receiptDigest !== operation.admission.expectedReceiptDigest || event.commit.progressDigest !== operation.admission.expectedProgressDigest) return fail("COMMIT_INVALID");
+          operations.set(event.operationId, { ...operation, outcome: "COMMITTED", commit: event.commit });
+        } else if (event.type === "BACKFILL_ROLLED_BACK") {
+          const operation = operations.get(event.operationId);
+          if (!exact(event as unknown as Record<string, unknown>, ["version", "sequence", "type", "previous", "operationId", "evidenceDigest"]) || !operation || operation.outcome !== "ADMITTED" || !SHA256.test(event.evidenceDigest)) return fail("ROLLBACK_INVALID");
+          operations.set(event.operationId, { ...operation, outcome: "ROLLED_BACK", rollbackEvidenceDigest: event.evidenceDigest });
+        } else return fail("EVENT_TYPE");
+      }
+      previous = eventHash(body);
+      finalHash = previous;
+    }
+    if (head.eventHash !== finalHash || head.sequence !== keys.length) return fail("HEAD_EVENT_MISMATCH");
+    return Object.freeze({ scope: this.scope, sequence: head.sequence, head: head.eventHash, revoked: head.revoked,
+      operations: Object.freeze([...operations.values()].map(operation => Object.freeze(operation))) });
+  }
+
+  async admit(admission: ExternalBackfillAdmission): Promise<ExternalBackfillLedgerSnapshot> {
+    const snapshot = await this.snapshot();
+    if (snapshot.revoked) return fail("REVOKED");
+    if (!validAdmission(admission, this.scope)) return fail("ADMISSION_SCOPE");
+    const pending = snapshot.operations.some(operation => operation.outcome === "ADMITTED");
+    if (pending) return fail("OPERATION_PENDING");
+    const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_ADMITTED", previous: snapshot.head, admission };
+    await this.append(snapshot, event);
+    return this.snapshot();
+  }
+
+  async commit(operationId: string, commit: ExternalBackfillCommit): Promise<ExternalBackfillLedgerSnapshot> {
+    const snapshot = await this.snapshot();
+    if (snapshot.revoked) return fail("REVOKED");
+    const operation = snapshot.operations.find(item => item.admission.operationId === operationId);
+    if (!operation || operation.outcome !== "ADMITTED" || !validCommit(commit) ||
+      commit.rowsDigest !== operation.admission.expectedRowsDigest || commit.receiptDigest !== operation.admission.expectedReceiptDigest ||
+      commit.progressDigest !== operation.admission.expectedProgressDigest) return fail("COMMIT_BINDING");
+    const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_COMMITTED", previous: snapshot.head, operationId, commit };
+    await this.append(snapshot, event);
+    return this.snapshot();
+  }
+
+  async recordVerifiedRollback(operationId: string, evidenceDigest: string): Promise<ExternalBackfillLedgerSnapshot> {
+    const snapshot = await this.snapshot();
+    const operation = snapshot.operations.find(item => item.admission.operationId === operationId);
+    if (snapshot.revoked || !operation || operation.outcome !== "ADMITTED" || !SHA256.test(evidenceDigest)) return fail("ROLLBACK_BINDING");
+    const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_ROLLED_BACK", previous: snapshot.head, operationId, evidenceDigest };
+    await this.append(snapshot, event);
+    return this.snapshot();
+  }
+
+  private async append(snapshot: ExternalBackfillLedgerSnapshot, event: LedgerEvent): Promise<void> {
+    const current = await this.readHead();
+    if (!current || current.etag === "" || current.head.sequence !== snapshot.sequence || current.head.eventHash !== snapshot.head || current.head.revoked) return fail("STALE_LEDGER_HEAD");
+    const body = Buffer.from(stable({ event, signature: sign(null, eventMessage(event), this.privateKey).toString("base64url") }));
+    const hash = eventHash(body);
+    const head: LedgerHead = { version: 1, scope: this.scope, sequence: event.sequence, eventHash: hash, revoked: false };
+    const signedHead: SignedHead = { head, signature: sign(null, headMessage(head), this.privateKey).toString("base64url") };
+    // Only the head-CAS winner may write its event. If the process dies after
+    // CAS, the missing event is detected on every subsequent read; no repair
+    // or retry is inferred from the restored database.
+    let headResult: { etag?: string };
+    try { headResult = await this.store.putConditionalObject({ key: this.headKey, body: Buffer.from(stable(signedHead)), contentType: "application/json" }, current.etag); }
+    catch { return fail("HEAD_WRITE_UNCONFIRMED"); }
+    if (!headResult.etag) return fail("HEAD_WRITE_UNCONFIRMED");
+    let eventResult: { etag?: string };
+    try { eventResult = await this.store.putConditionalObject({ key: this.eventKey(event.sequence, hash), body, contentType: "application/json" }, null); }
+    catch { return fail("EVENT_WRITE_UNCONFIRMED_FENCED"); }
+    if (!eventResult.etag) return fail("EVENT_WRITE_UNCONFIRMED_FENCED");
+  }
+
+  private async readHead(): Promise<{ head: LedgerHead; etag: string } | null> {
+    const versions = await this.store.readVersionedObjectHistory(this.headKey, MAX_EVENT_BYTES, 100_000);
+    if (versions.length === 0) return null;
+    const latest = versions.filter(version => version.isLatest);
+    if (latest.length !== 1 || versions.some(version => version.retentionMode !== "COMPLIANCE" || version.retainUntil.getTime() <= Date.now())) return fail("HEAD_HISTORY");
+    const parsed: SignedHead[] = [];
+    for (const version of versions) {
+      let raw: unknown;
+      try { raw = JSON.parse(version.body.toString("utf8")); } catch { return fail("HEAD_JSON"); }
+      if (!isObject(raw) || !exact(raw, ["head", "signature"]) || !isObject(raw.head) || typeof raw.signature !== "string") return fail("HEAD_SCHEMA");
+      const candidate = raw.head as unknown as LedgerHead;
+      if (!exact(candidate as unknown as Record<string, unknown>, ["version", "scope", "sequence", "eventHash", "revoked"]) || candidate.version !== 1 || stable(candidate.scope) !== stable(this.scope) || !Number.isSafeInteger(candidate.sequence) || candidate.sequence < 1 || !SHA256.test(candidate.eventHash) || typeof candidate.revoked !== "boolean" || !/^[A-Za-z0-9_-]{86}$/.test(raw.signature) || !verify(null, headMessage(candidate), this.publicKey, Buffer.from(raw.signature, "base64url"))) return fail("HEAD_SIGNATURE");
+      parsed.push(raw as unknown as SignedHead);
+    }
+    const current = parsed[versions.findIndex(version => version.isLatest)];
+    const maximum = Math.max(...parsed.map(value => value.head.sequence));
+    const maxima = parsed.filter(value => value.head.sequence === maximum);
+    if (!current || current.head.sequence !== maximum || maxima.some(value => value.head.eventHash !== current.head.eventHash || value.head.revoked !== current.head.revoked)) return fail("HEAD_ROLLBACK_OR_FORK");
+    const etag = latest[0]!.etag;
+    const keys = await this.store.listVersionedObjectKeys(this.eventPrefix, MAX_EVENTS);
+    const event = await this.store.readConditionalObject(this.eventKey(current.head.sequence, current.head.eventHash), MAX_EVENT_BYTES);
+    if (!event || sha(event.body) !== current.head.eventHash || keys.length < current.head.sequence) return fail("HEAD_EVENT_UNAVAILABLE");
+    return { head: current.head, etag };
+  }
+}

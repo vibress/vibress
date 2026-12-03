@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CreateBucketCommand, HeadBucketCommand, PutObjectLockConfigurationCommand, S3Client } from "@aws-sdk/client-s3";
 import { ObjectStoreRecoveryAuthority, recoveryTimelineAncestryDigest } from "../../../security/src/recovery-authority";
+import { ExternalBackfillLedger, type ExternalBackfillLedgerScope } from "../../../security/src/external-backfill-ledger";
 import { S3StorageProvider } from "../s3-storage-provider";
 
 const endpointHost = process.env.RECOVERY_AUTHORITY_S3_ENDPOINT ? new URL(process.env.RECOVERY_AUTHORITY_S3_ENDPOINT).hostname : "";
@@ -76,6 +77,41 @@ describe.skipIf(!enabled)("D02-A object-store recovery proof over real S3-compat
     await expect(restartedAuthority.verifyProof(proof, expected)).rejects.toThrow("STALE_REPLAYED_OR_REVOKED");
     await restartedAuthority.revoke();
     await expect(restartedAuthority.issueProof(restartedAuthority.createChallenge(), { ...successor, operation: { ...successor.operation, previousEpoch: successor.operation.freshEpoch, freshEpoch: randomUUID() } })).rejects.toThrow("REVOKED");
+  });
+
+  it("persists exact BACKFILL admission/outcome in the separate versioned S3 ledger", async () => {
+    const ledgerScope: ExternalBackfillLedgerScope = { ledgerId: randomUUID(), installationId: "s3_ledger_test", applicationId: "vibress_test",
+      databaseName: "vibress_s03_recovery_ledger", systemIdentifier: "7462947215531099123", epoch: randomUUID() };
+    const keyPair = generateKeyPairSync("ed25519");
+    const operationId = randomUUID();
+    const ledger = new ExternalBackfillLedger(provider, ledgerScope, keyPair.privateKey, keyPair.publicKey, objectPrefix);
+    await ledger.initialize();
+    const admission = { operationId, transactionId: "741", approvalId: randomUUID(), planDigest: digest("ledger-plan"), manifestDigest: digest("ledger-manifest"),
+      physicalDigest: digest("ledger-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website",
+      rowIds: ["00000000-0000-4000-8000-000000000001"], beforeRowsDigest: digest("before"), expectedRowsDigest: digest("after"),
+      expectedReceiptDigest: digest("receipt"), expectedProgressDigest: digest("progress"), previousEpoch: ledgerScope.epoch, admittedAt: new Date().toISOString() };
+    await ledger.admit(admission);
+    const commit = { transactionId: "741", commitLsn: "0/16B6C50", committedAt: new Date().toISOString(), rowsDigest: digest("after"),
+      receiptDigest: digest("receipt"), progressDigest: digest("progress") };
+    const completed = await ledger.commit(operationId, commit);
+    const reopened = new ExternalBackfillLedger(provider, ledgerScope, keyPair.privateKey, keyPair.publicKey, objectPrefix);
+    expect(await reopened.snapshot()).toMatchObject({ sequence: 3, head: completed.head, operations: [{ outcome: "COMMITTED", commit }] });
+  });
+
+  it("allows one real S3 CAS winner for concurrent external-ledger admissions", async () => {
+    const ledgerScope: ExternalBackfillLedgerScope = { ledgerId: randomUUID(), installationId: "s3_ledger_race", applicationId: "vibress_test",
+      databaseName: "vibress_s03_recovery_race", systemIdentifier: "7462947215531099123", epoch: randomUUID() };
+    const keyPair = generateKeyPairSync("ed25519");
+    const ledger = new ExternalBackfillLedger(provider, ledgerScope, keyPair.privateKey, keyPair.publicKey, objectPrefix);
+    await ledger.initialize();
+    const makeAdmission = (operationId: string) => ({ operationId, transactionId: "742", approvalId: randomUUID(), planDigest: digest("race-plan"),
+      manifestDigest: digest("race-manifest"), physicalDigest: digest("race-catalog"), tenantId: "tenant_a", resourceId: "customers", column: "website",
+      rowIds: ["00000000-0000-4000-8000-000000000003"], beforeRowsDigest: digest("race-before"), expectedRowsDigest: digest("race-after"),
+      expectedReceiptDigest: digest("race-receipt"), expectedProgressDigest: digest("race-progress"), previousEpoch: ledgerScope.epoch, admittedAt: new Date().toISOString() });
+    const outcomes = await Promise.allSettled([ledger.admit(makeAdmission(randomUUID())), ledger.admit(makeAdmission(randomUUID()))]);
+    expect(outcomes.filter(outcome => outcome.status === "fulfilled")).toHaveLength(1);
+    expect(outcomes.filter(outcome => outcome.status === "rejected")).toHaveLength(1);
+    expect((await ledger.snapshot()).operations).toHaveLength(1);
   });
 
   it("detects a signed historical head replayed as the latest S3 version", async () => {
