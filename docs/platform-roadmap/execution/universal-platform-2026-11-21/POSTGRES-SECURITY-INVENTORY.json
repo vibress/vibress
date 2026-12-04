@@ -3,11 +3,11 @@
   "method": "static-read-only-source-scan",
   "databaseContacted": false,
   "grantsApplied": false,
-  "migrationCount": 71,
-  "digest": "7e126b23de3ea7d00e6200826a0a1e58d42b2e64db36ecd0e7c77ff2fe5394cc",
+  "migrationCount": 72,
+  "digest": "13d6a950416b578c42c451805e5046ee9ff8afc4a6a7bb94cbe6405073f9a49e",
   "totals": {
-    "securityDefiner": 13,
-    "searchPath": 13,
+    "securityDefiner": 15,
+    "searchPath": 16,
     "forceRls": 15,
     "rlsPolicies": 17,
     "restrictivePolicies": 2,
@@ -17,7 +17,7 @@
     "foreignTables": 0,
     "truncateGrants": 0,
     "referencesGrants": 0,
-    "auditFunctions": 96
+    "auditFunctions": 98
   },
   "roleConfigs": [
     {
@@ -34,6 +34,11 @@
       "kind": "deployment-verifier",
       "defaultRoleName": "vibress_platform_verifier",
       "source": "packages/database/src/platform-deployment-verifier.ts"
+    },
+    {
+      "kind": "oidc-identity-reader",
+      "defaultRoleName": null,
+      "source": "packages/database/src/platform-oidc-principal-resolver.ts"
     }
   ],
   "observations": {
@@ -1180,6 +1185,22 @@
       "truncateGrants": 0,
       "referencesGrants": 0,
       "auditFunctions": 23
+    },
+    {
+      "name": "0072_platform_oidc_principal_links.sql",
+      "sha256": "f1dc89b561c39d6cb1758145358c7d545077ef8d0c806614460dd5a7066370b7",
+      "securityDefiner": 2,
+      "searchPath": 3,
+      "forceRls": 0,
+      "rlsPolicies": 0,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 2
     }
   ],
   "requiredDecisions": [

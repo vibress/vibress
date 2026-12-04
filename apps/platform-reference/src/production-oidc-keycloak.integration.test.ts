@@ -3,11 +3,18 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { Client } from "pg";
+import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { assertSafePlatformMembershipReaderRole, PlatformMembershipResolver } from "@vibress/database";
+import {
+  assertSafePlatformMembershipReaderRole,
+  assertSafePlatformOidcIdentityReaderRole,
+  PlatformMembershipResolver,
+  PlatformOidcPrincipalResolver,
+  provisionPlatformOidcIdentityReaderRole,
+} from "@vibress/database";
 import { ProductionOidcAuthenticationAdapter } from "./production-oidc-authentication-adapter";
-import { OidcPrincipalVerifier, deriveOidcPrincipalId } from "./oidc-principal-verifier";
+import { OidcPrincipalVerifier } from "./oidc-principal-verifier";
 import { OidcProviderClient } from "./oidc-provider-client";
 
 const issuer = process.env.VIBRESS_OIDC_KEYCLOAK_ISSUER;
@@ -27,16 +34,19 @@ const installation = "reference-installation";
 const tenant = "tenant-a";
 const name = `oidc_${randomBytes(5).toString("hex")}`;
 const readerRole = `${name}_reader`;
+const identityReaderRole = `${name}_identity_reader`;
 const readerPassword = randomBytes(24).toString("hex");
+const identityReaderPassword = randomBytes(24).toString("hex");
 let root: Client | undefined;
 let admin: Client | undefined;
 let reader: Client | undefined;
+let identityReader: Client | undefined;
 let database = "";
 let provider: OidcProviderClient;
 let adapter: ProductionOidcAuthenticationAdapter;
 let accessToken = "";
 let subject = "";
-let principalId = "";
+const principalId = "principal_oidc_user";
 let adminAccessToken = "";
 let readerId = "";
 let realmId = "";
@@ -134,18 +144,27 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     const adminUrl = new URL(pgUrl); adminUrl.pathname = `/${database}`;
     admin = new Client({ connectionString: adminUrl.toString() }); await admin.connect();
     await admin.query("CREATE TABLE public.platform_memberships(application_id text NOT NULL,tenant_id text NOT NULL,principal_id text NOT NULL,active boolean NOT NULL,roles text[] NOT NULL,permissions text[] NOT NULL,PRIMARY KEY(application_id,tenant_id,principal_id))");
+    await admin.query("INSERT INTO public.platform_memberships(application_id,tenant_id,principal_id,active,roles,permissions) VALUES($1,$2,$3,true,ARRAY['editor'],ARRAY['platform.schema.recovery'])",
+      [application, tenant, principalId]);
+    await admin.query("CREATE TABLE public.platform_schema_trusted_actors(login_name text PRIMARY KEY,principal_id text NOT NULL UNIQUE)");
+    await admin.query(readFileSync("packages/database/migrations/0072_platform_oidc_principal_links.sql", "utf8"));
     await admin.query(`GRANT USAGE ON SCHEMA public TO ${admin.escapeIdentifier(readerRole)}`);
     await admin.query(`GRANT SELECT ON public.platform_memberships TO ${admin.escapeIdentifier(readerRole)}`);
+    await provisionPlatformOidcIdentityReaderRole(admin, { roleName: identityReaderRole, password: identityReaderPassword });
     const readerUrl = new URL(pgUrl); readerUrl.pathname = `/${database}`; readerUrl.username = readerRole; readerUrl.password = readerPassword;
     reader = new Client({ connectionString: readerUrl.toString() }); await reader.connect();
     await assertSafePlatformMembershipReaderRole(reader);
+    const identityUrl = new URL(pgUrl); identityUrl.pathname = `/${database}`; identityUrl.username = identityReaderRole; identityUrl.password = identityReaderPassword;
+    identityReader = new Client({ connectionString: identityUrl.toString() }); await identityReader.connect();
+    await assertSafePlatformOidcIdentityReaderRole(identityReader);
 
     const issuerUrl = new URL(issuer);
     if (!['127.0.0.1', 'localhost', '::1'].includes(issuerUrl.hostname) || issuerUrl.protocol !== "http:") throw new Error("Keycloak integration issuer must be loopback HTTP");
     provider = new OidcProviderClient({ issuer, clientId, clientSecret });
     adapter = new ProductionOidcAuthenticationAdapter({ issuer, audience: "vibress-api", clientId,
       applicationId: application, installationId: installation, jwksSource: provider, revocation: provider,
-      membership: new PlatformMembershipResolver(reader), now: () => clock, jwksTtlSeconds: 2, maxTokenLifetimeSeconds: 900,
+      membership: new PlatformMembershipResolver(reader), principalResolver: new PlatformOidcPrincipalResolver(identityReader),
+      now: () => clock, jwksTtlSeconds: 2, maxTokenLifetimeSeconds: 900,
       allowInsecureLoopbackForTests: true });
 
     adminAccessToken = await passwordToken(issuerUrl.origin, "master", keycloakAdminUser, keycloakAdminPassword, "admin-cli");
@@ -165,12 +184,12 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     const claims = JSON.parse(Buffer.from(accessToken.split(".")[1] ?? "", "base64url").toString("utf8")) as { sub?: unknown };
     if (typeof claims.sub !== "string") throw new Error("Keycloak access token has no subject");
     subject = claims.sub;
-    principalId = deriveOidcPrincipalId(issuer, subject);
-    await admin.query("INSERT INTO public.platform_memberships(application_id,tenant_id,principal_id,active,roles,permissions) VALUES($1,$2,$3,true,ARRAY['editor'],ARRAY['platform.schema.recovery'])",
-      [application, tenant, principalId]);
+    await admin.query("INSERT INTO public.platform_principal_oidc_identities(issuer,subject,principal_id,authorization_reference) VALUES($1,$2,$3,'disposable-test-fixture')",
+      [issuer, subject, principalId]);
   }, 120_000);
 
   afterAll(async () => {
+    if (identityReader) await identityReader.end().catch(() => undefined);
     if (reader) await reader.end().catch(() => undefined);
     if (admin) await admin.end().catch(() => undefined);
     if (root) {
@@ -183,12 +202,27 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     }
   });
 
+  it("keeps explicit identity links audited, unique, immutable, and unreadable to the identity reader beyond resolution", async () => {
+    const audit = await admin?.query("SELECT event,issuer,subject,principal_id,actor_login,authorization_reference FROM public.platform_principal_oidc_identity_audit");
+    expect(audit?.rows).toEqual([{ event: "LINKED", issuer, subject, principal_id: principalId, actor_login: "postgres", authorization_reference: "disposable-test-fixture" }]);
+    await expect(identityReader?.query("SELECT * FROM public.platform_principal_oidc_identity_audit")).rejects.toMatchObject({ code: "42501" });
+    await expect(identityReader?.query("INSERT INTO public.platform_principal_oidc_identities(issuer,subject,principal_id,authorization_reference) VALUES($1,'forged','principal_oidc_user','forged')", [issuer]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(admin?.query("INSERT INTO public.platform_principal_oidc_identities(issuer,subject,principal_id,authorization_reference) VALUES($1,'missing','principal_missing','test')", [issuer]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(admin?.query("INSERT INTO public.platform_principal_oidc_identities(issuer,subject,principal_id,authorization_reference) VALUES($1,$2,$3,'duplicate')", [issuer, subject, principalId]))
+      .rejects.toMatchObject({ code: "23505" });
+    await expect(admin?.query("UPDATE public.platform_principal_oidc_identities SET principal_id='other_principal' WHERE issuer=$1 AND subject=$2 AND revoked_at IS NULL", [issuer, subject]))
+      .rejects.toMatchObject({ code: "42501" });
+  });
+
   it("authenticates an authorization-code/PKCE user and resolves active membership through the real reader", async () => {
     const principal = await adapter.authenticate({ token: accessToken, tenantId: tenant, applicationId: application, installationId: installation });
     expect(principal.id).toBe(principalId);
     expect(principal.kind).toBe("end_user");
     expect(principal.tenantIds).toEqual([tenant]);
     expect(principal.permissions).toEqual(["platform.schema.recovery"]);
+    expect(await new PlatformOidcPrincipalResolver(identityReader!).resolve(issuer!, "unlinked-subject")).toBeNull();
     expect((await provider.load()).keys.length).toBeGreaterThan(0);
   });
 
@@ -226,7 +260,8 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     let rotationClock = Math.floor(Date.now() / 1000);
     const rotationAdapter = new ProductionOidcAuthenticationAdapter({ issuer: issuer!, audience: "vibress-api", clientId: clientId!,
       applicationId: application, installationId: installation, jwksSource: provider, revocation: provider,
-      membership: new PlatformMembershipResolver(reader!), now: () => rotationClock, jwksTtlSeconds: 2, maxTokenLifetimeSeconds: 900,
+      membership: new PlatformMembershipResolver(reader!), principalResolver: new PlatformOidcPrincipalResolver(identityReader!),
+      now: () => rotationClock, jwksTtlSeconds: 2, maxTokenLifetimeSeconds: 900,
       allowInsecureLoopbackForTests: true });
     await rotationAdapter.authenticate({ token: accessToken, tenantId: tenant, applicationId: application, installationId: installation });
     const base = new URL(issuer!);
@@ -260,6 +295,8 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     execFileSync("docker", ["stop", keycloakContainer], { stdio: "ignore" });
     await expect(rotationAdapter.authenticate({ token: accessToken, tenantId: tenant, applicationId: application, installationId: installation }))
       .rejects.toMatchObject({ code: "revocation_unavailable" });
+    await admin?.query("UPDATE public.platform_principal_oidc_identities SET revoked_at=clock_timestamp() WHERE issuer=$1 AND subject=$2 AND revoked_at IS NULL", [issuer, subject]);
+    expect(await new PlatformOidcPrincipalResolver(identityReader!).resolve(issuer!, subject)).toBeNull();
     const left = Buffer.from(accessToken), right = Buffer.from(rotatedToken);
     expect(left.length === right.length && timingSafeEqual(left, right)).toBe(false);
   });

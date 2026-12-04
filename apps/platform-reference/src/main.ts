@@ -1,7 +1,12 @@
 import { Pool } from "pg";
 import { PolicyEngine } from "@vibress/tenancy";
 import { asInstallationId } from "@vibress/platform-kernel";
-import { PlatformMembershipResolver, REFERENCE_CRM_RUNTIME_PRIVILEGE_CONTRACT } from "@vibress/database";
+import {
+  assertSafePlatformOidcIdentityReaderRole,
+  PlatformMembershipResolver,
+  PlatformOidcPrincipalResolver,
+  REFERENCE_CRM_RUNTIME_PRIVILEGE_CONTRACT,
+} from "@vibress/database";
 import {
   createReferenceApplication,
   REFERENCE_PERMISSIONS,
@@ -37,10 +42,10 @@ async function main(): Promise<void> {
   const runtimeUrl = required("PLATFORM_RUNTIME_DATABASE_URL");
   const readerUrl = required("PLATFORM_MEMBERSHIP_READER_DATABASE_URL");
   const verifierUrl = required("PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL");
-  if (new Set([runtimeUrl, readerUrl, verifierUrl]).size !== 3) {
-    throw new Error(
-      "PLATFORM_RUNTIME_DATABASE_URL, PLATFORM_MEMBERSHIP_READER_DATABASE_URL and PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL must be distinct",
-    );
+  const identityUrl = authMode === "oidc" ? required("PLATFORM_OIDC_IDENTITY_READER_DATABASE_URL") : undefined;
+  const databaseUrls = [runtimeUrl, readerUrl, verifierUrl, ...(identityUrl ? [identityUrl] : [])];
+  if (new Set(databaseUrls).size !== databaseUrls.length) {
+    throw new Error("Platform runtime, membership, deployment-verifier and OIDC identity-reader database URLs must be distinct");
   }
 
   const application = createReferenceApplication();
@@ -63,7 +68,8 @@ async function main(): Promise<void> {
   }) : undefined;
 
   const readerPool = new Pool({ connectionString: readerUrl, max: 4 });
-  const oidc = oidcProvider ? new ProductionOidcAuthenticationAdapter({
+  const identityPool = identityUrl ? new Pool({ connectionString: identityUrl, max: 2 }) : undefined;
+  const oidc = oidcProvider && identityPool ? new ProductionOidcAuthenticationAdapter({
     issuer: required("PLATFORM_OIDC_ISSUER"),
     audience: required("PLATFORM_OIDC_AUDIENCE"),
     clientId: required("PLATFORM_OIDC_CLIENT_ID"),
@@ -71,6 +77,7 @@ async function main(): Promise<void> {
     installationId,
     jwksSource: oidcProvider,
     revocation: oidcProvider,
+    principalResolver: new PlatformOidcPrincipalResolver(identityPool),
     membership: new PlatformMembershipResolver(readerPool),
     allowInsecureLoopbackForTests: process.env.VIBRESS_DISPOSABLE_ONLY === "true",
   }) : undefined;
@@ -82,8 +89,10 @@ async function main(): Promise<void> {
   delete process.env.PLATFORM_RUNTIME_DATABASE_URL;
   delete process.env.PLATFORM_MEMBERSHIP_READER_DATABASE_URL;
   delete process.env.PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL;
+  delete process.env.PLATFORM_OIDC_IDENTITY_READER_DATABASE_URL;
 
   try {
+    if (identityPool) await assertSafePlatformOidcIdentityReaderRole(identityPool);
     const { app, deployment } = await startReferenceApplication({
       application,
       installationId,
@@ -123,6 +132,7 @@ async function main(): Promise<void> {
       console.log(`[platform-reference] ${signal} received, shutting down`);
       await app.close();
       await readerPool.end();
+      await identityPool?.end();
       await runtimePool.end();
       process.exit(0);
     };
@@ -130,6 +140,7 @@ async function main(): Promise<void> {
     process.once("SIGINT", () => void shutdown("SIGINT"));
   } catch (error) {
     await readerPool.end().catch(() => undefined);
+    await identityPool?.end().catch(() => undefined);
     await runtimePool.end().catch(() => undefined);
     await verifierPool.end().catch(() => undefined);
     throw error;

@@ -119,7 +119,7 @@
         "start",
         "typecheck"
       ],
-      "sourceFileCount": 51,
+      "sourceFileCount": 72,
       "dependencies": [
         "@vibress/database",
         "@vibress/platform-kernel",
@@ -277,7 +277,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 17,
+      "exportCount": 20,
       "nxTags": [
         "type:platform"
       ],
@@ -537,7 +537,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 6,
+      "exportCount": 8,
       "nxTags": [
         "type:platform"
       ],
@@ -1813,11 +1813,11 @@
     ]
   },
   "migrations": {
-    "count": 68,
-    "journalEntries": 68,
-    "latestTag": "0068_media_upload_intents",
-    "journalLatestTag": "0068_media_upload_intents",
-    "digest": "bf738bbf6faf9efee172981a6e70eaf94ed2a9d6bb82a1b78e721e4fbccbd0d1",
+    "count": 72,
+    "journalEntries": 72,
+    "latestTag": "0072_platform_oidc_principal_links",
+    "journalLatestTag": "0072_platform_oidc_principal_links",
+    "digest": "13d6a950416b578c42c451805e5046ee9ff8afc4a6a7bb94cbe6405073f9a49e",
     "journalFileMissingTags": [],
     "journalFileExtraTags": [],
     "files": [
@@ -2160,6 +2160,26 @@
         "name": "0068_media_upload_intents.sql",
         "bytes": 1625,
         "sha256": "1ffa12cd1ac75cab64f59331d25dd9d9619e34bf8f98df423be6c4ebad2c6976"
+      },
+      {
+        "name": "0069_platform_schema_backfill_recovery.sql",
+        "bytes": 6754,
+        "sha256": "989bfeefb6e67fc3557f6a47dec83c02d6c2463e4e7ee74e024ddc5f2833b2d0"
+      },
+      {
+        "name": "0070_backfill_recovery_protocol_state.sql",
+        "bytes": 6757,
+        "sha256": "d615e6c0747bf3f3aefb81cf7e6b9bbb3e25b2e1da2684edc2fdc317659f2288"
+      },
+      {
+        "name": "0071_platform_schema_backfill_operator_privileges.sql",
+        "bytes": 17334,
+        "sha256": "d0a222cef94d1f483b06a1a03f6db3dd21eff6fea01c8ba07faf7ca473ccdf81"
+      },
+      {
+        "name": "0072_platform_oidc_principal_links.sql",
+        "bytes": 5013,
+        "sha256": "f1dc89b561c39d6cb1758145358c7d545077ef8d0c806614460dd5a7066370b7"
       }
     ]
   },
@@ -2218,7 +2238,7 @@
     {
       "packageName": "@vibress/database",
       "entryKind": "typescript-source",
-      "exportCount": 17
+      "exportCount": 20
     },
     {
       "packageName": "@vibress/events",
@@ -2263,7 +2283,7 @@
     {
       "packageName": "@vibress/security",
       "entryKind": "typescript-source",
-      "exportCount": 6
+      "exportCount": 8
     },
     {
       "packageName": "@vibress/storage-core",

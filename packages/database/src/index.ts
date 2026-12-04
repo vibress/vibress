@@ -32,6 +32,13 @@ export {
   type RuntimeRoleAttributes,
 } from "./platform-runtime-role";
 export {
+  PlatformOidcPrincipalResolver,
+  PlatformOidcIdentityIntegrityError,
+  assertSafePlatformOidcIdentityReaderRole,
+  provisionPlatformOidcIdentityReaderRole,
+  PLATFORM_OIDC_IDENTITY_READER_PRIVILEGE_CONTRACT,
+} from "./platform-oidc-principal-resolver";
+export {
   assertSafePlatformMembershipReaderRole,
   provisionPlatformMembershipReaderRole,
   readPlatformMembershipReaderConfig,

@@ -97,7 +97,7 @@ export async function createReferenceServer(
           : options.tokens?.resolve(token) ?? null;
       } catch (error) {
         const unavailable = error instanceof IdentityDeniedError &&
-          ["revocation_unavailable", "membership_unavailable", "jwks_unavailable"].includes(error.code);
+          ["revocation_unavailable", "membership_unavailable", "identity_unavailable", "jwks_unavailable"].includes(error.code);
         const deniedScope = error instanceof IdentityDeniedError && error.code === "tenant_denied";
         return reply.status(unavailable ? 503 : deniedScope ? 403 : 401).send({ error: {
           code: unavailable ? "identity_unavailable" : deniedScope ? "tenant_denied" : "authentication_required",

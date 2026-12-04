@@ -1,10 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { PrincipalId } from "@vibress/platform-kernel";
-import {
-  deriveOidcPrincipalId,
-  type OidcJwk,
-  type OidcJwks,
-} from "./oidc-principal-verifier";
+import type { OidcJwk, OidcJwks } from "./oidc-principal-verifier";
 import type {
   ApprovedJwksSource,
   RevocationAuthority,
@@ -102,8 +97,9 @@ export class OidcProviderClient implements ApprovedJwksSource, RevocationAuthori
     return { keys };
   }
 
-  async isActive(input: { token: string; tokenDigest: string; principalId: PrincipalId }): Promise<boolean> {
+  async isActive(input: { token: string; tokenDigest: string; issuer: string; subject: string }): Promise<boolean> {
     if (typeof input.token !== "string" || input.token.length === 0 || input.token.length > 16_384 ||
+        input.issuer !== this.#issuerText || !input.subject || input.subject.length > 512 ||
         !/^[a-f0-9]{64}$/.test(input.tokenDigest)) return false;
     const actualDigest = createHash("sha256").update(input.token).digest();
     const expectedDigest = Buffer.from(input.tokenDigest, "hex");
@@ -125,7 +121,7 @@ export class OidcProviderClient implements ApprovedJwksSource, RevocationAuthori
     const body = await responseJson(response);
     if (!record(body)) throw new Error("OIDC introspection response is invalid");
     if (body.active !== true) return false;
-    return typeof body.sub === "string" && deriveOidcPrincipalId(this.#issuerText, body.sub) === input.principalId;
+    return typeof body.sub === "string" && body.sub === input.subject;
   }
 
   async #discovery(): Promise<ProviderMetadata> {

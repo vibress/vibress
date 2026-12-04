@@ -2,7 +2,7 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  asApplicationId, asInstallationId, asTenantId,
+  asApplicationId, asInstallationId, asPrincipalId, asTenantId,
   defineAction, defineApplication, InMemoryApplicationRegistry,
 } from "@vibress/platform-kernel";
 import { PolicyEngine, RouteExecutor, resolveVerifiedScope, type ScopeResolver } from "@vibress/tenancy";
@@ -10,6 +10,7 @@ import {
   IdentityDeniedError, ProductionOidcAuthenticationAdapter,
   type ProductionOidcConfig,
 } from "./production-oidc-authentication-adapter";
+import { deriveOidcPrincipalId } from "./oidc-principal-verifier";
 
 const NOW = 1_800_000_000;
 const issuer = "https://issuer.example.test/tenant";
@@ -48,6 +49,9 @@ function fixture(opts: {
   };
   const config: ProductionOidcConfig = {
     issuer, audience, clientId: client, applicationId: app, installationId: installation,
+    principalResolver: { async resolve(linkIssuer, subject) {
+      return linkIssuer === issuer ? asPrincipalId(deriveOidcPrincipalId(issuer, subject)) : null;
+    } },
     now: opts.now ?? (() => NOW),
     jwksSource: { async load() {
       loads++;

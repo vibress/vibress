@@ -18,11 +18,14 @@ import {
 export interface ApprovedJwksSource { load(): Promise<OidcJwks> }
 export interface RevocationAuthority {
   /** Authoritative per-attempt decision. Throw on outage; never log the raw token. */
-  isActive(input: { token: string; tokenDigest: string; principalId: PrincipalId }): Promise<boolean>;
+  isActive(input: { token: string; tokenDigest: string; issuer: string; subject: string }): Promise<boolean>;
+}
+export interface OidcPrincipalResolver {
+  resolve(issuer: string, subject: string): Promise<PrincipalId | null>;
 }
 export type IdentityDenialCode =
   | "invalid_token_profile" | "wrong_client" | "token_lifetime_exceeded"
-  | "wrong_context" | "revoked_token" | "revocation_unavailable"
+  | "wrong_context" | "unlinked_identity" | "identity_unavailable" | "revoked_token" | "revocation_unavailable"
   | "tenant_denied" | "membership_unavailable" | "jwks_unavailable";
 export class IdentityDeniedError extends Error {
   constructor(readonly code: IdentityDenialCode) {
@@ -38,6 +41,7 @@ export interface ProductionOidcConfig {
   installationId: InstallationId | string;
   jwksSource: ApprovedJwksSource;
   revocation: RevocationAuthority;
+  principalResolver: OidcPrincipalResolver;
   membership: ScopeResolver;
   now?: () => number;
   jwksTtlSeconds?: number;
@@ -136,7 +140,13 @@ export class ProductionOidcAuthenticationAdapter {
         "crit" in header || "b64" in header || "cty" in header) {
       throw new IdentityDeniedError("invalid_token_profile");
     }
-    const principal = await this.#verify(input.token);
+    const verified = await this.#verify(input.token);
+    if (typeof claims.sub !== "string" || claims.sub.length === 0) throw new IdentityDeniedError("invalid_token_profile");
+    let linkedPrincipalId: PrincipalId | null;
+    try { linkedPrincipalId = await this.#config.principalResolver.resolve(this.#config.issuer, claims.sub); }
+    catch { throw new IdentityDeniedError("identity_unavailable"); }
+    if (!linkedPrincipalId) throw new IdentityDeniedError("unlinked_identity");
+    const principal = Object.freeze({ ...verified, id: linkedPrincipalId });
     // Claims are checked only after signature, issuer and application/install verification.
     const tokenClient = claims.client_id ?? claims.azp;
     if (tokenClient !== this.#config.clientId ||
@@ -169,7 +179,8 @@ export class ProductionOidcAuthenticationAdapter {
       active = await this.#config.revocation.isActive({
         token: input.token,
         tokenDigest: createHash("sha256").update(input.token).digest("hex"),
-        principalId: principal.id,
+        issuer: this.#config.issuer,
+        subject: claims.sub,
       });
     } catch {
       throw new IdentityDeniedError("revocation_unavailable");

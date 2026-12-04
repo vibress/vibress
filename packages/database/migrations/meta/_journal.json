@@ -498,6 +498,13 @@
       "when": 1796340000000,
       "tag": "0071_platform_schema_backfill_operator_privileges",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796340000001,
+      "tag": "0072_platform_oidc_principal_links",
+      "breakpoints": true
     }
   ]
 }
