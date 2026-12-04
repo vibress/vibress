@@ -32,20 +32,31 @@ export interface SignedModuleArtifact {
   readonly signature: string;
 }
 
-export function signModuleArtifact(
+function artifactSignaturePayload(
   manifest: UnifiedModuleManifest,
   artifactSha256: string,
   keyId: string,
-  secret: string,
-): SignedModuleArtifact {
-  const payload = JSON.stringify({
+): string {
+  const identity = {
     id: manifest.id,
     version: manifest.version,
     apiVersion: manifest.apiVersion,
     trustTier: manifest.trustTier,
     artifactSha256,
     keyId,
-  });
+  };
+  return JSON.stringify(manifest.manifestVersion === 2
+    ? { ...identity, manifest }
+    : identity);
+}
+
+export function signModuleArtifact(
+  manifest: UnifiedModuleManifest,
+  artifactSha256: string,
+  keyId: string,
+  secret: string,
+): SignedModuleArtifact {
+  const payload = artifactSignaturePayload(manifest, artifactSha256, keyId);
   const signature = createHmac("sha256", secret).update(payload).digest("hex");
   return Object.freeze({ manifest, artifactSha256, keyId, signature });
 }
@@ -65,14 +76,11 @@ export function verifyModuleAdmission(
   if (artifact.artifactSha256 !== options.actualArtifactSha256) {
     throw new ModuleAdmissionError("DIGEST_MISMATCH", "artifact SHA-256 mismatch");
   }
-  const expectedPayload = JSON.stringify({
-    id: artifact.manifest.id,
-    version: artifact.manifest.version,
-    apiVersion: artifact.manifest.apiVersion,
-    trustTier: artifact.manifest.trustTier,
-    artifactSha256: artifact.artifactSha256,
-    keyId: artifact.keyId,
-  });
+  const expectedPayload = artifactSignaturePayload(
+    artifact.manifest,
+    artifact.artifactSha256,
+    artifact.keyId,
+  );
   const expectedSig = createHmac("sha256", secret).update(expectedPayload).digest("hex");
   const actualBuf = Buffer.from(artifact.signature, "hex");
   const expectedBuf = Buffer.from(expectedSig, "hex");

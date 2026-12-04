@@ -8,6 +8,7 @@ import { readTrustedPluginLockfile, readTrustedPluginLockfileWithVerification } 
 import { z } from "zod";
 import { SDK_VERSION, validateManifest, type PluginManifest, type PluginModule } from "@vibress/plugin-sdk";
 import { validateStorageModel } from "./plugin-scoped-storage";
+import { verifyTrustedUnifiedModuleCompatibility } from "./unified-module-admission";
 import type { ApprovedPluginPhysicalModel } from "./plugin-storage-migrations";
 import type { Plugin } from "../domain/plugin";
 import { PluginDomainError, type OperatorTrustedReleaseSummary } from "./plugins-service";
@@ -70,6 +71,8 @@ const releaseMetadataSchema = z.object({
 const pinnedPluginSchema = z.object({
   manifest: z.unknown(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  // Optional strict unified-module contract; legacy lockfiles stay valid.
+  unifiedManifest: z.unknown().optional(),
   // Optional operator-reviewed descriptors; legacy lockfiles stay valid.
   storageModels: z.array(approvedModelSchema).max(16).optional(),
   // Explicit signed allowlists for non-Staff handlers; omitted in legacy
@@ -91,6 +94,7 @@ const MAX_ADMIN_UI_ASSET_BYTES = 256 * 1024;
 type PinnedPlugin = {
   manifest: PluginManifest;
   sha256: string;
+  unifiedManifest?: unknown;
   storageModels: readonly ApprovedPluginPhysicalModel[];
   release?: z.infer<typeof releaseMetadataSchema>;
   publicReadModels?: readonly string[];
@@ -180,12 +184,14 @@ export function parseTrustedPluginLockfile(input: unknown): ReadonlyMap<string, 
     }
     result.set(manifest.id, {
       manifest, sha256: entry.sha256.toLowerCase(), storageModels,
+      ...(entry.unifiedManifest !== undefined ? { unifiedManifest: entry.unifiedManifest } : {}),
       ...(release ? { release } : {}),
       ...(entry.publicReadModels ? { publicReadModels: entry.publicReadModels } : {}),
       ...(entry.memberReadModels ? { memberReadModels: entry.memberReadModels } : {}),
       adminUiAssets: adminUiAssets.map((asset) => ({ ...asset, sha256: asset.sha256.toLowerCase() })),
     });
   }
+  verifyTrustedUnifiedModuleCompatibility([...result.values()]);
   return result;
 }
 
@@ -257,7 +263,7 @@ export class TrustedExternalPluginHost {
       // executable ESM. Same bytes may have different storage read allowlists,
       // approved Admin assets, migration plans or capabilities.
       const approvalDigest = createHash("sha256").update(JSON.stringify([
-        approved.manifest, approved.sha256, approved.storageModels,
+        approved.manifest, approved.unifiedManifest ?? null, approved.sha256, approved.storageModels,
         approved.publicReadModels ?? [], approved.memberReadModels ?? [],
         approved.adminUiAssets, approved.release ?? null,
       ])).digest("hex");
@@ -419,7 +425,8 @@ export class TrustedExternalPluginHost {
   async loadModule(plugin: Plugin, expectedReleaseKey?: string): Promise<PluginModule | null> {
     const lockfile = this.lockfilePath;
     if (!lockfile) return null;
-    const json = await readTrustedPluginLockfile(lockfile);
+    const { lockfile: json, signatureVerified } =
+      await readTrustedPluginLockfileWithVerification(lockfile);
     const installed = parseTrustedPluginLockfile(json).get(plugin.manifestId);
     if (!installed) {
       throw new PluginDomainError(
@@ -431,6 +438,12 @@ export class TrustedExternalPluginHost {
       throw new PluginDomainError(
         "PLUGIN_MANIFEST_MISMATCH",
         "Registered plugin metadata differs from the trusted operator lockfile",
+      );
+    }
+    if (installed.unifiedManifest !== undefined && !signatureVerified) {
+      throw new PluginDomainError(
+        "UNIFIED_MODULE_SIGNATURE_REQUIRED",
+        "Unified module admission requires a signed operator lockfile",
       );
     }
     // Revalidate the release admitted before loading: even a newly signed

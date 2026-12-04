@@ -12,6 +12,9 @@
   "dependencies": {
     "@vibress/database": "workspace:*",
     "@vibress/api-contracts": "workspace:*",
+    "@vibress/plugin-core": "workspace:*",
+    "@vibress/platform-kernel": "workspace:*",
+    "@vibress/schema-engine": "workspace:*",
     "@vibress/events": "workspace:*",
     "@vibress/plugin-sdk": "workspace:*",
     "@vibress/security": "workspace:*",

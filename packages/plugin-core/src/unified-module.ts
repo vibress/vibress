@@ -7,6 +7,10 @@ export type ModuleSolveErrorCode =
   | "DUPLICATE_MODULE"
   | "CYCLE"
   | "ABI_MISMATCH"
+  | "HOST_MISMATCH"
+  | "SDK_MISMATCH"
+  | "SCHEMA_MISMATCH"
+  | "MISSING_COMPATIBILITY"
   | "MISSING_CAPABILITY"
   | "CONFLICT";
 
@@ -36,6 +40,15 @@ function parseSemver(v: string): [number, number, number] | null {
     ? [major, minor, patch]
     : null;
 }
+
+const SemverVersionSchema = z.string().regex(SEMVER_RE).refine(
+  (version) => parseSemver(version) !== null,
+  "invalid or unsafe semver version",
+);
+const SemverRangeSchema = z.string().regex(RANGE_RE).refine((range) => {
+  const match = RANGE_RE.exec(range);
+  return match !== null && parseSemver(`${match[2]}.${match[3]}.${match[4]}`) !== null;
+}, "invalid or unsafe semver range");
 
 function compareSemver(
   left: readonly [number, number, number],
@@ -81,7 +94,7 @@ function hasUniqueItems(items: readonly string[]): boolean {
 const DependencySchema = z
   .object({
     id: z.string().regex(MODULE_ID_RE, "invalid dependency id"),
-    version: z.string().regex(RANGE_RE, "invalid dependency version range"),
+    version: SemverRangeSchema,
     optional: z.boolean().optional(),
   })
   .strict();
@@ -102,13 +115,12 @@ const RequiresSchema = z
   })
   .strict();
 
-const UnifiedModuleManifestSchema = z
+const UnifiedModuleManifestFields = z
   .object({
-    manifestVersion: z.literal(1),
     id: z.string().regex(MODULE_ID_RE, "invalid module id"),
     name: z.string().min(1),
-    version: z.string().regex(SEMVER_RE, "invalid semver"),
-    apiVersion: z.string().regex(RANGE_RE, "invalid apiVersion range"),
+    version: SemverVersionSchema,
+    apiVersion: SemverRangeSchema,
     entrypoint: z.string().min(1).refine(isSafeRelativeEntrypoint, "unsafe entrypoint path"),
     dependencies: z
       .array(DependencySchema)
@@ -126,6 +138,27 @@ const UnifiedModuleManifestSchema = z
     trustTier: z.enum(["core", "trusted", "sandboxed"]),
   })
   .strict();
+
+const ModuleCompatibilitySchema = z.object({
+  host: SemverRangeSchema,
+  sdk: SemverRangeSchema,
+  schema: z.object({
+    minimum: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    maximum: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  }).strict().refine((range) => range.minimum <= range.maximum, "invalid schema version range"),
+}).strict();
+
+const UnifiedModuleManifestV1Schema = UnifiedModuleManifestFields.extend({
+  manifestVersion: z.literal(1),
+});
+const UnifiedModuleManifestV2Schema = UnifiedModuleManifestFields.extend({
+  manifestVersion: z.literal(2),
+  compatibility: ModuleCompatibilitySchema,
+});
+const UnifiedModuleManifestSchema = z.discriminatedUnion("manifestVersion", [
+  UnifiedModuleManifestV1Schema,
+  UnifiedModuleManifestV2Schema,
+]);
 
 export type UnifiedModuleManifest = z.infer<typeof UnifiedModuleManifestSchema>;
 
@@ -149,8 +182,17 @@ export function parseUnifiedModuleManifest(input: unknown): UnifiedModuleManifes
   return deepFreeze(structuredClone(parsed.data));
 }
 
-export interface SolveModuleGraphInput {
+export interface ModuleRuntimeCompatibility {
+  readonly hostVersion: string;
+  readonly sdkVersion: string;
   readonly platformAbi: string;
+  readonly schemaVersion: number;
+}
+
+export interface SolveModuleGraphInput {
+  /** Legacy v1 solver input. Trusted callers should use runtimeCompatibility. */
+  readonly platformAbi?: string;
+  readonly runtimeCompatibility?: ModuleRuntimeCompatibility;
   readonly platformCapabilities?: readonly string[];
   readonly modules: readonly unknown[];
 }
@@ -162,8 +204,8 @@ export interface SolvedModuleGraph {
 }
 
 export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGraph {
-  if (!input || !parseSemver(input.platformAbi) || !Array.isArray(input.modules) || input.modules.length === 0) {
-    throw new ModuleSolveError("INVALID_MANIFEST", "valid platformAbi and non-empty modules array are required");
+  if (!input || !Array.isArray(input.modules) || input.modules.length === 0) {
+    throw new ModuleSolveError("INVALID_MANIFEST", "non-empty modules array is required");
   }
 
   const byId = new Map<string, UnifiedModuleManifest>();
@@ -175,13 +217,38 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
     byId.set(mod.id, mod);
   }
 
+  const hasV2Manifest = [...byId.values()].some((mod) => mod.manifestVersion === 2);
+  const runtime = input.runtimeCompatibility;
+  if (hasV2Manifest && (!runtime ||
+      !parseSemver(runtime.hostVersion) || !parseSemver(runtime.sdkVersion) ||
+      !parseSemver(runtime.platformAbi) || !Number.isSafeInteger(runtime.schemaVersion) ||
+      runtime.schemaVersion < 1)) {
+    throw new ModuleSolveError("MISSING_COMPATIBILITY", "trusted host, SDK, ABI and schema compatibility evidence is required");
+  }
+  const platformAbi = runtime?.platformAbi ?? input.platformAbi;
+  if (typeof platformAbi !== "string" || !parseSemver(platformAbi)) {
+    throw new ModuleSolveError("INVALID_MANIFEST", "valid platformAbi is required");
+  }
+
   for (const mod of byId.values()) {
-    if (!satisfiesSemverRange(input.platformAbi, mod.apiVersion)) {
+    if (!satisfiesSemverRange(platformAbi, mod.apiVersion)) {
       throw new ModuleSolveError(
         "ABI_MISMATCH",
-        `module ${mod.id} requires ABI ${mod.apiVersion}, platform is ${input.platformAbi}`,
+        `module ${mod.id} requires ABI ${mod.apiVersion}, platform is ${platformAbi}`,
         mod.id,
       );
+    }
+    if (mod.manifestVersion === 2 && runtime) {
+      if (!satisfiesSemverRange(runtime.hostVersion, mod.compatibility.host)) {
+        throw new ModuleSolveError("HOST_MISMATCH", `module ${mod.id} is incompatible with host ${runtime.hostVersion}`, mod.id);
+      }
+      if (!satisfiesSemverRange(runtime.sdkVersion, mod.compatibility.sdk)) {
+        throw new ModuleSolveError("SDK_MISMATCH", `module ${mod.id} is incompatible with SDK ${runtime.sdkVersion}`, mod.id);
+      }
+      if (runtime.schemaVersion < mod.compatibility.schema.minimum ||
+          runtime.schemaVersion > mod.compatibility.schema.maximum) {
+        throw new ModuleSolveError("SCHEMA_MISMATCH", `module ${mod.id} is incompatible with schema ${runtime.schemaVersion}`, mod.id);
+      }
     }
     for (const conflictId of mod.conflictsWith ?? []) {
       if (byId.has(conflictId)) {

@@ -40,7 +40,7 @@
 | @vibress/events | typescript-source | 10 |
 | @vibress/i18n | typescript-source | 12 |
 | @vibress/observability | typescript-source | 19 |
-| @vibress/platform-kernel | typescript-source | 12 |
+| @vibress/platform-kernel | typescript-source | 13 |
 | @vibress/plugin-core | typescript-source | 12 |
 | @vibress/plugin-sdk | declared-entry | 42 |
 | @vibress/queue | typescript-source | 16 |

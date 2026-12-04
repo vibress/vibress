@@ -443,7 +443,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 12,
+      "exportCount": 13,
       "nxTags": [
         "type:platform"
       ],
@@ -453,6 +453,7 @@
         "@vibress/database",
         "@vibress/m04-consumer-tests",
         "@vibress/platform-reference",
+        "@vibress/plugins",
         "@vibress/schema-engine",
         "@vibress/tenancy"
       ]
@@ -470,7 +471,8 @@
       ],
       "dependencies": [],
       "dependents": [
-        "@vibress/api"
+        "@vibress/api",
+        "@vibress/plugins"
       ]
     },
     {
@@ -527,7 +529,8 @@
       "dependents": [
         "@vibress/api",
         "@vibress/database",
-        "@vibress/m04-consumer-tests"
+        "@vibress/m04-consumer-tests",
+        "@vibress/plugins"
       ]
     },
     {
@@ -1443,7 +1446,10 @@
         "@vibress/api-contracts",
         "@vibress/database",
         "@vibress/events",
+        "@vibress/platform-kernel",
+        "@vibress/plugin-core",
         "@vibress/plugin-sdk",
+        "@vibress/schema-engine",
         "@vibress/security"
       ],
       "dependents": [
@@ -2263,7 +2269,7 @@
     {
       "packageName": "@vibress/platform-kernel",
       "entryKind": "typescript-source",
-      "exportCount": 12
+      "exportCount": 13
     },
     {
       "packageName": "@vibress/plugin-core",

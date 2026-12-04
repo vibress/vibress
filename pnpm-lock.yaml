@@ -1202,9 +1202,18 @@ importers:
       '@vibress/events':
         specifier: workspace:*
         version: link:../../events
+      '@vibress/platform-kernel':
+        specifier: workspace:*
+        version: link:../../platform-kernel
+      '@vibress/plugin-core':
+        specifier: workspace:*
+        version: link:../../plugin-core
       '@vibress/plugin-sdk':
         specifier: workspace:*
         version: link:../../plugin-sdk
+      '@vibress/schema-engine':
+        specifier: workspace:*
+        version: link:../../schema-engine
       '@vibress/security':
         specifier: workspace:*
         version: link:../../security

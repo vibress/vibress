@@ -4,7 +4,7 @@ import { constants } from "node:fs";
 import { z } from "zod";
 import path from "node:path";
 import { parseTrustedPluginLockfile } from "./trusted-external-plugin-host";
-import { readTrustedPluginLockfile } from "./trusted-release-attestation";
+import { readTrustedPluginLockfileWithVerification } from "./trusted-release-attestation";
 import { checkOperatorPluginMigrationPlan } from "./operator-migration-plan-preflight";
 
 const MAX_LOCKFILE_BYTES = 128 * 1024;
@@ -42,8 +42,13 @@ export async function verifyTrustedPluginRelease(
   if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_LOCKFILE_BYTES) {
     throw new Error("INVALID_LOCKFILE");
   }
-  const input = await readTrustedPluginLockfile(lockfilePath);
-  const admitted = parseTrustedPluginLockfile(input);
+  const { lockfile, signatureVerified } =
+    await readTrustedPluginLockfileWithVerification(lockfilePath);
+  const admitted = parseTrustedPluginLockfile(lockfile);
+  if ([...admitted.values()].some((plugin) => plugin.unifiedManifest !== undefined) &&
+      !signatureVerified) {
+    throw new Error("UNIFIED_MODULE_SIGNATURE_REQUIRED");
+  }
   const root = await realpath(path.dirname(lockfilePath));
 
   async function verifyFile(

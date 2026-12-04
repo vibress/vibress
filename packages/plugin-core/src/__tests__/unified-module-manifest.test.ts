@@ -36,6 +36,25 @@ const moduleWith = (id: string, overrides: Record<string, unknown> = {}) => mani
   ...overrides,
 });
 
+const moduleV2 = (id: string, overrides: Record<string, unknown> = {}) => manifest({
+  manifestVersion: 2,
+  id,
+  name: id,
+  compatibility: {
+    host: "^1.0.0",
+    sdk: "^1.0.0",
+    schema: { minimum: 1, maximum: 1 },
+  },
+  ...overrides,
+});
+
+const runtimeCompatibility = {
+  hostVersion: "1.2.0",
+  sdkVersion: "1.0.0",
+  platformAbi: "1.4.0",
+  schemaVersion: 1,
+};
+
 const solve = (modules: unknown[], extra: Record<string, unknown> = {}) =>
   solveModuleGraph({ platformAbi: "1.4.0", platformCapabilities: [], modules, ...extra });
 
@@ -67,6 +86,63 @@ describe("M05 unified module manifest and dependency solver", () => {
     expect(satisfiesSemverRange("9007199254740992.0.0", "^1.0.0")).toBe(false);
     expect(satisfiesSemverRange("1.0.0", "^9007199254740992.0.0")).toBe(false);
     expect(satisfiesSemverRange("1.0.x", "^1.0.0")).toBe(false);
+  });
+
+  it("requires strict compatibility evidence for new manifest v2", () => {
+    assertCode(() => parseUnifiedModuleManifest(manifest({ manifestVersion: 2 })), "INVALID_MANIFEST");
+    assertCode(() => solve([moduleV2("new-module")]), "MISSING_COMPATIBILITY");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      compatibility: { host: "^9007199254740992.0.0", sdk: "^1.0.0", schema: { minimum: 1, maximum: 1 } },
+    })), "INVALID_MANIFEST");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      version: "9007199254740992.0.0",
+    })), "INVALID_MANIFEST");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      apiVersion: "^9007199254740992.0.0",
+    })), "INVALID_MANIFEST");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      dependencies: [{ id: "core", version: "^9007199254740992.0.0" }],
+    })), "INVALID_MANIFEST");
+  });
+
+  it("checks host, SDK, ABI and schema ranges from one runtime compatibility snapshot", () => {
+    expect(solve([moduleV2("new-module")], { runtimeCompatibility }).order).toEqual(["new-module"]);
+    expect(solve([moduleV2("b"), moduleV2("a")], { runtimeCompatibility }).order)
+      .toEqual(solve([moduleV2("a"), moduleV2("b")], { runtimeCompatibility }).order);
+    assertCode(() => solve([moduleV2("new-module", {
+      compatibility: { host: "^2.0.0", sdk: "^1.0.0", schema: { minimum: 1, maximum: 1 } },
+    })], { runtimeCompatibility }), "HOST_MISMATCH");
+    assertCode(() => solve([moduleV2("new-module", {
+      compatibility: { host: "^1.0.0", sdk: "^2.0.0", schema: { minimum: 1, maximum: 1 } },
+    })], { runtimeCompatibility }), "SDK_MISMATCH");
+    assertCode(() => solve([moduleV2("new-module", { apiVersion: "^2.0.0" })], { runtimeCompatibility }), "ABI_MISMATCH");
+    assertCode(() => solve([moduleV2("new-module", {
+      compatibility: { host: "^1.0.0", sdk: "^1.0.0", schema: { minimum: 2, maximum: 3 } },
+    })], { runtimeCompatibility }), "SCHEMA_MISMATCH");
+  });
+
+  it("resolves optional dependencies and cycles in manifest v2", () => {
+    const app = moduleV2("app", {
+      dependencies: [{ id: "analytics", version: "^1.0.0", optional: true }],
+    });
+    const absent = solve([app], { runtimeCompatibility });
+    expect(absent.optionalSkipped).toEqual(["analytics"]);
+    const analytics = moduleV2("analytics", { version: "1.1.0" });
+    const present = solve([app, analytics], { runtimeCompatibility });
+    expect(present.order).toEqual(["analytics", "app"]);
+    expect(present.optionalSkipped).toEqual([]);
+    const cycleA = moduleV2("cycle-a", { dependencies: [{ id: "cycle-b", version: "^1.0.0" }] });
+    const cycleB = moduleV2("cycle-b", { dependencies: [{ id: "cycle-a", version: "^1.0.0" }] });
+    assertCode(() => solve([cycleA, cycleB], { runtimeCompatibility }), "CYCLE");
+  });
+
+  it("checks transitive version constraints and conflicts across the selected graph", () => {
+    const app = moduleV2("app", { dependencies: [{ id: "middle", version: "^1.0.0" }] });
+    const middle = moduleV2("middle", { dependencies: [{ id: "core", version: "^2.0.0" }] });
+    const core = moduleV2("core", { version: "1.2.0" });
+    assertCode(() => solve([app, middle, core], { runtimeCompatibility }), "VERSION_MISMATCH");
+    const conflicting = moduleV2("conflict", { conflictsWith: ["core"] });
+    assertCode(() => solve([moduleV2("core"), conflicting], { runtimeCompatibility }), "CONFLICT");
   });
 
   it("parses a strict manifest and freezes the returned contract", () => {
