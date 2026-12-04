@@ -52,6 +52,7 @@ function fixture(opts: {
     principalResolver: { async resolve(linkIssuer, subject) {
       return linkIssuer === issuer ? asPrincipalId(deriveOidcPrincipalId(issuer, subject)) : null;
     } },
+    installationTenancy: { async isTenantBound() { return true; } },
     now: opts.now ?? (() => NOW),
     jwksSource: { async load() {
       loads++;

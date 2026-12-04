@@ -7,7 +7,10 @@ export const PLATFORM_OIDC_IDENTITY_READER_PRIVILEGE_CONTRACT: PlatformRuntimePr
   version: 2,
   profile: "platform-oidc-identity-reader-v1",
   schemas: Object.freeze(["public"]),
-  relations: Object.freeze([Object.freeze({ schema: "public", relation: "platform_principal_oidc_identities", kind: "table" as const, privileges: Object.freeze(["SELECT" as const]) })]),
+  relations: Object.freeze([
+    Object.freeze({ schema: "public", relation: "platform_principal_oidc_identities", kind: "table" as const, privileges: Object.freeze(["SELECT" as const]) }),
+    Object.freeze({ schema: "public", relation: "platform_installation_tenant_bindings", kind: "table" as const, privileges: Object.freeze(["SELECT" as const]) }),
+  ]),
   sequences: Object.freeze([]),
   functions: Object.freeze([]),
 });

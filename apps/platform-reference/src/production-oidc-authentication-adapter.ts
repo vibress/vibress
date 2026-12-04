@@ -23,10 +23,13 @@ export interface RevocationAuthority {
 export interface OidcPrincipalResolver {
   resolve(issuer: string, subject: string): Promise<PrincipalId | null>;
 }
+export interface InstallationTenantAuthority {
+  isTenantBound(installationId: InstallationId, applicationId: ApplicationId, tenantId: TenantId): Promise<boolean>;
+}
 export type IdentityDenialCode =
   | "invalid_token_profile" | "wrong_client" | "token_lifetime_exceeded"
   | "wrong_context" | "unlinked_identity" | "identity_unavailable" | "revoked_token" | "revocation_unavailable"
-  | "tenant_denied" | "membership_unavailable" | "jwks_unavailable";
+  | "installation_tenant_denied" | "scope_unavailable" | "tenant_denied" | "membership_unavailable" | "jwks_unavailable";
 export class IdentityDeniedError extends Error {
   constructor(readonly code: IdentityDenialCode) {
     super("Identity denied: " + code);
@@ -42,6 +45,7 @@ export interface ProductionOidcConfig {
   jwksSource: ApprovedJwksSource;
   revocation: RevocationAuthority;
   principalResolver: OidcPrincipalResolver;
+  installationTenancy: InstallationTenantAuthority;
   membership: ScopeResolver;
   now?: () => number;
   jwksTtlSeconds?: number;
@@ -186,6 +190,11 @@ export class ProductionOidcAuthenticationAdapter {
       throw new IdentityDeniedError("revocation_unavailable");
     }
     if (active !== true) throw new IdentityDeniedError("revoked_token");
+
+    let bound: boolean;
+    try { bound = await this.#config.installationTenancy.isTenantBound(this.#installation, this.#application, tenant); }
+    catch { throw new IdentityDeniedError("scope_unavailable"); }
+    if (!bound) throw new IdentityDeniedError("installation_tenant_denied");
 
     let membership: Awaited<ReturnType<ScopeResolver["resolve"]>>;
     try {

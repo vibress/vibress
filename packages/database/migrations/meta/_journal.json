@@ -505,6 +505,13 @@
       "when": 1796340000001,
       "tag": "0072_platform_oidc_principal_links",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796340000002,
+      "tag": "0073_platform_installation_tenant_bindings",
+      "breakpoints": true
     }
   ]
 }

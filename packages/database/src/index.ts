@@ -31,6 +31,7 @@ export {
   type PlatformRoleProfile,
   type RuntimeRoleAttributes,
 } from "./platform-runtime-role";
+export { PlatformInstallationTenantResolver } from "./platform-installation-tenant-resolver";
 export {
   PlatformOidcPrincipalResolver,
   PlatformOidcIdentityIntegrityError,

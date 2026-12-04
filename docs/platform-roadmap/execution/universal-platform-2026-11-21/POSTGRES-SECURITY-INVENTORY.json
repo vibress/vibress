@@ -3,11 +3,11 @@
   "method": "static-read-only-source-scan",
   "databaseContacted": false,
   "grantsApplied": false,
-  "migrationCount": 72,
-  "digest": "13d6a950416b578c42c451805e5046ee9ff8afc4a6a7bb94cbe6405073f9a49e",
+  "migrationCount": 73,
+  "digest": "2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0",
   "totals": {
-    "securityDefiner": 15,
-    "searchPath": 16,
+    "securityDefiner": 17,
+    "searchPath": 19,
     "forceRls": 15,
     "rlsPolicies": 17,
     "restrictivePolicies": 2,
@@ -17,7 +17,7 @@
     "foreignTables": 0,
     "truncateGrants": 0,
     "referencesGrants": 0,
-    "auditFunctions": 98
+    "auditFunctions": 100
   },
   "roleConfigs": [
     {
@@ -1189,6 +1189,22 @@
     {
       "name": "0072_platform_oidc_principal_links.sql",
       "sha256": "f1dc89b561c39d6cb1758145358c7d545077ef8d0c806614460dd5a7066370b7",
+      "securityDefiner": 2,
+      "searchPath": 3,
+      "forceRls": 0,
+      "rlsPolicies": 0,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 2
+    },
+    {
+      "name": "0073_platform_installation_tenant_bindings.sql",
+      "sha256": "579601c8303e7266b627124e7487235ce622a2f90b0616d641f0e8472f004084",
       "securityDefiner": 2,
       "searchPath": 3,
       "forceRls": 0,

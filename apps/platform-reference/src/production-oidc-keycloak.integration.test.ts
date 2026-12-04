@@ -3,12 +3,14 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { Client } from "pg";
+import { asApplicationId, asInstallationId, asTenantId } from "@vibress/platform-kernel";
 import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   assertSafePlatformMembershipReaderRole,
   assertSafePlatformOidcIdentityReaderRole,
+  PlatformInstallationTenantResolver,
   PlatformMembershipResolver,
   PlatformOidcPrincipalResolver,
   provisionPlatformOidcIdentityReaderRole,
@@ -143,14 +145,23 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     await root.query(`GRANT CONNECT ON DATABASE ${root.escapeIdentifier(database)} TO ${root.escapeIdentifier(readerRole)}`);
     const adminUrl = new URL(pgUrl); adminUrl.pathname = `/${database}`;
     admin = new Client({ connectionString: adminUrl.toString() }); await admin.connect();
+    await admin.query("CREATE TABLE public.platform_applications(id text PRIMARY KEY)");
+    await admin.query("CREATE TABLE public.platform_installations(id text PRIMARY KEY,application_id text NOT NULL REFERENCES public.platform_applications(id),UNIQUE(id,application_id))");
+    await admin.query("CREATE TABLE public.platform_tenants(id text PRIMARY KEY,application_id text NOT NULL REFERENCES public.platform_applications(id),UNIQUE(id,application_id))");
+    await admin.query("INSERT INTO public.platform_applications(id) VALUES($1)", [application]);
+    await admin.query("INSERT INTO public.platform_installations(id,application_id) VALUES($1,$2)", [installation, application]);
+    await admin.query("INSERT INTO public.platform_tenants(id,application_id) VALUES($1,$2),($3,$2)", [tenant, application, "tenant-b"]);
     await admin.query("CREATE TABLE public.platform_memberships(application_id text NOT NULL,tenant_id text NOT NULL,principal_id text NOT NULL,active boolean NOT NULL,roles text[] NOT NULL,permissions text[] NOT NULL,PRIMARY KEY(application_id,tenant_id,principal_id))");
-    await admin.query("INSERT INTO public.platform_memberships(application_id,tenant_id,principal_id,active,roles,permissions) VALUES($1,$2,$3,true,ARRAY['editor'],ARRAY['platform.schema.recovery'])",
+    await admin.query("INSERT INTO public.platform_memberships(application_id,tenant_id,principal_id,active,roles,permissions) VALUES($1,$2,$3,true,ARRAY['editor'],ARRAY['platform.schema.recovery']),($1,'tenant-b',$3,true,ARRAY['editor'],ARRAY['posts.read'])",
       [application, tenant, principalId]);
     await admin.query("CREATE TABLE public.platform_schema_trusted_actors(login_name text PRIMARY KEY,principal_id text NOT NULL UNIQUE)");
     await admin.query(readFileSync("packages/database/migrations/0072_platform_oidc_principal_links.sql", "utf8"));
+    await admin.query(readFileSync("packages/database/migrations/0073_platform_installation_tenant_bindings.sql", "utf8"));
     await admin.query(`GRANT USAGE ON SCHEMA public TO ${admin.escapeIdentifier(readerRole)}`);
     await admin.query(`GRANT SELECT ON public.platform_memberships TO ${admin.escapeIdentifier(readerRole)}`);
     await provisionPlatformOidcIdentityReaderRole(admin, { roleName: identityReaderRole, password: identityReaderPassword });
+    await admin.query("INSERT INTO public.platform_installation_tenant_bindings(installation_id,application_id,tenant_id,authorization_reference) VALUES($1,$2,$3,'disposable-test-binding'),($1,$2,'tenant-b','disposable-test-binding')",
+      [installation, application, tenant]);
     const readerUrl = new URL(pgUrl); readerUrl.pathname = `/${database}`; readerUrl.username = readerRole; readerUrl.password = readerPassword;
     reader = new Client({ connectionString: readerUrl.toString() }); await reader.connect();
     await assertSafePlatformMembershipReaderRole(reader);
@@ -164,6 +175,7 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     adapter = new ProductionOidcAuthenticationAdapter({ issuer, audience: "vibress-api", clientId,
       applicationId: application, installationId: installation, jwksSource: provider, revocation: provider,
       membership: new PlatformMembershipResolver(reader), principalResolver: new PlatformOidcPrincipalResolver(identityReader),
+      installationTenancy: new PlatformInstallationTenantResolver(identityReader),
       now: () => clock, jwksTtlSeconds: 2, maxTokenLifetimeSeconds: 900,
       allowInsecureLoopbackForTests: true });
 
@@ -216,6 +228,22 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
       .rejects.toMatchObject({ code: "42501" });
   });
 
+  it("enforces explicit multi-tenant installation bindings with owner-only, append-audited changes", async () => {
+    const tenancy = new PlatformInstallationTenantResolver(identityReader!);
+    expect(await tenancy.isTenantBound(asInstallationId(installation), asApplicationId(application), asTenantId(tenant))).toBe(true);
+    expect(await tenancy.isTenantBound(asInstallationId(installation), asApplicationId(application), asTenantId("tenant-c"))).toBe(false);
+    const audit = await admin?.query("SELECT event,installation_id,application_id,tenant_id,actor_login,authorization_reference FROM public.platform_installation_tenant_binding_audit ORDER BY tenant_id");
+    expect(audit?.rows).toHaveLength(2);
+    expect(audit?.rows.every(row => row.event === "BOUND" && row.actor_login === "postgres" && row.authorization_reference === "disposable-test-binding")).toBe(true);
+    await expect(identityReader?.query("SELECT * FROM public.platform_installation_tenant_binding_audit")).rejects.toMatchObject({ code: "42501" });
+    await expect(identityReader?.query("INSERT INTO public.platform_installation_tenant_bindings(installation_id,application_id,tenant_id,authorization_reference) VALUES($1,$2,'tenant-b','forged')", [installation, application]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(admin?.query("INSERT INTO public.platform_installation_tenant_bindings(installation_id,application_id,tenant_id,authorization_reference) VALUES($1,$2,$3,'duplicate')", [installation, application, "tenant-b"]))
+      .rejects.toMatchObject({ code: "23505" });
+    await expect(admin?.query("UPDATE public.platform_installation_tenant_bindings SET tenant_id='tenant-c' WHERE installation_id=$1 AND tenant_id=$2 AND revoked_at IS NULL", [installation, tenant]))
+      .rejects.toMatchObject({ code: "42501" });
+  });
+
   it("authenticates an authorization-code/PKCE user and resolves active membership through the real reader", async () => {
     const principal = await adapter.authenticate({ token: accessToken, tenantId: tenant, applicationId: application, installationId: installation });
     expect(principal.id).toBe(principalId);
@@ -227,8 +255,10 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
   });
 
   it("denies wrong tenant, suspended/removed membership, changed permission, invalid issuer/audience/signature, and expiry", async () => {
-    await expect(adapter.authenticate({ token: accessToken, tenantId: "tenant-b", applicationId: application, installationId: installation }))
-      .rejects.toMatchObject({ code: "tenant_denied" });
+    expect((await adapter.authenticate({ token: accessToken, tenantId: "tenant-b", applicationId: application, installationId: installation })).permissions)
+      .toEqual(["posts.read"]);
+    await expect(adapter.authenticate({ token: accessToken, tenantId: "tenant-c", applicationId: application, installationId: installation }))
+      .rejects.toMatchObject({ code: "installation_tenant_denied" });
     await admin?.query("UPDATE public.platform_memberships SET active=false WHERE principal_id=$1", [principalId]);
     await expect(adapter.authenticate({ token: accessToken, tenantId: tenant, applicationId: application, installationId: installation }))
       .rejects.toMatchObject({ code: "tenant_denied" });
@@ -261,6 +291,7 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     const rotationAdapter = new ProductionOidcAuthenticationAdapter({ issuer: issuer!, audience: "vibress-api", clientId: clientId!,
       applicationId: application, installationId: installation, jwksSource: provider, revocation: provider,
       membership: new PlatformMembershipResolver(reader!), principalResolver: new PlatformOidcPrincipalResolver(identityReader!),
+      installationTenancy: new PlatformInstallationTenantResolver(identityReader!),
       now: () => rotationClock, jwksTtlSeconds: 2, maxTokenLifetimeSeconds: 900,
       allowInsecureLoopbackForTests: true });
     await rotationAdapter.authenticate({ token: accessToken, tenantId: tenant, applicationId: application, installationId: installation });
@@ -283,6 +314,11 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
     expect(JSON.parse(Buffer.from(rotatedToken.split(".")[0] ?? "", "base64url").toString("utf8")).kid).toBe(rotatedKid);
     expect((await provider.load()).keys.some(key => key.kid === rotatedKid)).toBe(true);
     rotationClock += 31;
+    expect((await rotationAdapter.authenticate({ token: rotatedToken, tenantId: tenant, applicationId: application, installationId: installation })).id).toBe(principalId);
+    await admin?.query("UPDATE public.platform_installation_tenant_bindings SET revoked_at=clock_timestamp() WHERE installation_id=$1 AND tenant_id=$2 AND revoked_at IS NULL", [installation, tenant]);
+    await expect(rotationAdapter.authenticate({ token: rotatedToken, tenantId: tenant, applicationId: application, installationId: installation }))
+      .rejects.toMatchObject({ code: "installation_tenant_denied" });
+    await admin?.query("INSERT INTO public.platform_installation_tenant_bindings(installation_id,application_id,tenant_id,authorization_reference) VALUES($1,$2,$3,'disposable-reenrollment')", [installation, application, tenant]);
     expect((await rotationAdapter.authenticate({ token: rotatedToken, tenantId: tenant, applicationId: application, installationId: installation })).id).toBe(principalId);
 
     const logout = await fetch(`${base.origin}/admin/realms/vibress-test/users/${readerId}/logout`, {

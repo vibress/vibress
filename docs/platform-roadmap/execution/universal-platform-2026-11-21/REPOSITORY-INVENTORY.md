@@ -15,8 +15,8 @@
 - Packages: 71
 - Private packages: 71
 - Packages with a build script: 40
-- Migrations: 72 (journal 72, latest 0072_platform_oidc_principal_links)
-- Migration digest: `13d6a950416b578c42c451805e5046ee9ff8afc4a6a7bb94cbe6405073f9a49e`
+- Migrations: 73 (journal 73, latest 0073_platform_installation_tenant_bindings)
+- Migration digest: `2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0`
 - Boundary violations: 0
 - Database roles: vibress_platform_app, vibress_platform_reader, vibress_platform_verifier
 - Epic ledger: 140 Epics, 0 formally closed
@@ -36,7 +36,7 @@
 | @vibress/api-contracts | typescript-source | 22 |
 | @vibress/cache | typescript-source | 6 |
 | @vibress/config | typescript-source | 9 |
-| @vibress/database | typescript-source | 20 |
+| @vibress/database | typescript-source | 21 |
 | @vibress/events | typescript-source | 10 |
 | @vibress/i18n | typescript-source | 12 |
 | @vibress/observability | typescript-source | 19 |

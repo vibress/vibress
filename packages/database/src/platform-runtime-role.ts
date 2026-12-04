@@ -302,6 +302,7 @@ const REGISTRY_TABLES = [
   "platform_application_registry_changes",
   "platform_memberships",
   "platform_principal_oidc_identities",
+  "platform_installation_tenant_bindings",
 ] as const;
 
 const REGISTRY_TABLE_PRIVILEGES = [
@@ -336,8 +337,8 @@ export interface PlatformRoleAssertionOptions {
    * SELECT on `platform_memberships` only, and no privilege on any other
    * relation, sequence or function.
    *
-   * `oidc_identity_reader` validates the OIDC link resolver: SELECT on
-   * `platform_principal_oidc_identities` only.
+   * `oidc_identity_reader` validates OIDC identity and installation-scope
+   * resolution: SELECT on its two dedicated binding tables only.
    *
    * `deployment_verifier` validates the read-only boot verifier: SELECT on
    * `platform_installations` and `platform_application_registrations` only,
@@ -651,7 +652,7 @@ export async function assertSafePlatformRuntimeRole(
   const registryTables = isReader
     ? REGISTRY_TABLES.filter((table) => table !== "platform_memberships")
     : isIdentityReader
-      ? REGISTRY_TABLES.filter((table) => table !== "platform_principal_oidc_identities")
+      ? REGISTRY_TABLES.filter((table) => table !== "platform_principal_oidc_identities" && table !== "platform_installation_tenant_bindings")
       : isVerifier
         ? REGISTRY_TABLES.filter(
             (table) =>
@@ -727,8 +728,8 @@ export async function assertSafePlatformRuntimeRole(
     });
   } else if (isIdentityReader) {
     await inspectReadOnlyRelationAccess(client, roleRow, addViolation, {
-      requiredSelectTables: ["platform_principal_oidc_identities"],
-      allowedSelectTables: ["platform_principal_oidc_identities"],
+      requiredSelectTables: ["platform_principal_oidc_identities", "platform_installation_tenant_bindings"],
+      allowedSelectTables: ["platform_principal_oidc_identities", "platform_installation_tenant_bindings"],
       missingRelationCode: "unexpected_relation_privilege",
       missingSelectCode: "unexpected_relation_privilege",
       writeCode: "unexpected_relation_privilege",

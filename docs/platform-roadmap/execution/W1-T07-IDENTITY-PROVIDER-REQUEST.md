@@ -2,7 +2,7 @@
 
 > **Status: Production activation BLOCKED — nonproduction OIDC path implemented.** IAM-01 added provider-neutral discovery, JWKS retrieval and per-request token introspection in `apps/platform-reference/src/oidc-provider-client.ts`; `PLATFORM_AUTH_MODE=oidc` uses the `ProductionOidcAuthenticationAdapter`, explicit `(issuer, subject) → principal_id` records from migration 0072, and the existing `PlatformMembershipResolver`. No email/username matching or implicit identity creation is used. Production-shaped processes still refuse both authentication modes pending production IdP approval and configuration.
 >
-> **Runtime evidence:** `scripts/test-platform-oidc-keycloak-integration.mjs` starts pinned Keycloak 26.3.5 and PostgreSQL 16 containers on loopback, performs browser authorization-code + PKCE login, validates signed access tokens, resolves an explicitly linked existing principal through a dedicated least-privilege DB reader, rotates a real Keycloak RSA signing key, tests membership/permission changes, revokes the token through Keycloak logout/introspection, and refuses when the provider becomes unavailable. This is nonproduction evidence, not production authorization or independent certification.
+> **Runtime evidence:** `scripts/test-platform-oidc-keycloak-integration.mjs` starts pinned Keycloak 26.3.5 and PostgreSQL 16 containers on loopback, performs browser authorization-code + PKCE login, validates signed access tokens, resolves an explicitly linked existing principal and multiple enrolled tenants through a dedicated least-privilege DB reader, rotates a real Keycloak RSA signing key, tests membership/permission changes, revokes the token through Keycloak logout/introspection, and refuses when the provider becomes unavailable. This is nonproduction evidence, not production authorization or independent certification.
 >
 > **Production conditions still open:** an IdP administrator/security owner must approve issuer/client/claims and revocation semantics; secret delivery, operations and production deployment wiring remain unapproved.
 
@@ -86,13 +86,15 @@
 
 The reference application can use a configured nonproduction OIDC issuer and
 requires `PLATFORM_OIDC_IDENTITY_READER_DATABASE_URL` for the dedicated
-read-only identity resolver. Migration 0072 stores explicit, auditable links to
-existing principal IDs; only the table owner/provisioner can create or revoke
-links, and active issuer/subject pairs are unique. This does not yet bind an
-installation to tenants or authorize recovery approvals; those remain separate
-D02-C02 slices. Production remains refused until issuer/client registration,
-revocation semantics, secret delivery, operations, and security review are
-approved.
+read-only identity/scope resolver. Migration 0072 stores explicit, auditable
+links to existing principal IDs; migration 0073 stores explicit, auditable
+installation/application/tenant bindings. Both fail closed when absent, are
+owner-provisioned, and support one-way revocation. Neither migration grants
+runtime privileges; the dedicated reader role is provisioned separately with
+SELECT on only these two tables. Exact recovery approval and transaction-bound
+revalidation remain open D02-C02 work. Production remains refused pending
+issuer/client registration, revocation semantics, secret delivery, operations,
+and security review.
 
 ## Risks and limits
 

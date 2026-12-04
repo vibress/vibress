@@ -3,6 +3,7 @@ import { PolicyEngine } from "@vibress/tenancy";
 import { asInstallationId } from "@vibress/platform-kernel";
 import {
   assertSafePlatformOidcIdentityReaderRole,
+  PlatformInstallationTenantResolver,
   PlatformMembershipResolver,
   PlatformOidcPrincipalResolver,
   REFERENCE_CRM_RUNTIME_PRIVILEGE_CONTRACT,
@@ -78,6 +79,7 @@ async function main(): Promise<void> {
     jwksSource: oidcProvider,
     revocation: oidcProvider,
     principalResolver: new PlatformOidcPrincipalResolver(identityPool),
+    installationTenancy: new PlatformInstallationTenantResolver(identityPool),
     membership: new PlatformMembershipResolver(readerPool),
     allowInsecureLoopbackForTests: process.env.VIBRESS_DISPOSABLE_ONLY === "true",
   }) : undefined;
