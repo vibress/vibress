@@ -578,6 +578,69 @@
       "exitCode": 0,
       "counts": {"totalEpics": 140, "formallyClosed": 0, "coreEpics": 102, "coreTestedPendingReview": 89, "coreImplementedPendingTests": 6, "coreInProgress": 3, "coreBlocked": 4},
       "notes": "Ledger consistency does not imply acceptance."
+    },
+    {
+      "id": "M05-E02-ISOLATED-TESTS-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm exec vitest run --config vitest.m05-e02.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 12, "testsPassed": 187, "testsFailed": 0},
+      "evidence": "vitest.m05-e02.config.ts",
+      "notes": "Config explicitly sets globalSetup: [] and runs no database setup. Includes plugin-core, trusted plugin host/release admission, plugin service/upgrade regressions, and architecture boundary tests. No independent Agent 06 certification claimed."
+    },
+    {
+      "id": "M05-E02-CORE-DOMAIN-KERNEL-TYPECHECK-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugin-core typecheck && pnpm --filter @vibress/plugins typecheck && pnpm --filter @vibress/platform-kernel typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 3, "failures": 0}
+    },
+    {
+      "id": "M05-E02-APPLICATION-TYPECHECK-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/api typecheck && pnpm --filter @vibress/worker typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 2, "failures": 0}
+    },
+    {
+      "id": "M05-E02-LINT-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugin-core lint && pnpm --filter @vibress/plugins lint && pnpm --filter @vibress/platform-kernel lint",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 3, "failures": 0}
+    },
+    {
+      "id": "M05-E02-SDK-ARCHITECTURE-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:sdk-compatibility && pnpm verify:repository-inventory",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"failedSdkChecks": 0, "boundaryViolations": 0, "privatePackages": 71, "publicPackages": 0},
+      "notes": "Inventory warns that no package is publishable; this bounded M05-E02 result does not establish public SDK distribution."
+    },
+    {
+      "id": "M05-E02-PROTECTED-MIGRATIONS-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "origin/main at local verification time",
+      "command": "git diff --quiet origin/main -- packages/database/migrations/0061_legacy_cms_publication_identity.sql packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "Both protected migration files remain byte-for-byte unchanged."
     }
   ],
   "independentSessions": [
