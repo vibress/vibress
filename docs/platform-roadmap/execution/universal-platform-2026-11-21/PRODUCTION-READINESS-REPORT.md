@@ -9,6 +9,8 @@
 **Remote CI (on `77f3e3d5`):** `9/9 PASSED` across `6` workflows (see [FINAL-CI-EVIDENCE-ADDENDUM.md](./FINAL-CI-EVIDENCE-ADDENDUM.md))  
 **Release authorization:** `RELEASE_AUTHORIZATION_PENDING`
 
+> **Current-candidate note (2026-12-04):** The branch, candidate, and readiness summary below are the historical 2026-11-30 report snapshot. The active local branch is now `readiness/production-go`; the current implementation checkpoint is recorded in [LOCAL-VERIFICATION-REGISTER.json](./LOCAL-VERIFICATION-REGISTER.json). No evidence in this update changes the production NO-GO, risk-acceptance, release-authorization, or independent-certification status.
+
 ---
 
 ## 1. Separate Release Readiness Assessments by Scope
@@ -48,3 +50,14 @@
 ## 4. Decision
 
 **`PRODUCTION_NO_GO`** (`RISK_ACCEPTANCE_NONE`, `RELEASE_AUTHORIZATION_PENDING`). Candidate is locally frozen and ready for Project Owner authorization of the controlled final GitHub submission and CI matrix.
+
+---
+
+## 5. Current Local Implementation Checkpoint (2026-12-04)
+
+- **Branch/candidate:** `readiness/production-go`, commit `236e6511c73fc9c1316d86928220bf5977944dca`, tree `904999ed2e1113e36b586717b6962e4e130899cb`.
+- **Implemented since the 2026-11-30 snapshot:** nonproduction OIDC authentication now resolves explicitly provisioned issuer/subject links to existing Platform Principals and requires explicit installation/application/tenant bindings. Unknown or revoked bindings deny access; binding and identity changes are audited and owner-provisioned. Migrations `0072` and `0073` are additive; migrations `0061` and `0065` remain unchanged.
+- **Candidate evidence:** disposable Keycloak 26.3.5/PostgreSQL 16 integration passed 19/19 tests; database and platform-reference typechecks, targeted ESLint, repository inventory, PostgreSQL security inventory, CMS compatibility (12 dimensions), execution traceability, and diff checks passed. Full details and log hash are in the local verification register.
+- **Still open:** D02-C02 OIDC-bound exact recovery approvals and recovery-safe authorization; supported transactional recovery writer, authorization revalidation and uncertain-COMMIT reconciliation; real PostgreSQL 16 PITR forward-repair acceptance; independent Agent 06 review; and P02 production-shaped, accessibility, distribution, capacity and soak evidence. The current evidence is not production IdP approval, P01 acceptance, or release authorization.
+- **External/owner dependencies:** production issuer/client registration, revocation and operational policy remain unapproved; the source of non-rewindable current platform membership/approval authority for post-PITR decisions still needs an enforceable contract.
+- **Actions:** no push, merge, deployment, publication, production DB operation, risk acceptance, or production activation was performed. Do not interpret the checkpoint as authorization to perform any of them.

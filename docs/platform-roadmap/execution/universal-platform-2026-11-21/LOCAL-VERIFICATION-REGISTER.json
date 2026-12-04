@@ -482,6 +482,20 @@
       "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "gitDiffCheck": "PASS"},
       "evidence": "M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
       "notes": "Bounded proof-authority trust hardening only: controller-signature binding, fail-closed caller-claims path outside tests, retained full event-chain/orphan/fork checks, and one-winner concurrent CAS. Does not implement a restore-controller collector or independently inspect physical backup/WAL/PITR facts, does not bind the real BACKFILL ledger, and does not implement supported forward repair or establish D-02/P01 acceptance. No Agent 06 review was requested or obtained."
+    },
+    {
+      "id": "IAM-01-03-OIDC-PRINCIPAL-AND-TENANT-SCOPE",
+      "candidateSha": "236e6511c73fc9c1316d86928220bf5977944dca",
+      "candidateTree": "904999ed2e1113e36b586717b6962e4e130899cb",
+      "command": "node scripts/test-platform-oidc-keycloak-integration.mjs",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 24.22.3; disposable loopback Keycloak 26.3.5 and PostgreSQL 16 containers; containers removed after test",
+      "counts": {"filesPassed": 3, "testsPassed": 19, "testsFailed": 0, "skipped": 0},
+      "logSha256": "29a1fa01d652c467552b0d25f2214ce163db2e43439c9b1ea9995fc57d98cd1a",
+      "staticChecks": {"databaseTypecheck": "PASS", "platformReferenceTypecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "repositoryInventory": "PASS", "postgresSecurityInventory": "PASS", "cmsCompatibility": "PASS_12_DIMENSIONS", "executionTraceability": "PASS_0_OF_140_FORMALLY_CLOSED", "gitDiffCheck": "PASS"},
+      "evidence": "W1-T07-IDENTITY-PROVIDER-REQUEST.md",
+      "notes": "Nonproduction OIDC evidence for explicit issuer/subject-to-existing-principal links, per-request token introspection, installation/application/tenant binding, scope denial, binding revocation/re-enrollment, and browser authorization-code + PKCE with real Keycloak signing-key rotation. Does not establish production IdP approval, recovery approval authorization, recovery-safe membership/revocation across PITR, supported BACKFILL repair, P01 acceptance, or Agent 06 certification."
     }
   ],
   "independentSessions": [
