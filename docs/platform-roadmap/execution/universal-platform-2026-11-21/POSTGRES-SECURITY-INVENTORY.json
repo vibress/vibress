@@ -3,13 +3,13 @@
   "method": "static-read-only-source-scan",
   "databaseContacted": false,
   "grantsApplied": false,
-  "migrationCount": 68,
-  "digest": "bf738bbf6faf9efee172981a6e70eaf94ed2a9d6bb82a1b78e721e4fbccbd0d1",
+  "migrationCount": 71,
+  "digest": "7e126b23de3ea7d00e6200826a0a1e58d42b2e64db36ecd0e7c77ff2fe5394cc",
   "totals": {
-    "securityDefiner": 10,
-    "searchPath": 9,
-    "forceRls": 11,
-    "rlsPolicies": 13,
+    "securityDefiner": 13,
+    "searchPath": 13,
+    "forceRls": 15,
+    "rlsPolicies": 17,
     "restrictivePolicies": 2,
     "publicGrants": 0,
     "defaultPrivileges": 0,
@@ -17,7 +17,7 @@
     "foreignTables": 0,
     "truncateGrants": 0,
     "referencesGrants": 0,
-    "auditFunctions": 73
+    "auditFunctions": 96
   },
   "roleConfigs": [
     {
@@ -37,10 +37,10 @@
     }
   ],
   "observations": {
-    "superuserReferences": 24,
+    "superuserReferences": 25,
     "bypassRlsReferences": 40,
     "nonSuperuserChecks": 61,
-    "searchPathHardening": 9,
+    "searchPathHardening": 11,
     "r26References": 7,
     "f012References": 4
   },
@@ -1132,6 +1132,54 @@
       "truncateGrants": 0,
       "referencesGrants": 0,
       "auditFunctions": 0
+    },
+    {
+      "name": "0069_platform_schema_backfill_recovery.sql",
+      "sha256": "989bfeefb6e67fc3557f6a47dec83c02d6c2463e4e7ee74e024ddc5f2833b2d0",
+      "securityDefiner": 0,
+      "searchPath": 0,
+      "forceRls": 0,
+      "rlsPolicies": 0,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 0
+    },
+    {
+      "name": "0070_backfill_recovery_protocol_state.sql",
+      "sha256": "d615e6c0747bf3f3aefb81cf7e6b9bbb3e25b2e1da2684edc2fdc317659f2288",
+      "securityDefiner": 0,
+      "searchPath": 0,
+      "forceRls": 0,
+      "rlsPolicies": 0,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 0
+    },
+    {
+      "name": "0071_platform_schema_backfill_operator_privileges.sql",
+      "sha256": "d0a222cef94d1f483b06a1a03f6db3dd21eff6fea01c8ba07faf7ca473ccdf81",
+      "securityDefiner": 3,
+      "searchPath": 4,
+      "forceRls": 4,
+      "rlsPolicies": 4,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 23
     }
   ],
   "requiredDecisions": [
