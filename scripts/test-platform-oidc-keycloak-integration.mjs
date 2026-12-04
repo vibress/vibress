@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+import { randomBytes } from "node:crypto";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const keycloakImage = "quay.io/keycloak/keycloak@sha256:357829ec7c4693397533035092ad13b0644bcc95ded311f33a3738c4d9e9bdba";
+const postgresImage = "postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d";
+const suffix = randomBytes(5).toString("hex");
+const keycloakName = `vibress-oidc-${suffix}`;
+const postgresName = `vibress-oidc-pg-${suffix}`;
+const adminUser = "oidc-test-admin";
+const adminPassword = randomBytes(24).toString("hex");
+const clientId = "vibress-oidc-test-client";
+const clientSecret = randomBytes(32).toString("hex");
+const user = "oidc-test-user";
+const userPassword = randomBytes(24).toString("hex");
+const postgresPassword = randomBytes(24).toString("hex");
+const directory = mkdtempSync(join(tmpdir(), "vibress-oidc-keycloak-"));
+let keycloakStarted = false;
+let postgresStarted = false;
+
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { encoding: "utf8", stdio: "inherit", ...options });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${command} exited ${result.status ?? "without status"}`);
+  return result.stdout?.trim() ?? "";
+}
+function docker(args, capture = false) {
+  const result = execFileSync("docker", args, { encoding: "utf8", stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit" });
+  return typeof result === "string" ? result.trim() : "";
+}
+async function waitFor(check, label, timeoutMs = 180_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try { if (await check()) return; } catch { /* service is still starting */ }
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+  }
+  throw new Error(`${label} did not become ready`);
+}
+function mappedPort(name, target) {
+  const mapping = docker(["port", name, target], true).split(/\r?\n/)[0];
+  const match = /127\.0\.0\.1:(\d+)$/.exec(mapping ?? "");
+  if (!match) throw new Error(`Docker did not bind ${target} to IPv4 loopback`);
+  return Number(match[1]);
+}
+
+try {
+  const realm = {
+    realm: "vibress-test", enabled: true, accessTokenLifespan: 600,
+    clients: [{
+      clientId, name: "Disposable Vibress OIDC integration", enabled: true, protocol: "openid-connect",
+      publicClient: false, secret: clientSecret, clientAuthenticatorType: "client-secret",
+      standardFlowEnabled: true, directAccessGrantsEnabled: false, serviceAccountsEnabled: false,
+      redirectUris: ["http://127.0.0.1/*"], webOrigins: ["http://127.0.0.1"],
+      protocolMappers: [
+        { name: "vibress-application", protocol: "openid-connect", protocolMapper: "oidc-hardcoded-claim-mapper", consentRequired: false,
+          config: { "claim.name": "vib_application_id", "claim.value": "platform-reference", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false" } },
+        { name: "vibress-installation", protocol: "openid-connect", protocolMapper: "oidc-hardcoded-claim-mapper", consentRequired: false,
+          config: { "claim.name": "vib_installation_id", "claim.value": "reference-installation", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false" } },
+        { name: "vibress-api-audience", protocol: "openid-connect", protocolMapper: "oidc-audience-mapper", consentRequired: false,
+          config: { "included.client.audience": "vibress-api", "id.token.claim": "false", "access.token.claim": "true" } },
+      ],
+    }],
+    users: [{ username: user, enabled: true, email: "oidc-test-user@example.test", emailVerified: true,
+      firstName: "Disposable", lastName: "OIDC User", requiredActions: [],
+      credentials: [{ type: "password", value: userPassword, temporary: false }] }],
+  };
+  writeFileSync(join(directory, "vibress-test-realm.json"), JSON.stringify(realm), { mode: 0o600 });
+
+  docker(["run", "--rm", "-d", "--name", keycloakName,
+    "-e", `KC_BOOTSTRAP_ADMIN_USERNAME=${adminUser}`, "-e", `KC_BOOTSTRAP_ADMIN_PASSWORD=${adminPassword}`,
+    "-p", "127.0.0.1::8080", "-v", `${join(directory, "vibress-test-realm.json")}:/opt/keycloak/data/import/vibress-test-realm.json:ro`,
+    keycloakImage, "start-dev", "--import-realm"]);
+  keycloakStarted = true;
+  const keycloakPort = mappedPort(keycloakName, "8080/tcp");
+  const issuer = `http://127.0.0.1:${keycloakPort}/realms/vibress-test`;
+  await waitFor(async () => (await fetch(`${issuer}/.well-known/openid-configuration`, { redirect: "error" })).ok,
+    "disposable Keycloak");
+
+  docker(["run", "--rm", "-d", "--name", postgresName,
+    "-e", "POSTGRES_PASSWORD=" + postgresPassword,
+    "-p", "127.0.0.1::5432", postgresImage]);
+  postgresStarted = true;
+  const postgresPort = mappedPort(postgresName, "5432/tcp");
+  await waitFor(async () => docker(["exec", postgresName, "pg_isready", "-U", "postgres"], true).length > 0,
+    "disposable PostgreSQL 16");
+
+  const env = {
+    ...process.env,
+    VIBRESS_DISPOSABLE_ONLY: "true",
+    VIBRESS_DISPOSABLE_PG16_URL: `postgresql://postgres:${postgresPassword}@127.0.0.1:${postgresPort}/postgres`,
+    VIBRESS_OIDC_KEYCLOAK_ISSUER: issuer,
+    VIBRESS_OIDC_KEYCLOAK_CONTAINER: keycloakName,
+    VIBRESS_OIDC_KEYCLOAK_ADMIN_USER: adminUser,
+    VIBRESS_OIDC_KEYCLOAK_ADMIN_PASSWORD: adminPassword,
+    VIBRESS_OIDC_CLIENT_ID: clientId,
+    VIBRESS_OIDC_CLIENT_SECRET: clientSecret,
+    VIBRESS_OIDC_USER: user,
+    VIBRESS_OIDC_USER_PASSWORD: userPassword,
+  };
+  run("pnpm", ["exec", "vitest", "run", "--config", "vitest.oidc-keycloak.config.mjs"], { env });
+} finally {
+  if (postgresStarted) try { docker(["rm", "-f", postgresName]); } catch { /* container may have exited */ }
+  if (keycloakStarted) try { docker(["rm", "-f", keycloakName]); } catch { /* container may have exited */ }
+  rmSync(directory, { recursive: true, force: true });
+}

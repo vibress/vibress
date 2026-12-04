@@ -14,12 +14,14 @@ import {
 } from "@vibress/tenancy";
 import type { PlatformMembershipResolver } from "@vibress/database";
 import type { ReferenceTokenDirectory } from "./token-directory";
+import { IdentityDeniedError, type ProductionOidcAuthenticationAdapter } from "./production-oidc-authentication-adapter";
 
 export interface ReferenceServerOptions {
   readonly application: ApplicationDefinition;
   readonly membershipResolver: PlatformMembershipResolver;
   readonly unitOfWork: TenantUnitOfWorkRunner;
-  readonly tokens: ReferenceTokenDirectory;
+  readonly tokens?: ReferenceTokenDirectory;
+  readonly oidc?: ProductionOidcAuthenticationAdapter;
   readonly installationId: InstallationId;
   readonly policy: PolicyEngine;
   readonly policyVersion: string;
@@ -51,6 +53,7 @@ function bearerToken(header: string | undefined): string | null {
 export async function createReferenceServer(
   options: ReferenceServerOptions,
 ): Promise<ReferenceServer> {
+  if (Boolean(options.tokens) === Boolean(options.oidc)) throw new Error("Exactly one platform authentication adapter is required");
   const registry = new InMemoryApplicationRegistry(
     [options.application],
     options.kernelVersion ?? "1.2.0",
@@ -86,10 +89,26 @@ export async function createReferenceServer(
     }
 
     const token = bearerToken(request.headers.authorization);
+    let principal = null;
+    if (token) {
+      try {
+        principal = options.oidc
+          ? await options.oidc.authenticate({ token, tenantId: tenantId ?? "", applicationId: options.application.id, installationId: options.installationId })
+          : options.tokens?.resolve(token) ?? null;
+      } catch (error) {
+        const unavailable = error instanceof IdentityDeniedError &&
+          ["revocation_unavailable", "membership_unavailable", "jwks_unavailable"].includes(error.code);
+        const deniedScope = error instanceof IdentityDeniedError && error.code === "tenant_denied";
+        return reply.status(unavailable ? 503 : deniedScope ? 403 : 401).send({ error: {
+          code: unavailable ? "identity_unavailable" : deniedScope ? "tenant_denied" : "authentication_required",
+          message: unavailable ? "Identity authorization is unavailable" : deniedScope ? "Tenant membership is not authorized" : "Authentication required",
+        } });
+      }
+    }
     const result = await executor.execute({
       method: request.method as HttpMethod,
       path: request.url,
-      principal: token ? options.tokens.resolve(token) : null,
+      principal,
       tenantId,
       installationId: options.installationId,
       requestId: request.id,

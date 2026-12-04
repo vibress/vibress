@@ -53,29 +53,26 @@ export class UnsupportedAuthenticationModeError extends Error {
 
 const PRODUCTION_ENVIRONMENTS = new Set(["production", "prod"]);
 
-/**
- * The static bearer-token directory is a reference adapter, not production
- * authentication. It cannot be selected in a production-shaped process, and no
- * other mode is accepted until a production IdP adapter is approved and wired
- * (W1-T07).
- */
+/** Production activation remains separately gated; OIDC can run only in isolated nonproduction environments here. */
+export function assertPlatformAuthenticationMode(
+  env: Record<string, string | undefined>,
+): "reference" | "oidc" {
+  const mode = (env.PLATFORM_AUTH_MODE?.trim() || "reference").toLowerCase();
+  if (mode !== "reference" && mode !== "oidc") {
+    throw new UnsupportedAuthenticationModeError(`PLATFORM_AUTH_MODE '${mode}' is unsupported`);
+  }
+  const environment = env.PLATFORM_ENVIRONMENT?.trim().toLowerCase() ?? "";
+  if (env.NODE_ENV?.trim().toLowerCase() === "production" || PRODUCTION_ENVIRONMENTS.has(environment)) {
+    throw new UnsupportedAuthenticationModeError("Platform authentication is not activated in production; owner and production IdP gates remain required");
+  }
+  return mode;
+}
+
 export function assertReferenceAuthenticationMode(
   env: Record<string, string | undefined>,
 ): "reference" {
-  const mode = (env.PLATFORM_AUTH_MODE?.trim() || "reference").toLowerCase();
-  if (mode !== "reference") {
-    throw new UnsupportedAuthenticationModeError(
-      `PLATFORM_AUTH_MODE '${mode}' is not available: the production identity-provider adapter is not approved or wired (W1-T07)`,
-    );
+  if (assertPlatformAuthenticationMode(env) !== "reference") {
+    throw new UnsupportedAuthenticationModeError("PLATFORM_AUTH_MODE=oidc requires the configured OIDC adapter");
   }
-  const environment = env.PLATFORM_ENVIRONMENT?.trim().toLowerCase() ?? "";
-  if (
-    env.NODE_ENV?.trim().toLowerCase() === "production" ||
-    PRODUCTION_ENVIRONMENTS.has(environment)
-  ) {
-    throw new UnsupportedAuthenticationModeError(
-      "PLATFORM_AUTH_MODE=reference (static bearer tokens) is refused in a production-shaped environment; a production identity provider must be approved first (W1-T07)",
-    );
-  }
-  return mode;
+  return "reference";
 }

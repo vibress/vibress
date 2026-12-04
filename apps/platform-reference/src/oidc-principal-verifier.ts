@@ -14,14 +14,13 @@ import {
 } from "@vibress/platform-kernel";
 
 /**
- * Offline half of the W1-T07 production identity adapter.
+ * Signature and claims verification for the W1-T07 identity adapter.
  *
- * This verifier is deliberately not wired into the serving process: no IdP
- * tenant, issuer, client or revocation decision has been approved. It accepts a
- * static JWKS snapshot so the verification contract and its deny matrix can be
- * exercised without network access. Wiring it, fetching/rotating keys and
- * choosing revocation semantics require the IdP administrator and security
- * owner sign-off recorded in W1-T07-IDENTITY-PROVIDER-REQUEST.md.
+ * This deterministic verifier accepts a JWKS snapshot so its trust checks can
+ * be tested without network access. The reference application wires it only
+ * through the nonproduction OIDC adapter; production identity activation and
+ * revocation policy remain gated on the approvals recorded in
+ * W1-T07-IDENTITY-PROVIDER-REQUEST.md.
  *
  * The adapter never trusts caller-supplied identity: the principal id is derived
  * from the verified `sub`, and tenant, role and permission lists are left empty

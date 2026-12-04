@@ -16,11 +16,13 @@ import type {
 import { TenantUnitOfWork, type PolicyEngine } from "@vibress/tenancy";
 import { createReferenceServer } from "./server";
 import type { ReferenceTokenDirectory } from "./token-directory";
+import type { ProductionOidcAuthenticationAdapter } from "./production-oidc-authentication-adapter";
 
 export interface StartReferenceOptions {
   readonly application: ApplicationDefinition;
   readonly installationId: InstallationId;
-  readonly tokens: ReferenceTokenDirectory;
+  readonly tokens?: ReferenceTokenDirectory;
+  readonly oidc?: ProductionOidcAuthenticationAdapter;
   readonly policy: PolicyEngine;
   readonly policyVersion: string;
   readonly environment: string;
@@ -96,11 +98,13 @@ export async function startReferenceApplication(
     await options.verifierPool.end().catch(() => undefined);
   }
 
+  if (Boolean(options.tokens) === Boolean(options.oidc)) throw new Error("Exactly one platform authentication adapter is required");
   const server = await createReferenceServer({
     application: options.application,
     membershipResolver: new PlatformMembershipResolver(options.readerPool),
     unitOfWork: new TenantUnitOfWork(options.runtimePool),
-    tokens: options.tokens,
+    ...(options.tokens ? { tokens: options.tokens } : {}),
+    ...(options.oidc ? { oidc: options.oidc } : {}),
     installationId: options.installationId,
     policyVersion: options.policyVersion,
     policy: options.policy,

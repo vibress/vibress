@@ -1,17 +1,16 @@
 import { Pool } from "pg";
 import { PolicyEngine } from "@vibress/tenancy";
 import { asInstallationId } from "@vibress/platform-kernel";
-import { REFERENCE_CRM_RUNTIME_PRIVILEGE_CONTRACT } from "@vibress/database";
+import { PlatformMembershipResolver, REFERENCE_CRM_RUNTIME_PRIVILEGE_CONTRACT } from "@vibress/database";
 import {
   createReferenceApplication,
   REFERENCE_PERMISSIONS,
 } from "./application";
 import { startReferenceApplication } from "./start";
 import { ReferenceTokenDirectory } from "./token-directory";
-import {
-  assertReferenceAuthenticationMode,
-  assertSupportedTopology,
-} from "./topology";
+import { ProductionOidcAuthenticationAdapter } from "./production-oidc-authentication-adapter";
+import { OidcProviderClient } from "./oidc-provider-client";
+import { assertPlatformAuthenticationMode, assertSupportedTopology } from "./topology";
 
 const HOST = process.env.PLATFORM_REFERENCE_HOST ?? "127.0.0.1";
 const PORT = Number(process.env.PLATFORM_REFERENCE_PORT ?? "4100");
@@ -27,7 +26,7 @@ function required(name: string): string {
 
 async function main(): Promise<void> {
   assertSupportedTopology(process.env);
-  assertReferenceAuthenticationMode(process.env);
+  const authMode = assertPlatformAuthenticationMode(process.env);
 
   if (process.env.DATABASE_URL?.trim()) {
     throw new Error(
@@ -50,12 +49,32 @@ async function main(): Promise<void> {
   );
   const environment = required("PLATFORM_ENVIRONMENT");
   const artifactDigest = required("PLATFORM_ARTIFACT_DIGEST");
-  const tokens = ReferenceTokenDirectory.fromJson(
+  const tokens = authMode === "reference" ? ReferenceTokenDirectory.fromJson(
     application.id,
     process.env.PLATFORM_REFERENCE_TOKENS,
-  );
+  ) : undefined;
+  const oidcProvider = authMode === "oidc" ? new OidcProviderClient({
+    issuer: required("PLATFORM_OIDC_ISSUER"),
+    clientId: required("PLATFORM_OIDC_CLIENT_ID"),
+    clientSecret: required("PLATFORM_OIDC_CLIENT_SECRET"),
+    ...(process.env.PLATFORM_OIDC_ALLOWED_ENDPOINT_ORIGINS ? {
+      allowedEndpointOrigins: process.env.PLATFORM_OIDC_ALLOWED_ENDPOINT_ORIGINS.split(",").map(origin => origin.trim()).filter(Boolean),
+    } : {}),
+  }) : undefined;
 
   const readerPool = new Pool({ connectionString: readerUrl, max: 4 });
+  const oidc = oidcProvider ? new ProductionOidcAuthenticationAdapter({
+    issuer: required("PLATFORM_OIDC_ISSUER"),
+    audience: required("PLATFORM_OIDC_AUDIENCE"),
+    clientId: required("PLATFORM_OIDC_CLIENT_ID"),
+    applicationId: application.id,
+    installationId,
+    jwksSource: oidcProvider,
+    revocation: oidcProvider,
+    membership: new PlatformMembershipResolver(readerPool),
+    allowInsecureLoopbackForTests: process.env.VIBRESS_DISPOSABLE_ONLY === "true",
+  }) : undefined;
+  delete process.env.PLATFORM_OIDC_CLIENT_SECRET;
   const runtimePool = new Pool({ connectionString: runtimeUrl, max: 8 });
   const verifierPool = new Pool({ connectionString: verifierUrl, max: 1 });
   // The pools own their credentials; do not leave connection strings in the
@@ -68,7 +87,8 @@ async function main(): Promise<void> {
     const { app, deployment } = await startReferenceApplication({
       application,
       installationId,
-      tokens,
+      ...(tokens ? { tokens } : {}),
+      ...(oidc ? { oidc } : {}),
       verifierPool,
       readerPool,
       runtimePool,

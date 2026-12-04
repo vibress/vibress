@@ -1,21 +1,10 @@
 # W1-T07 — Production identity provider adapter — authorization request
 
-> **Status: BLOCKED for production wiring — awaiting an identity-provider
-> administrator and the security review owner.** No token, client registration,
-> session cookie or IdP configuration has been created. The offline verification
-> contract is implemented and tested without network access
-> (`apps/platform-reference/src/oidc-principal-verifier.ts`, 21 tests), but it
-> is **not wired into the serving process**. The current bearer directory is a
-> reference adapter and is not production authentication; it is now refused in
-> a production-shaped process and when any other auth mode is requested.
+> **Status: Production activation BLOCKED — nonproduction OIDC path implemented.** IAM-01 added provider-neutral discovery, JWKS retrieval and per-request token introspection in `apps/platform-reference/src/oidc-provider-client.ts`; `PLATFORM_AUTH_MODE=oidc` now uses the existing `ProductionOidcAuthenticationAdapter` and real `PlatformMembershipResolver`. Production-shaped processes still refuse both authentication modes pending production IdP approval and configuration.
 >
-> **Implemented 2026-11-15 (offline only):** algorithm allowlist (RS256/ES256),
-> strict `kid` lookup against a static JWKS snapshot, signature verification,
-> `iss`/`aud`/`exp`/`nbf`/`iat` with bounded skew, required `sub`, application
-> and installation binding claims, deterministic principal-id derivation, and
-> no trust in tenant/role/permission claims. Undecided and therefore not
-> implemented: JWKS fetching/rotation, revocation semantics, cookie/session
-> flow, and live membership integration.
+> **Runtime evidence:** `scripts/test-platform-oidc-keycloak-integration.mjs` starts pinned Keycloak 26.3.5 and PostgreSQL 16 containers on loopback, performs browser authorization-code + PKCE login, validates signed access tokens, rotates a real Keycloak RSA signing key, tests live membership/permission changes, revokes the token through Keycloak logout/introspection, and refuses when the provider becomes unavailable. This is nonproduction evidence, not production authorization or independent certification.
+>
+> **Production conditions still open:** an IdP administrator/security owner must approve issuer/client/claims and revocation semantics; secret delivery, operations and production deployment wiring remain unapproved.
 
 ## Current state (measured)
 
@@ -23,9 +12,9 @@
   bearer tokens to a server-resolved principal. Tokens are compared by SHA-256
   digest with `timingSafeEqual`; the principal is not trusted from the token
   payload.
-- `apps/platform-reference/src/server.ts` reads `Authorization: Bearer …` per
-  request. There is no signed token, issuer, audience, expiry, key rotation,
-  revocation, cookie or session.
+- `apps/platform-reference/src/server.ts` retains the reference token mode and
+  also accepts the provider-neutral OIDC adapter when explicitly configured in
+  nonproduction. Production-shaped startup remains fail-closed.
 - The directory is loaded from `PLATFORM_REFERENCE_TOKENS` at boot; rotation
   requires a restart, and there is no revocation API.
 - Membership and permissions are already resolved server-side
@@ -42,9 +31,9 @@
 | Revocation | Either an introspection endpoint or an agreed short access-token TTL plus a revocation signal; the decision is the security owner's |
 | Test principals | Three test users: member of test tenant A, member of test tenant B, and a user with no membership |
 | Secrets | Client secret and any introspection credential delivered out-of-band, never committed; a `.env` name will be agreed before use |
-| Owners | IdP administrator + security review owner must approve before any implementation is exercised against the provider |
+| Owners | Project Owner authorized disposable local provider testing for IAM-01; production issuer/client/revocation activation still requires IdP administrator and security review owner approval |
 
-## Proposed implementation (after approval)
+## Implemented nonproduction contract
 
 1. **`OidcPrincipalVerifier`** in `apps/platform-reference/src/`:
    - fetch and cache JWKS from the issuer with a bounded TTL and `kid` lookup;
@@ -60,16 +49,18 @@
    membership reader for `(application, principal)`; disabled membership yields
    401/403; permissions come from the policy engine and the membership record,
    not from token claims.
-3. **Revocation**: introspection or deny-list according to the owner's choice,
-   checked before the request handler runs and failing closed if the revocation
-   service is unreachable.
+3. **Revocation:** configured OIDC introspection is checked on every request,
+   bound to the verified issuer/subject-derived principal, and fails closed on
+   provider outage. This is the nonproduction adapter contract only; production
+   revocation selection remains an open owner/security decision.
 4. **Cookie/session (only if the browser flow is in scope)**: an
    `HttpOnly`, `Secure`, `SameSite=Lax` cookie carrying an opaque session id,
    server-side session storage, CSRF token, and logout that revokes the session.
    No token is stored in `localStorage`.
-5. **Reference-only status**: the static directory stays selectable only behind
-   an explicit `PLATFORM_AUTH_MODE=reference` and is refused when
-   `PLATFORM_AUTH_MODE` is absent in production-shaped runs.
+5. **Mode/activation boundary:** `PLATFORM_AUTH_MODE=reference` remains
+   reference-only; OIDC mode is available for nonproduction configuration only.
+   Both modes are refused in production-shaped runs until production IdP
+   configuration and owner/security gates are separately satisfied.
 
 ## Deny matrix to be proven
 
@@ -90,6 +81,17 @@
 | Revocation service unavailable | 503/401 fail closed, never allow |
 | Cookie flow: missing CSRF token | 403 |
 | Cross-tenant request with tenant A token | 403/404, no data disclosure |
+
+## Remaining production work
+
+The reference application can use a configured nonproduction OIDC issuer; it
+still does not implement a production browser session/cookie flow or an
+organization-approved IdP integration. This slice derives a deterministic
+principal from `(issuer, sub)` and resolves memberships, but does not provide a
+durable external-subject-to-platform-principal link or installation-to-tenant
+binding. D02-C02 remains blocked on those authority and scope sources. Production
+remains refused until issuer/client registration, revocation semantics, secret
+delivery, operations, and security review are approved.
 
 ## Risks and limits
 

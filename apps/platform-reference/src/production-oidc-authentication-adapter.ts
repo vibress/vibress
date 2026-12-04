@@ -11,9 +11,9 @@ import {
 } from "./oidc-principal-verifier";
 
 /**
- * W1-T07 non-activated, provider-independent production identity candidate.
- * The caller must supply an APPROVED pinned JWKS source, revocation authority
- * and the platform membership reader. No serving process imports this module.
+ * W1-T07 provider-independent identity adapter, activated only by the
+ * reference application's explicitly nonproduction OIDC mode. Production
+ * startup remains blocked until issuer, client and revocation approvals exist.
  */
 export interface ApprovedJwksSource { load(): Promise<OidcJwks> }
 export interface RevocationAuthority {
@@ -43,6 +43,8 @@ export interface ProductionOidcConfig {
   jwksTtlSeconds?: number;
   maxTokenLifetimeSeconds?: number;
   clockSkewSeconds?: number;
+  /** Explicit loopback HTTP exception only for disposable provider tests. */
+  allowInsecureLoopbackForTests?: boolean;
 }
 
 function integerLimit(value: number | undefined, fallback: number, min: number, max: number) {
@@ -96,10 +98,15 @@ export class ProductionOidcAuthenticationAdapter {
   #lastRefresh = Number.NEGATIVE_INFINITY;
 
   constructor(config: ProductionOidcConfig) {
-    if (!/^https:\/\/[^\s/?#]+/.test(config.issuer) ||
+    let issuerUrl: URL;
+    try { issuerUrl = new URL(config.issuer); } catch { throw new Error("OIDC issuer URL is invalid"); }
+    const insecureLoopback = config.allowInsecureLoopbackForTests === true &&
+      process.env.VIBRESS_DISPOSABLE_ONLY === "true" && process.env.NODE_ENV !== "production" &&
+      issuerUrl.protocol === "http:" && ["127.0.0.1", "localhost", "::1"].includes(issuerUrl.hostname);
+    if ((!/^https:\/\/[^\s/?#]+/.test(config.issuer) && !insecureLoopback) ||
         config.issuer.includes("?") || config.issuer.includes("#") ||
         !config.audience?.trim() || !config.clientId?.trim()) {
-      throw new Error("Approved exact HTTPS issuer, audience and client ID are required");
+      throw new Error("OIDC issuer must be HTTPS (except explicitly disposable loopback tests) with audience and client ID");
     }
     this.#application = asApplicationId(config.applicationId);
     this.#installation = asInstallationId(config.installationId);
@@ -123,14 +130,17 @@ export class ProductionOidcAuthenticationAdapter {
     const tenant = asTenantId(input.tenantId);
     const { header, claims } = envelope(input.token);
     // Never follow untrusted JOSE key addresses or critical extensions.
-    if ((header.typ !== "at+jwt" && header.typ !== "application/at+jwt") ||
+    if ((header.typ !== "at+jwt" && header.typ !== "application/at+jwt" &&
+        !(header.typ === "JWT" && claims.typ === "Bearer")) ||
         "jku" in header || "x5u" in header || "jwk" in header ||
         "crit" in header || "b64" in header || "cty" in header) {
       throw new IdentityDeniedError("invalid_token_profile");
     }
     const principal = await this.#verify(input.token);
     // Claims are checked only after signature, issuer and application/install verification.
-    if (claims.client_id !== this.#config.clientId ||
+    const tokenClient = claims.client_id ?? claims.azp;
+    if (tokenClient !== this.#config.clientId ||
+        ("client_id" in claims && claims.client_id !== this.#config.clientId) ||
         ("azp" in claims && claims.azp !== this.#config.clientId)) {
       throw new IdentityDeniedError("wrong_client");
     }
