@@ -510,6 +510,74 @@
       "staticChecks": {"databaseTypecheck": "PASS", "platformReferenceTypecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "repositoryInventory": "PASS", "postgresSecurityInventory": "PASS", "cmsCompatibility": "PASS_12_DIMENSIONS", "executionTraceability": "PASS_0_OF_140_FORMALLY_CLOSED", "gitDiffCheck": "PASS"},
       "evidence": "W1-T07-IDENTITY-PROVIDER-REQUEST.md",
       "notes": "Nonproduction OIDC evidence for explicit issuer/subject-to-existing-principal links, per-request token introspection, installation/application/tenant binding, scope denial, binding revocation/re-enrollment, and browser authorization-code + PKCE with real Keycloak signing-key rotation. Does not establish production IdP approval, recovery approval authorization, recovery-safe membership/revocation across PITR, supported BACKFILL repair, P01 acceptance, or Agent 06 certification."
+    },
+    {
+      "id": "M00-REPOSITORY-INVENTORY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:repository-inventory",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"applications": 6, "packages": 71, "privatePackages": 71, "publicPackages": 0, "builtPackages": 40, "boundaryViolations": 0, "publishablePackages": 0},
+      "notes": "The verifier warns no package is currently publishable; packed public consumer remains blocked."
+    },
+    {
+      "id": "M00-M02-PG-SECURITY-INVENTORY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:pg-security-inventory",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"migrations": 73, "securityDefiner": 17, "searchPath": 19, "forceRls": 15, "rlsPolicies": 17, "restrictivePolicies": 2, "publicGrants": 0, "defaultPrivileges": 0, "views": 0, "foreignTables": 0, "truncateGrants": 0, "referencesGrants": 0, "auditFunctions": 100, "errors": 0},
+      "inventoryDigest": "2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0",
+      "notes": "Inventory only; does not replace real non-owner effective-privilege acceptance."
+    },
+    {
+      "id": "M00-M08-CMS-COMPATIBILITY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:cms-compatibility",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"dimensions": 12, "errors": 0},
+      "pinnedDigest": "83736be82f4d7302cc6c3dbe4d4fc2df4a23c0897dd99ce238ab5766cee147c7",
+      "notes": "Static compatibility verification only; not browser acceptance."
+    },
+    {
+      "id": "M00-SDK-COMPATIBILITY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:sdk-compatibility",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"failedChecks": 0, "migrationJournalEntries": 73},
+      "notes": "The platform kernel, plugin SDK and schema engine remain private. This does not establish a publishable external application SDK."
+    },
+    {
+      "id": "M00-CAPABILITY-MATRIX-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:capability-matrix",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"capabilities": 18, "errors": 0},
+      "notes": "Inventory only, not runtime activation or end-to-end acceptance."
+    },
+    {
+      "id": "M00-EXECUTION-TRACEABILITY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:execution-traceability",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"totalEpics": 140, "formallyClosed": 0, "coreEpics": 102, "coreTestedPendingReview": 89, "coreImplementedPendingTests": 6, "coreInProgress": 3, "coreBlocked": 4},
+      "notes": "Ledger consistency does not imply acceptance."
     }
   ],
   "independentSessions": [
