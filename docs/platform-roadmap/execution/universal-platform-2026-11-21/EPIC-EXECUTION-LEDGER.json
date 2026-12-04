@@ -4997,14 +4997,18 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/cli.ts"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
-        "notes": []
+        "notes": [
+          "Local delta ceba01d9 / tree 0ea0c8ee: public CLI byte parameters use Uint8Array so the packed SDK declaration does not require consumer @types/node; strict clean-consumer compilation passed. This does not establish a released public application SDK or close M07-E02."
+        ]
       },
       "independentReview": {
         "verdict": "CONDITIONAL_TECHNICAL_ACCEPTANCE",
@@ -5085,14 +5089,19 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "tests/integration/m07-external-crm-e2e.test.ts"
+        ],
         "testNames": [
-          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
+          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts",
+          "local strict /tmp consumer build from offline @vibress/plugin-sdk tarball (candidate ceba01d9; artifact SHA-256 e17bb4589da4ca7c12cc567fb311366f4258139668862720802a6400415be789)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
-        "notes": []
+        "notes": [
+          "Bounded local packed-package consumer compile only; no standalone CRM HTTP CRUD, real auth, custom action execution, worker, CMS/member Portal acceptance, or publication provenance."
+        ]
       },
       "independentReview": {
         "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
@@ -5399,7 +5408,8 @@
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
         "notes": [
-          "Locally implemented & verified in local engineering closure; awaiting Agent 06 independent review on new local SHA."
+          "Locally implemented & verified in local engineering closure; awaiting Agent 06 independent review on new local SHA.",
+          "The m07-external-crm-e2e.test.ts Fastify route is locally defined in the test and trusts x-tenant-id/x-auth-tenant headers; its BullMQ job is enqueued but no consumer Worker executes the CRM action. It is now explicitly labeled mock-only and is not M07-E10 acceptance. Real standalone authenticated app and tenant-safe Worker remain unverified."
         ]
       },
       "independentReview": {
@@ -5415,7 +5425,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "EXECUTABLE_P02_GAP: authenticated standalone CRM CRUD/custom action and a real tenant-scoped Worker path are not demonstrated; existing test route is mock-only."
+      ]
     },
     {
       "id": "M07-E11",

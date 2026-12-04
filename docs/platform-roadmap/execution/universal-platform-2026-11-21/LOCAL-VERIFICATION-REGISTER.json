@@ -484,6 +484,20 @@
       "notes": "Bounded proof-authority trust hardening only: controller-signature binding, fail-closed caller-claims path outside tests, retained full event-chain/orphan/fork checks, and one-winner concurrent CAS. Does not implement a restore-controller collector or independently inspect physical backup/WAL/PITR facts, does not bind the real BACKFILL ledger, and does not implement supported forward repair or establish D-02/P01 acceptance. No Agent 06 review was requested or obtained."
     },
     {
+      "id": "M07-PACKED-SDK-STRICT-EXTERNAL-CONSUMER-CEBA01D9",
+      "candidateSha": "ceba01d9a65bb95efd56ab46c3dc0368b674f678",
+      "candidateTree": "0ea0c8ee483b2ff7dae3f2eaf3473ca5ef101c8c",
+      "command": "Node 24.22.3/pnpm 11.22.0: build @vibress/plugin-sdk; pack local tarball; install it offline in a clean /tmp consumer; strict TypeScript build without skipLibCheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 24.22.3, pnpm 11.22.0, TypeScript 5.9.3; isolated /tmp consumer; local SDK tarball; offline pnpm install",
+      "counts": {"externalConsumerBuilds": 1, "testsPassed": 1, "testsFailed": 0, "packageArtifactSha256": "e17bb4589da4ca7c12cc567fb311366f4258139668862720802a6400415be789"},
+      "logSha256": "8c3e0f292d85b7729c48c08ade8616fdd789f9e00725370dfc713cde1a656ba6",
+      "staticChecks": {"pluginSdkTypecheck": "PASS", "pluginSdkTests": "32_PASSED", "m04ConsumerTests": "22_PASSED", "targetedEslint": "PASS_WITH_2_PREEXISTING_WARNINGS", "gitDiffCheck": "PASS"},
+      "evidence": "tests/integration/m07-external-crm-e2e.test.ts",
+      "notes": "Found and fixed a packed-consumer declaration failure: exported CLI types referenced Node Buffer without requiring consumer @types/node. Public parameters now use Uint8Array, and the packaging fixture builds the SDK before packing and no longer hides declaration errors with skipLibCheck. The M07 Fastify route/queue portion remains a mock fixture, not authenticated CRUD, standalone CRM, or worker runtime acceptance; full DB-backed M07 integration was not run. No SDK publication, M07 acceptance, or Agent 06 certification is claimed."
+    },
+    {
       "id": "IAM-01-03-OIDC-PRINCIPAL-AND-TENANT-SCOPE",
       "candidateSha": "236e6511c73fc9c1316d86928220bf5977944dca",
       "candidateTree": "904999ed2e1113e36b586717b6962e4e130899cb",
