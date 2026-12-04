@@ -16,7 +16,7 @@ let pool: Pool;
 let queue: Queue;
 const installId = `install-m07-${randomUUID()}`;
 
-describe("Workstream A (M07-E05, E06, E08, E10): External Packed SDK CRM, Upgrade UX & Golden Conformance", () => {
+describe("M07 packed SDK and upgrade contract fixture (mock routes are not runtime acceptance)", () => {
   beforeAll(async () => {
     const dbUrl = process.env.DATABASE_URL;
     if (!dbUrl) throw new Error("DATABASE_URL is required");
@@ -39,9 +39,10 @@ describe("Workstream A (M07-E05, E06, E08, E10): External Packed SDK CRM, Upgrad
     }
   });
 
-  it("M07-E05/E08/E10: packs SDK outside monorepo, compiles external CRM, preserves handwritten routes on upgrade, and executes API + Worker + tenant denial", async () => {
+  it("M07-E05/E08: packs the SDK, compiles an external consumer, and preserves handwritten routes on upgrade; route/queue checks below are mock-only", async () => {
     // 1. Pack @vibress/plugin-sdk to tarball (local artifact, no npm publish)
     const sdkDir = path.join(repoRoot, "packages/plugin-sdk");
+    execFileSync("pnpm", ["run", "build"], { cwd: sdkDir, encoding: "utf8" });
     const packOut = execFileSync("pnpm", ["pack", "--pack-destination", tmpDir], {
       cwd: sdkDir,
       encoding: "utf8",
@@ -64,7 +65,10 @@ describe("Workstream A (M07-E05, E06, E08, E10): External Packed SDK CRM, Upgrad
 
     // Add developer-owned route & custom approval action importing ONLY @vibress/plugin-sdk
     const customRouteContent = [
-      `import { defineNativeAdminActionV1, SDK_VERSION } from "@vibress/plugin-sdk";`,
+      `import { cliGenerateKeypair, cliSign, cliVerify, defineNativeAdminActionV1, SDK_VERSION } from "@vibress/plugin-sdk";`,
+      `const keys = cliGenerateKeypair();`,
+      `const payload = new Uint8Array([1]);`,
+      `cliVerify(payload, cliSign(payload, keys.privateKeyPem), keys.publicKeyPem);`,
       `export const dealApprovalAction = defineNativeAdminActionV1({`,
       `  id: "deal.approve",`,
       `  resourceId: "deals",`,
@@ -81,7 +85,6 @@ describe("Workstream A (M07-E05, E06, E08, E10): External Packed SDK CRM, Upgrad
           module: "NodeNext",
           moduleResolution: "NodeNext",
           strict: true,
-          skipLibCheck: true,
           noEmit: true,
         },
         include: ["src/**/*.ts"],

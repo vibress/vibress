@@ -184,7 +184,7 @@ export function cliPackage(pluginDir: string): PluginCliPackageResult {
 /**
  * Signs payload bytes using an Ed25519 private key.
  */
-export function cliSign(payload: Buffer | string, privateKeyPem: string): string {
+export function cliSign(payload: Uint8Array | string, privateKeyPem: string): string {
   const privateKey = createPrivateKey(privateKeyPem);
   const data = typeof payload === "string" ? Buffer.from(payload, "utf8") : payload;
   const signature = sign(null, data, privateKey);
@@ -195,7 +195,7 @@ export function cliSign(payload: Buffer | string, privateKeyPem: string): string
  * Verifies an Ed25519 signature over payload bytes.
  */
 export function cliVerify(
-  payload: Buffer | string,
+  payload: Uint8Array | string,
   signatureBase64: string,
   publicKeyPem: string,
 ): boolean {
