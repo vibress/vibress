@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ModuleSolveError,
   parseUnifiedModuleManifest,
+  satisfiesSemverRange,
   solveModuleGraph,
   type ModuleSolveErrorCode,
 } from "../index";
@@ -50,6 +51,24 @@ const assertCode = (fn: () => unknown, code: ModuleSolveErrorCode) => {
 };
 
 describe("M05 unified module manifest and dependency solver", () => {
+  it("applies SemVer caret, exact and tilde ranges without unsafe numeric coercion", () => {
+    expect(satisfiesSemverRange("0.0.3", "^0.0.3")).toBe(true);
+    expect(satisfiesSemverRange("0.0.4", "^0.0.3")).toBe(false);
+    expect(satisfiesSemverRange("0.0.0", "^0.0.0")).toBe(true);
+    expect(satisfiesSemverRange("0.0.1", "^0.0.0")).toBe(false);
+    expect(satisfiesSemverRange("0.2.9", "^0.2.3")).toBe(true);
+    expect(satisfiesSemverRange("0.3.0", "^0.2.3")).toBe(false);
+    expect(satisfiesSemverRange("1.9.0", "^1.2.3")).toBe(true);
+    expect(satisfiesSemverRange("2.0.0", "^1.2.3")).toBe(false);
+    expect(satisfiesSemverRange("1.2.3", "1.2.3")).toBe(true);
+    expect(satisfiesSemverRange("1.2.4", "1.2.3")).toBe(false);
+    expect(satisfiesSemverRange("1.2.9", "~1.2.3")).toBe(true);
+    expect(satisfiesSemverRange("1.3.0", "~1.2.3")).toBe(false);
+    expect(satisfiesSemverRange("9007199254740992.0.0", "^1.0.0")).toBe(false);
+    expect(satisfiesSemverRange("1.0.0", "^9007199254740992.0.0")).toBe(false);
+    expect(satisfiesSemverRange("1.0.x", "^1.0.0")).toBe(false);
+  });
+
   it("parses a strict manifest and freezes the returned contract", () => {
     const parsed = parseUnifiedModuleManifest(manifest());
     expect(parsed).toMatchObject({ id: "acme-crm", manifestVersion: 1, version: "1.2.0", apiVersion: "^1.0.0" });

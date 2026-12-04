@@ -29,7 +29,22 @@ const MODULE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function parseSemver(v: string): [number, number, number] | null {
   const m = SEMVER_RE.exec(v);
   if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  const patch = Number(m[3]);
+  return [major, minor, patch].every(Number.isSafeInteger)
+    ? [major, minor, patch]
+    : null;
+}
+
+function compareSemver(
+  left: readonly [number, number, number],
+  right: readonly [number, number, number],
+): number {
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return left[index]! < right[index]! ? -1 : 1;
+  }
+  return 0;
 }
 
 export function satisfiesSemverRange(version: string, range: string): boolean {
@@ -37,19 +52,18 @@ export function satisfiesSemverRange(version: string, range: string): boolean {
   const m = RANGE_RE.exec(range);
   if (!v || !m) return false;
   const [, op, rMajS, rMinS, rPatS] = m;
-  const rMaj = Number(rMajS);
-  const rMin = Number(rMinS);
-  const rPat = Number(rPatS);
+  const r = parseSemver(`${rMajS}.${rMinS}.${rPatS}`);
+  if (!r) return false;
+  const [rMaj, rMin, rPat] = r;
   const [vMaj, vMin, vPat] = v;
+  const cmp = compareSemver(v, r);
 
-  const cmp =
-    vMaj !== rMaj ? vMaj - rMaj : vMin !== rMin ? vMin - rMin : vPat - rPat;
   if (cmp < 0) return false;
   if (!op) return cmp === 0;
   if (op === "~") return vMaj === rMaj && vMin === rMin;
-  // Caret `^`: compatible within major version (or minor if major === 0).
-  if (rMaj === 0) return vMaj === 0 && vMin === rMin;
-  return vMaj === rMaj;
+  if (rMaj !== 0) return vMaj === rMaj;
+  if (rMin !== 0) return vMaj === 0 && vMin === rMin;
+  return vMaj === 0 && vMin === 0 && vPat === rPat;
 }
 
 function isSafeRelativeEntrypoint(p: string): boolean {
