@@ -247,11 +247,11 @@ jobs:
           mkdir -p "${{ runner.temp }}/recovery"
           cp "${{ runner.temp }}/vibress-release-descriptor.json"* "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" "${{ runner.temp }}/SHA256SUMS" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"* "${{ runner.temp }}/recovery/"
       - name: Attest build provenance (release descriptor)
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/vibress-release-descriptor.json
       - name: Attest build provenance (CLI archive)
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip
       - name: Persist immutable signed asset set before external publication
