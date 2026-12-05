@@ -1814,8 +1814,8 @@ importers:
         specifier: workspace:*
         version: link:../studio-utils
       lexical:
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.54.0
+        version: 0.54.0(typescript@5.9.3)
       zod:
         specifier: ^4.6.6
         version: 4.6.7
@@ -1831,10 +1831,10 @@ importers:
     dependencies:
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.54.0(typescript@5.9.3))
       '@lexical/selection':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/utils':
         specifier: 0.52.0
         version: 0.52.0(typescript@5.9.3)
@@ -1842,8 +1842,8 @@ importers:
         specifier: workspace:*
         version: link:../studio-utils
       lexical:
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.54.0
+        version: 0.54.0(typescript@5.9.3)
       zod:
         specifier: ^4.6.6
         version: 4.6.7
@@ -1859,7 +1859,7 @@ importers:
     dependencies:
       '@lexical/html':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@vibress/studio-cards':
         specifier: workspace:*
         version: link:../studio-cards
@@ -1873,8 +1873,8 @@ importers:
         specifier: workspace:*
         version: link:../studio-utils
       lexical:
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.54.0
+        version: 0.54.0(typescript@5.9.3)
     devDependencies:
       '@types/react':
         specifier: ^18.3.31
@@ -1912,22 +1912,22 @@ importers:
     dependencies:
       '@lexical/code':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/link':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/list':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/markdown':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.54.0(typescript@5.9.3))
       '@lexical/table':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/utils':
         specifier: 0.52.0
         version: 0.52.0(typescript@5.9.3)
@@ -1938,8 +1938,8 @@ importers:
         specifier: workspace:*
         version: link:../studio-utils
       lexical:
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.54.0
+        version: 0.54.0(typescript@5.9.3)
     devDependencies:
       '@types/react':
         specifier: ^18.3.31
@@ -1968,34 +1968,34 @@ importers:
     dependencies:
       '@lexical/code':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/history':
         specifier: 0.52.0
         version: 0.52.0(typescript@5.9.3)
       '@lexical/html':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/link':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/list':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/markdown':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))
       '@lexical/react':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.32)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.32)
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.54.0(typescript@5.9.3))
       '@lexical/selection':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/table':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/utils':
         specifier: 0.52.0
         version: 0.52.0(typescript@5.9.3)
@@ -2033,8 +2033,8 @@ importers:
         specifier: workspace:*
         version: link:../studio-utils
       lexical:
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.54.0
+        version: 0.54.0(typescript@5.9.3)
       lucide-react:
         specifier: ^1.72.0
         version: 1.72.0(@types/react@18.3.31)(react@18.3.1)
@@ -2098,8 +2098,8 @@ importers:
         specifier: workspace:*
         version: link:../studio-nodes
       lexical:
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.54.0
+        version: 0.54.0(typescript@5.9.3)
     devDependencies:
       '@types/react':
         specifier: ^18.3.31
@@ -2134,10 +2134,10 @@ importers:
     dependencies:
       '@lexical/list':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.54.0(typescript@5.9.3))
       '@lexical/utils':
         specifier: 0.52.0
         version: 0.52.0(typescript@5.9.3)
@@ -2148,8 +2148,8 @@ importers:
         specifier: workspace:*
         version: link:../studio-nodes
       lexical:
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.54.0
+        version: 0.54.0(typescript@5.9.3)
     devDependencies:
       '@types/react':
         specifier: ^18.3.31
@@ -3483,6 +3483,14 @@ packages:
 
   '@lexical/internal@0.52.0':
     resolution: {integrity: sha512-Y7jKqeh4Irf/FwNmAqHIk3b05HpMsHv2RyWPQ8+M7FAdEbT9N2mksjc8ZUZ3tHqDMi7FNiLkjZN/DwbdekUb1g==}
+    peerDependencies:
+      typescript: '>=5.2'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
+  '@lexical/internal@0.54.0':
+    resolution: {integrity: sha512-Ff8khGK84sTcuFaRLB4A08sXFg26abucxHYK8ZBX4Biu3KqsqZrQ3K5LvAtRu1gTyeBTmXMcw9CwZ9bMoRRSNQ==}
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
@@ -6367,11 +6375,16 @@ packages:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
 
-  lexical@0.13.1:
-    resolution: {integrity: sha512-jaqRYzVEfBKbX4FwYpd/g+MyOjRaraAel0iQsTrwvx3hyN0bswUZuzb6H6nGlFSjcdrc77wKpyKwoWj4aUd+Bw==}
-
   lexical@0.52.0:
     resolution: {integrity: sha512-mePejqwCDaW0GR89IoofJTTlk/EiwwlGhbs1D8qOx/Iw6ieG5D3nh7PSPLv0Csia0UC58HpuV91DilJjqeAWSw==}
+    peerDependencies:
+      typescript: '>=5.2'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
+  lexical@0.54.0:
+    resolution: {integrity: sha512-yXOpv6g/XXxM1OPZHm0mdY3HQTmbDnrCZqvpGIaoACkVTt+jOK1dCMUxIHZFnHLDX1x2oUxzOHdT/wv4mzz5LQ==}
     peerDependencies:
       typescript: '>=5.2'
     peerDependenciesMeta:
@@ -9091,23 +9104,23 @@ snapshots:
 
   '@js-sdsl/ordered-map@4.4.2': {}
 
-  '@lexical/clipboard@0.13.1(lexical@0.13.1)':
+  '@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/html': 0.13.1(lexical@0.13.1)
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/html': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/list': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/selection': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/code@0.13.1(lexical@0.13.1)':
+  '@lexical/code@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
       prismjs: 1.30.0
 
-  '@lexical/dragon@0.13.1(lexical@0.13.1)':
+  '@lexical/dragon@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.54.0(typescript@5.9.3)
 
   '@lexical/extension@0.52.0(typescript@5.9.3)':
     dependencies:
@@ -9118,15 +9131,15 @@ snapshots:
     optionalDependencies:
       typescript: 5.9.3
 
-  '@lexical/hashtag@0.13.1(lexical@0.13.1)':
+  '@lexical/hashtag@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/history@0.13.1(lexical@0.13.1)':
+  '@lexical/history@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
   '@lexical/history@0.52.0(typescript@5.9.3)':
     dependencies:
@@ -9136,102 +9149,106 @@ snapshots:
     optionalDependencies:
       typescript: 5.9.3
 
-  '@lexical/html@0.13.1(lexical@0.13.1)':
+  '@lexical/html@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/selection': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
   '@lexical/internal@0.52.0(typescript@5.9.3)':
     optionalDependencies:
       typescript: 5.9.3
 
-  '@lexical/link@0.13.1(lexical@0.13.1)':
-    dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+  '@lexical/internal@0.54.0(typescript@5.9.3)':
+    optionalDependencies:
+      typescript: 5.9.3
 
-  '@lexical/list@0.13.1(lexical@0.13.1)':
+  '@lexical/link@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/mark@0.13.1(lexical@0.13.1)':
+  '@lexical/list@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/markdown@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(lexical@0.13.1)':
+  '@lexical/mark@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/code': 0.13.1(lexical@0.13.1)
-      '@lexical/link': 0.13.1(lexical@0.13.1)
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/text': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
+
+  '@lexical/markdown@0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))':
+    dependencies:
+      '@lexical/code': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/link': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/list': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/text': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
     transitivePeerDependencies:
       - '@lexical/clipboard'
       - '@lexical/selection'
 
-  '@lexical/offset@0.13.1(lexical@0.13.1)':
+  '@lexical/offset@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/overflow@0.13.1(lexical@0.13.1)':
+  '@lexical/overflow@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/plain-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)':
+  '@lexical/plain-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/clipboard': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/clipboard': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/selection': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/react@0.13.1(lexical@0.13.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.32)':
+  '@lexical/react@0.13.1(lexical@0.54.0(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.32)':
     dependencies:
-      '@lexical/clipboard': 0.13.1(lexical@0.13.1)
-      '@lexical/code': 0.13.1(lexical@0.13.1)
-      '@lexical/dragon': 0.13.1(lexical@0.13.1)
-      '@lexical/hashtag': 0.13.1(lexical@0.13.1)
-      '@lexical/history': 0.13.1(lexical@0.13.1)
-      '@lexical/link': 0.13.1(lexical@0.13.1)
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/mark': 0.13.1(lexical@0.13.1)
-      '@lexical/markdown': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/overflow': 0.13.1(lexical@0.13.1)
-      '@lexical/plain-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/table': 0.13.1(lexical@0.13.1)
-      '@lexical/text': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      '@lexical/yjs': 0.13.1(lexical@0.13.1)(yjs@13.6.32)
-      lexical: 0.13.1
+      '@lexical/clipboard': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/code': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/dragon': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/hashtag': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/history': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/link': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/list': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/mark': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/markdown': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/overflow': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/plain-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/selection': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/table': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/text': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/yjs': 0.13.1(lexical@0.54.0(typescript@5.9.3))(yjs@13.6.32)
+      lexical: 0.54.0(typescript@5.9.3)
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       react-error-boundary: 3.1.4(react@18.3.1)
     transitivePeerDependencies:
       - yjs
 
-  '@lexical/rich-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)':
+  '@lexical/rich-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.13.1(lexical@0.54.0(typescript@5.9.3)))(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/clipboard': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/clipboard': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/selection': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/rich-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.13.1)':
+  '@lexical/rich-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3)))(@lexical/utils@0.52.0(typescript@5.9.3))(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/clipboard': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
+      '@lexical/clipboard': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/selection': 0.13.1(lexical@0.54.0(typescript@5.9.3))
       '@lexical/utils': 0.52.0(typescript@5.9.3)
-      lexical: 0.13.1
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/selection@0.13.1(lexical@0.13.1)':
+  '@lexical/selection@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.54.0(typescript@5.9.3)
 
   '@lexical/selection@0.52.0(typescript@5.9.3)':
     dependencies:
@@ -9240,21 +9257,21 @@ snapshots:
     optionalDependencies:
       typescript: 5.9.3
 
-  '@lexical/table@0.13.1(lexical@0.13.1)':
+  '@lexical/table@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/text@0.13.1(lexical@0.13.1)':
+  '@lexical/text@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.54.0(typescript@5.9.3)
 
-  '@lexical/utils@0.13.1(lexical@0.13.1)':
+  '@lexical/utils@0.13.1(lexical@0.54.0(typescript@5.9.3))':
     dependencies:
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/table': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/list': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/selection': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      '@lexical/table': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
 
   '@lexical/utils@0.52.0(typescript@5.9.3)':
     dependencies:
@@ -9264,10 +9281,10 @@ snapshots:
     optionalDependencies:
       typescript: 5.9.3
 
-  '@lexical/yjs@0.13.1(lexical@0.13.1)(yjs@13.6.32)':
+  '@lexical/yjs@0.13.1(lexical@0.54.0(typescript@5.9.3))(yjs@13.6.32)':
     dependencies:
-      '@lexical/offset': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/offset': 0.13.1(lexical@0.54.0(typescript@5.9.3))
+      lexical: 0.54.0(typescript@5.9.3)
       yjs: 13.6.32
 
   '@lexical/yjs@0.52.0(typescript@5.9.3)(yjs@13.6.32)':
@@ -12379,11 +12396,15 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  lexical@0.13.1: {}
-
   lexical@0.52.0(typescript@5.9.3):
     dependencies:
       '@lexical/internal': 0.52.0(typescript@5.9.3)
+    optionalDependencies:
+      typescript: 5.9.3
+
+  lexical@0.54.0(typescript@5.9.3):
+    dependencies:
+      '@lexical/internal': 0.54.0(typescript@5.9.3)
     optionalDependencies:
       typescript: 5.9.3
 
