@@ -107,6 +107,13 @@ jobs:
             mc mb local/vibress-test-bucket-b --ignore-existing
           '
 
+      - name: Generate disposable test encryption key
+        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
+        run: |
+          key="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          printf 'VIBRESS_ENCRYPTION_KEY=%s\n' "$key" >> "$GITHUB_ENV"
+
       - name: Checkout pinned LMS repository
         if: always() && !cancelled()
         uses: actions/checkout@v7.0.1
