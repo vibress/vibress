@@ -760,9 +760,9 @@
         "A10",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "5c79f9bb23797f37f3432ae6bf4cf3740dd886c2",
@@ -814,7 +814,8 @@
         "url": null
       },
       "blockers": [
-        "A2/G6 public packaging decision blocks DX-08; no real first-user trial has been executed."
+        "A2/G6 public packaging decision blocks DX-08; no real first-user trial has been executed.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -826,9 +827,9 @@
       "owners": [
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -869,7 +870,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E02",
@@ -881,9 +884,9 @@
         "A07",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -924,7 +927,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E03",
@@ -936,9 +941,9 @@
         "A07",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -979,7 +984,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E04",
@@ -991,9 +998,9 @@
         "A07",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1034,7 +1041,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E05",
@@ -1046,9 +1055,9 @@
         "A07",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1089,7 +1098,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E06",
@@ -1101,9 +1112,9 @@
         "A07",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1144,7 +1155,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E07",
@@ -1156,9 +1169,9 @@
         "A07",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1199,7 +1212,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E08",
@@ -1211,9 +1226,9 @@
         "A05",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1254,7 +1269,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E09",
@@ -1266,9 +1283,9 @@
         "A10",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "a37f4b3326e2cb829879e148dce21e3b8e271a1a",
@@ -1315,7 +1332,8 @@
         "url": null
       },
       "blockers": [
-        "A2/G6 package publication decision; no server, database or production hosting was enabled."
+        "A2/G6 package publication decision; no server, database or production hosting was enabled.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -1329,9 +1347,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1372,7 +1390,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E01",
@@ -1383,9 +1403,9 @@
       "owners": [
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1470,7 +1490,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E02",
@@ -1482,9 +1504,9 @@
         "A03",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1577,7 +1599,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E03",
@@ -2025,9 +2049,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -2123,7 +2147,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E08",
@@ -2135,9 +2161,9 @@
         "A02",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -2232,7 +2258,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E09",
@@ -2445,9 +2473,9 @@
         "A05",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "a37f4b3326e2cb829879e148dce21e3b8e271a1a",
@@ -2542,7 +2570,8 @@
         "url": null
       },
       "blockers": [
-        "Destructive SQL/S3/queue deletion, progress journal, durable tombstone, legal-hold release and backup retention obligations remain unimplemented and governance-gated; no owner approval or independent review."
+        "Destructive SQL/S3/queue deletion, progress journal, durable tombstone, legal-hold release and backup retention obligations remain unimplemented and governance-gated; no owner approval or independent review.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -2756,9 +2785,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -2864,7 +2893,8 @@
         "url": null
       },
       "blockers": [
-        "Technical key-rotation, retention/tombstone, and API->outbox->Worker Probe 8 implemented and locally tested; independent Agent 06 recertification and human governance authorizations remain PENDING."
+        "Technical key-rotation, retention/tombstone, and API->outbox->Worker Probe 8 implemented and locally tested; independent Agent 06 recertification and human governance authorizations remain PENDING.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -3480,9 +3510,9 @@
         "A08",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3521,7 +3551,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E02",
@@ -3533,9 +3565,9 @@
         "A08",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3573,7 +3605,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E03",
@@ -3585,9 +3619,9 @@
         "A08",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3625,7 +3659,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E04",
@@ -3636,9 +3672,9 @@
       "owners": [
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3676,7 +3712,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E05",
@@ -3689,9 +3727,9 @@
         "A05",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3723,7 +3761,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E06",
@@ -3735,9 +3775,9 @@
         "A07",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3768,7 +3808,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E07",
@@ -3780,9 +3822,9 @@
         "A08",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3813,7 +3855,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E08",
@@ -3826,9 +3870,9 @@
         "A05",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3860,7 +3904,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E09",
@@ -3873,9 +3919,9 @@
         "A08",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -3910,7 +3956,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E10",
@@ -3923,9 +3971,9 @@
         "A03",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3957,7 +4005,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E01",
@@ -3969,9 +4019,9 @@
         "A09",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
+      "assessment": "PARTIAL",
       "executionStatus": "IN_PROGRESS",
-      "scope": "RESTRICTED",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
@@ -4035,7 +4085,8 @@
       "blockers": [
         "Separate independent architecture/security review of the ownership, durable release contract, and current deployment-identity startup integration is pending; the historical PR #219 review applies only to its recorded earlier SHA.",
         "Rolling mixed-binary replica admission and cross-install runtime behavior remain unverified; the tested stale API/Worker replica cases compare configuration digest, not independent artifact provenance.",
-        "Complete cross-install runtime, production workload, recovery, and release acceptance remain unperformed. Production Unified Manifest v2 execution remains test-only guarded and unauthorized; M05-E01 remains IN_PROGRESS and no Epic closure is claimed."
+        "Complete cross-install runtime, production workload, recovery, and release acceptance remain unperformed. Production Unified Manifest v2 execution remains test-only guarded and unauthorized; M05-E01 remains IN_PROGRESS and no Epic closure is claimed.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -4048,9 +4099,9 @@
         "A09",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4102,7 +4153,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E03",
@@ -4114,9 +4167,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4148,7 +4201,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E04",
@@ -4161,9 +4216,9 @@
         "A03",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4195,7 +4250,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E05",
@@ -4207,9 +4264,9 @@
         "A09",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4240,7 +4297,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E06",
@@ -4252,9 +4311,9 @@
         "A09",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4285,7 +4344,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E07",
@@ -4298,9 +4359,9 @@
         "A09",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4332,7 +4393,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E08",
@@ -4344,9 +4407,9 @@
         "A10",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4377,7 +4440,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E09",
@@ -4389,9 +4454,9 @@
         "A09",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4423,7 +4488,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E10",
@@ -4435,9 +4502,9 @@
         "A09",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4469,7 +4536,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E11",
@@ -4482,9 +4551,9 @@
         "A09",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4516,7 +4585,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E01",
@@ -4528,9 +4599,9 @@
         "A09",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4562,7 +4633,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E02",
@@ -4573,9 +4646,9 @@
       "owners": [
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4607,7 +4680,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E03",
@@ -4619,9 +4694,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -4659,7 +4734,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E04",
@@ -4672,9 +4749,9 @@
         "A05",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -4710,7 +4787,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E05",
@@ -4722,9 +4801,9 @@
         "A09",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4756,7 +4835,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E06",
@@ -4768,9 +4849,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4802,7 +4883,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E07",
@@ -4815,9 +4898,9 @@
         "A09",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4849,7 +4932,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E08",
@@ -4861,9 +4946,9 @@
         "A09",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4895,7 +4980,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E09",
@@ -4907,9 +4994,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -4945,7 +5032,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E10",
@@ -4958,9 +5047,9 @@
         "A05",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4992,7 +5081,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E01",
@@ -5003,9 +5094,9 @@
       "owners": [
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5035,7 +5126,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E02",
@@ -5047,9 +5140,9 @@
         "A10",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5083,7 +5176,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E03",
@@ -5095,9 +5190,9 @@
         "A10",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5127,7 +5222,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E04",
@@ -5139,9 +5236,9 @@
         "A10",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5176,7 +5273,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E05",
@@ -5292,9 +5391,9 @@
         "A10",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5324,7 +5423,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E08",
@@ -5442,9 +5543,9 @@
         "A08",
         "A10"
       ],
-      "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -5486,7 +5587,8 @@
         "url": null
       },
       "blockers": [
-        "EXECUTABLE_P02_GAP: authenticated standalone CRM CRUD/custom action and a real tenant-scoped Worker path are not demonstrated; existing test route is mock-only."
+        "EXECUTABLE_P02_GAP: authenticated standalone CRM CRUD/custom action and a real tenant-scoped Worker path are not demonstrated; existing test route is mock-only.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -5599,9 +5701,9 @@
         "A07",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5633,7 +5735,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E03",
@@ -5646,7 +5750,7 @@
         "A11"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -5687,7 +5791,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E04",
@@ -5700,7 +5806,7 @@
         "A04"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -5740,7 +5846,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E05",
@@ -5752,9 +5860,9 @@
         "A03",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5784,7 +5892,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E06",
@@ -5797,7 +5907,7 @@
         "A10"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -5834,7 +5944,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E07",
@@ -5993,7 +6105,7 @@
         "A05"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -6029,7 +6141,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E11",
@@ -6043,9 +6157,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6075,7 +6189,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E12",
@@ -6089,7 +6205,7 @@
         "A09"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -6128,7 +6244,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E01",
@@ -6140,9 +6258,9 @@
         "A12",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6172,7 +6290,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E02",
@@ -6184,9 +6304,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6216,7 +6336,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E03",
@@ -6228,9 +6350,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6266,7 +6388,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E04",
@@ -6278,9 +6402,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6316,7 +6440,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E05",
@@ -6328,9 +6454,9 @@
         "A12",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6367,7 +6493,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E06",
@@ -6379,9 +6507,9 @@
         "A12",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6411,7 +6539,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E07",
@@ -6424,9 +6554,9 @@
         "A08",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6462,7 +6592,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E08",
@@ -6474,9 +6606,9 @@
         "A12",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6506,7 +6638,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E09",
@@ -6519,9 +6653,9 @@
         "A05",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6551,7 +6685,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E01",
@@ -6563,9 +6699,9 @@
         "A12",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6596,7 +6732,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E02",
@@ -6608,9 +6746,9 @@
         "A12",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6641,7 +6779,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E03",
@@ -6653,9 +6793,9 @@
         "A10",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6686,7 +6826,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E04",
@@ -6698,9 +6840,9 @@
         "A05",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6731,7 +6873,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E05",
@@ -6744,9 +6888,9 @@
         "A04",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6777,7 +6921,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E06",
@@ -6894,9 +7040,9 @@
         "A05",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6927,7 +7073,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E09",
@@ -6940,9 +7088,9 @@
         "A05",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6973,7 +7121,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E01",
@@ -6985,9 +7135,9 @@
         "A12",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7017,7 +7167,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E02",
@@ -7029,9 +7181,9 @@
         "A04",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7061,7 +7213,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E03",
@@ -7073,9 +7227,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7105,7 +7259,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E04",
@@ -7117,9 +7273,9 @@
         "A04",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7149,7 +7305,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E05",
@@ -7261,9 +7419,9 @@
         "A12",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7294,7 +7452,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E08",
@@ -7307,9 +7467,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7339,7 +7499,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E09",
@@ -7351,9 +7513,9 @@
         "A04",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7383,7 +7545,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E10",
@@ -7395,9 +7559,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7428,7 +7592,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E11",
@@ -7441,9 +7607,9 @@
         "A05",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7474,7 +7640,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E01",
@@ -7486,9 +7654,9 @@
         "A09",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7519,7 +7687,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E02",
@@ -7531,9 +7701,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7564,7 +7734,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E03",
@@ -7576,9 +7748,9 @@
         "A09",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7609,7 +7781,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E04",
@@ -7621,9 +7795,9 @@
         "A03",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7654,7 +7828,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E05",
@@ -7814,9 +7990,9 @@
         "A04",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7847,7 +8023,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E09",
