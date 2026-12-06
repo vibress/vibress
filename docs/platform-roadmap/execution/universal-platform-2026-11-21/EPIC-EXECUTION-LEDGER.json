@@ -3974,7 +3974,7 @@
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
-        "codeSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+        "codeSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
         "pullRequest": null,
         "branch": "readiness/production-go"
       },
@@ -3982,7 +3982,11 @@
         "sourcePaths": [
           "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
           "packages/database/src/schema/platform-unified-plugin-releases.ts",
+          "packages/database/src/platform-deployment-verification.ts",
+          "packages/database/src/platform-deployment-verifier.ts",
+          "packages/database/src/runtime-role.ts",
           "packages/domains/plugins/src/application/unified-module-installation.ts",
+          "packages/domains/plugins/src/application/unified-module-deployment.ts",
           "packages/domains/plugins/src/infrastructure/unified-module-release-repository.ts",
           "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
           "packages/domains/plugins/src/application/trusted-release-attestation.ts",
@@ -3993,7 +3997,10 @@
           "apps/worker/src/processors/plugin-event-worker.ts",
           "packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
           "tests/integration/m05-e01-runtime.test.ts",
-          "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts"
+          "tests/integration/m05-e01-deployment-identity.test.ts",
+          "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
+          "packages/database/src/__tests__/runtime-role.test.ts",
+          "docs/platform-roadmap/execution/PLATFORM-BOOT-REGISTRY-RUNBOOK.md"
         ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
@@ -4001,14 +4008,15 @@
           "tests/integration/m04-m05-m06-runtime.test.ts",
           "M05-E01 installation ownership and durable release state (PostgreSQL)",
           "M05-E01 signed unified module through API and BullMQ Worker composition",
+          "M05-E01 normal API/Worker startup resolves signed-v2 installation identity and denies stale identity",
           "TrustedExternalPluginHost verifies current durable release before import and handler execution"
         ],
         "ciRunUrls": [],
         "notes": [
-          "Implementation candidate f1880ece7297fbd326ed19d2bb7a02a501e4bfe4 (tree f68d16db4a5838f9dd9bf4d1958618dbd07ea621): API and Worker host composition now rechecks the signed lockfile, installed bytes, authoritative installation owner, persisted approval, and audit state before import and exported-handler execution. Unified v2 remains disabled without explicit deployment identity.",
+          "Current bounded implementation candidate 1f72a2cda4bf1b09de30d0625587a5281c0fc439 (tree 491da890cdb1c3b8b4c4e2861acac2171be98ee8) wires the normal API and Worker startup paths through a shared signed-v2 deployment resolver. It checks the fixed core application registration, installation owner/environment/digest, verifier/runtime database identity, and effective read-only runtime privileges. The verifier URL is removed from process.env before plugin code can be imported. Earlier release-admission work remains in f1880ece7297fbd326ed19d2bb7a02a501e4bfe4.",
           "Bounded PostgreSQL 16.16/Redis runtime suite passed 6 files / 62 tests, including actual signed ESM evaluation, API public HTTP route, BullMQ Worker event execution, Worker reconstruction, child-process API restart, tampered bytes, signer/approval revocation, altered manifest, persisted-state disagreement, missing/wrong/ambiguous ownership, and stale queued release denial. This is disposable test evidence only.",
           "The historical PR #219 review/merge applies to the earlier 77f3e3d5e43eff9b8f9280a0543652e05df5684b candidate only. The f1880ece candidate has no PR, merge, or current independent Agent 06 review.",
-          "The runtime admission path is deliberately guarded to NODE_ENV=test, VIBRESS_DISPOSABLE_ONLY=true, exact database m05_e01_disposable on PostgreSQL 16.16, isolated loopback Redis port 56379, and VIBRESS_M05_E01_RUNTIME_EXECUTION=1. Production activation remains unauthorized; no production runtime or reliability acceptance is claimed."
+          "The runtime admission path is deliberately guarded to NODE_ENV=test, VIBRESS_DISPOSABLE_ONLY=true, exact database m05_e01_disposable on PostgreSQL 16.16, isolated loopback Redis port 56379, and VIBRESS_M05_E01_RUNTIME_EXECUTION=1. The current bounded suite passed 10 files / 173 tests, including actual API and Worker startup under production-shaped disposable configuration and stale-identity rejection. Registry equality with a pipeline-supplied digest is not independent cryptographic artifact provenance. Production activation remains disabled and unauthorized; no production workload, reliability, or release acceptance is claimed."
         ]
       },
       "independentReview": {
@@ -4025,9 +4033,9 @@
         "url": null
       },
       "blockers": [
-        "Separate independent architecture/security review of the new ownership and durable release contract and this runtime integration is pending.",
-        "Production API/Worker startup has no approved authoritative UnifiedModuleDeploymentConfig source; normal constructors remain fail-closed and runtime activation is not enabled.",
-        "Complete cross-install runtime, production workload, recovery, and release acceptance remain unperformed; M05-E01 remains IN_PROGRESS and no Epic closure is claimed."
+        "Separate independent architecture/security review of the ownership, durable release contract, and current deployment-identity startup integration is pending; the historical PR #219 review applies only to its recorded earlier SHA.",
+        "Rolling mixed-binary replica admission and cross-install runtime behavior remain unverified; the tested stale API/Worker replica cases compare configuration digest, not independent artifact provenance.",
+        "Complete cross-install runtime, production workload, recovery, and release acceptance remain unperformed. Production Unified Manifest v2 execution remains test-only guarded and unauthorized; M05-E01 remains IN_PROGRESS and no Epic closure is claimed."
       ]
     },
     {

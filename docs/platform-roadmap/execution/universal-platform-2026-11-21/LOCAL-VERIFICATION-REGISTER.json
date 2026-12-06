@@ -762,6 +762,104 @@
       "exitCode": 0,
       "counts": {"0061Sha256": "ac89cba8e5d7a740202783e2502db76f95e3fa2eabde0916e8f9feacc7dd569f", "0065Sha256": "3b9b93fdc116ba32919bb36a1a7d74e8724885a0845aa5b2b9372de2bcea3590"},
       "notes": "Both files compare byte-for-byte with origin/main; neither protected migration was changed."
+    },
+    {
+      "id": "M05-E01-IDENTITY-SUITE-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 m05_e01_disposable at 127.0.0.1:56381, isolated Redis 127.0.0.1:56379",
+      "command": "NODE_ENV=test VIBRESS_DISPOSABLE_ONLY=true VIBRESS_M05_E01_RUNTIME_EXECUTION=1 AG02_DISPOSABLE_PG_CONFIRMED=1 DATABASE_URL=<disposable-owner> VIBRESS_DISPOSABLE_RUNTIME_DATABASE_URL=<vibress_app> VIBRESS_DISPOSABLE_WORKER_DATABASE_URL=<vibress_worker> PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL=<read-only-verifier> REDIS_URL=redis://127.0.0.1:56379 pnpm exec vitest run --config vitest.m05-e01.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 10, "testsPassed": 173, "testsFailed": 0},
+      "evidence": "vitest.m05-e01.config.ts",
+      "notes": "Covers existing signed-module admission/reconciliation plus API and Worker startup under production-shaped disposable settings; verifies app/worker roles are read-only on identity registries, the separate verifier is safe, missing/mismatched/unreachable identity is denied, stale API/Worker replicas fail startup, and legacy/bundled behavior remains. No production activation or independent artifact provenance is established. Disposable PostgreSQL and Redis containers were stopped after the run."
+    },
+    {
+      "id": "M05-E01-MIGRATION-VERIFIER-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 m05_e01_disposable",
+      "command": "POSTGRES_APP_PASSWORD=<disposable> POSTGRES_WORKER_PASSWORD=<disposable> POSTGRES_PLATFORM_VERIFIER_PASSWORD=<disposable> pnpm --filter @vibress/database db:migrate",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"runtimeRolesProvisioned": 2, "verifierRoleProvisionedAndAsserted": 1, "migrationsApplied": 0},
+      "notes": "Re-applied runtime-role policy and provisioned/asserted the read-only verifier after migrations were already current. The later epoch-format adjustment affects only runtime identity comparison, not this migration command."
+    },
+    {
+      "id": "M05-E01-TYPECHECK-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"projects": 76, "failures": 0, "cachedTasks": 20}
+    },
+    {
+      "id": "M05-E01-LINT-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm lint",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"errors": 0},
+      "notes": "Repository lint completed with existing warnings; changed packages also linted with 0 errors."
+    },
+    {
+      "id": "M05-E01-BUILD-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm build",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"workspaceProjects": 77, "failures": 0},
+      "notes": "Existing Vite large-chunk and config-loader warnings remain; all builds completed."
+    },
+    {
+      "id": "M05-E01-REPOSITORY-GATES-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:explicit-any && pnpm verify:execution-traceability && pnpm verify:pg-security-inventory && pnpm verify:repository-inventory && pnpm verify:sdk-compatibility && pnpm verify:cms-compatibility && pnpm docs:validate-links",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"explicitAny": 193, "explicitAnyMaximum": 220, "totalEpics": 140, "formallyClosed": 0, "pgMigrations": 74, "repositoryBoundaryViolations": 0, "sdkErrors": 0, "cmsDimensions": 12, "brokenDocLinks": 0},
+      "notes": "Repository and PostgreSQL inventory JSON were refreshed and validators passed. Inventory still reports no publishable package."
+    },
+    {
+      "id": "M05-E01-COMPOSE-CONFIG-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Docker Compose local config validation; disposable placeholder values only",
+      "command": "docker compose -f compose.prod.yml config --quiet",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "Parsed production Compose configuration only; no service was started or deployed."
+    },
+    {
+      "id": "M05-E01-AUDIT-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm audit --prod --audit-level high",
+      "result": "FAIL",
+      "exitCode": 1,
+      "counts": {"high": 1, "low": 1},
+      "notes": "Existing transitive cross-spawn high advisory (>=7.0.0 <7.1.1) via packages__security>argon2>cross-env>cross-spawn; dependency remediation was not included in this bounded change."
+    },
+    {
+      "id": "M05-E01-UNIT-COMMAND-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0; no explicit disposable DATABASE_URL selected",
+      "command": "pnpm test:unit",
+      "result": "BLOCKED_ENVIRONMENT",
+      "exitCode": 1,
+      "counts": {"testsRun": 0},
+      "notes": "Global setup failed PostgreSQL password authentication before migrations or test files ran. No successful DB connection or migration occurred; the bounded M05-E01 config passed separately."
     }
   ],
   "independentSessions": [
