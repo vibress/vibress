@@ -512,6 +512,13 @@
       "when": 1796340000002,
       "tag": "0073_platform_installation_tenant_bindings",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796340000003,
+      "tag": "0074_plugin_unified_module_release_ownership",
+      "breakpoints": true
     }
   ]
 }

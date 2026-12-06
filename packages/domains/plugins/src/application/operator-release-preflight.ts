@@ -32,9 +32,9 @@ export interface VerifiedExternalRelease {
 
 /** Before enabling a newly deployed release, verify every final byte on
  * this replica. No import/activate/eval occurs during this preflight. */
-export async function verifyTrustedPluginRelease(
+export async function verifyTrustedPluginReleaseSnapshot(
   lockfilePath: string,
-): Promise<readonly VerifiedExternalRelease[]> {
+): Promise<{ readonly signedLockfileSha256: string; readonly releases: readonly VerifiedExternalRelease[] }> {
   // Preserve the existing operator CLI error contract while the shared reader
   // independently rechecks bytes, signature, and size before admission.
   if (!path.isAbsolute(lockfilePath)) throw new Error("INVALID_LOCKFILE_PATH");
@@ -42,7 +42,7 @@ export async function verifyTrustedPluginRelease(
   if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_LOCKFILE_BYTES) {
     throw new Error("INVALID_LOCKFILE");
   }
-  const { lockfile, signatureVerified } =
+  const { lockfile, lockfileSha256, signatureVerified } =
     await readTrustedPluginLockfileWithVerification(lockfilePath);
   const admitted = parseTrustedPluginLockfile(lockfile);
   if ([...admitted.values()].some((plugin) => plugin.unifiedManifest !== undefined) &&
@@ -136,5 +136,11 @@ export async function verifyTrustedPluginRelease(
       adminViewCount: approved.adminUiAssets.length,
     });
   }
-  return result;
+  return { signedLockfileSha256: lockfileSha256, releases: result };
+}
+
+export async function verifyTrustedPluginRelease(
+  lockfilePath: string,
+): Promise<readonly VerifiedExternalRelease[]> {
+  return (await verifyTrustedPluginReleaseSnapshot(lockfilePath)).releases;
 }

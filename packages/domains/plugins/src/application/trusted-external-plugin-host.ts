@@ -446,6 +446,14 @@ export class TrustedExternalPluginHost {
         "Unified module admission requires a signed operator lockfile",
       );
     }
+    if (installed.unifiedManifest !== undefined) {
+      // Keep v2 execution closed until persisted installation ownership and
+      // current-release reconciliation are wired through API and Worker.
+      throw new PluginDomainError(
+        "UNIFIED_MODULE_RECONCILIATION_REQUIRED",
+        "Unified module execution requires authoritative installation and durable release reconciliation",
+      );
+    }
     // Revalidate the release admitted before loading: even a newly signed
     // replacement must never evaluate ESM code before the restart guard.
     if (expectedReleaseKey !== undefined &&

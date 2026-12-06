@@ -1438,7 +1438,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 43,
+      "exportCount": 46,
       "nxTags": [
         "type:domain"
       ],
@@ -1819,11 +1819,11 @@
     ]
   },
   "migrations": {
-    "count": 73,
-    "journalEntries": 73,
-    "latestTag": "0073_platform_installation_tenant_bindings",
-    "journalLatestTag": "0073_platform_installation_tenant_bindings",
-    "digest": "2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0",
+    "count": 74,
+    "journalEntries": 74,
+    "latestTag": "0074_plugin_unified_module_release_ownership",
+    "journalLatestTag": "0074_plugin_unified_module_release_ownership",
+    "digest": "0755b592b1fb987cf40361860ebacf6b53b954f8fa7abbd8795c89738d5efa76",
     "journalFileMissingTags": [],
     "journalFileExtraTags": [],
     "files": [
@@ -2191,6 +2191,11 @@
         "name": "0073_platform_installation_tenant_bindings.sql",
         "bytes": 4910,
         "sha256": "579601c8303e7266b627124e7487235ce622a2f90b0616d641f0e8472f004084"
+      },
+      {
+        "name": "0074_plugin_unified_module_release_ownership.sql",
+        "bytes": 7904,
+        "sha256": "f683608e1fcaef47844cb11cb06569debf56b578755beb3cee9a0074476e9e1a"
       }
     ]
   },
@@ -2499,7 +2504,7 @@
     {
       "packageName": "@vibress/plugins",
       "entryKind": "typescript-source",
-      "exportCount": 43
+      "exportCount": 46
     },
     {
       "packageName": "@vibress/posts",

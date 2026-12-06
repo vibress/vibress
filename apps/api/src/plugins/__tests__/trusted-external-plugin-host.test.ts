@@ -4,6 +4,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile, symlink } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { SDK_VERSION } from "@vibress/plugin-sdk";
+import { PLATFORM_KERNEL_VERSION } from "@vibress/platform-kernel";
+import { CANONICAL_SCHEMA_VERSION } from "@vibress/schema-engine";
 import { pluginPhysicalModelDigest, type Plugin } from "@vibress/plugins";
 import { TrustedExternalPluginHost, parseTrustedPluginLockfile } from "../trusted-external-plugin-host";
 
@@ -207,6 +209,54 @@ describe("TrustedExternalPluginHost", () => {
       expect(() => parseTrustedPluginLockfile({
         schemaVersion: 1, plugins: [{ ...entry, release }],
       })).toThrow();
+    }
+  });
+
+  it("keeps signed unified modules closed until durable installation reconciliation", async () => {
+    const f = await fixture();
+    const marker = "__unreconciledUnifiedModuleExecuted";
+    const source = `globalThis.${marker} = true; export default { async activate() {} };`;
+    await writeFile(f.moduleFile, source);
+    const lockBytes = Buffer.from(JSON.stringify({
+      schemaVersion: 1,
+      plugins: [{
+        manifest,
+        sha256: createHash("sha256").update(source).digest("hex"),
+        unifiedManifest: {
+          manifestVersion: 2,
+          id: manifest.id,
+          name: manifest.name,
+          version: manifest.version,
+          apiVersion: `^${SDK_VERSION}`,
+          entrypoint: manifest.entrypoint,
+          dependencies: [],
+          provides: { capabilities: manifest.capabilities, resources: [], apis: [], events: [] },
+          requires: { capabilities: [], events: [] },
+          permissions: [], jobs: [], admin: [], migrations: [], trustTier: "trusted",
+          compatibility: {
+            host: `^${PLATFORM_KERNEL_VERSION}`,
+            sdk: `^${SDK_VERSION}`,
+            schema: { minimum: CANONICAL_SCHEMA_VERSION, maximum: CANONICAL_SCHEMA_VERSION },
+          },
+        },
+      }],
+    }));
+    await writeFile(f.lockfile, lockBytes);
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const keyPath = path.join(f.dir, "unified.pub");
+    const signaturePath = path.join(f.dir, "unified.sig");
+    await writeFile(keyPath, publicKey.export({ format: "pem", type: "spki" }));
+    await writeFile(signaturePath, sign(null, lockBytes, privateKey).toString("base64") + "\n");
+    vi.stubEnv("VIBRESS_TRUSTED_PLUGIN_REQUIRE_SIGNATURE", "1");
+    vi.stubEnv("VIBRESS_TRUSTED_PLUGIN_PUBLIC_KEY_FILE", keyPath);
+    vi.stubEnv("VIBRESS_TRUSTED_PLUGIN_SIGNATURE_FILE", signaturePath);
+
+    try {
+      await expect(new TrustedExternalPluginHost(f.lockfile).loadModule(plugin()))
+        .rejects.toMatchObject({ code: "UNIFIED_MODULE_RECONCILIATION_REQUIRED" });
+      expect((globalThis as Record<string, unknown>)[marker]).toBeUndefined();
+    } finally {
+      delete (globalThis as Record<string, unknown>)[marker];
     }
   });
 

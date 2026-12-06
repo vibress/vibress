@@ -15,8 +15,8 @@
 - Packages: 71
 - Private packages: 71
 - Packages with a build script: 40
-- Migrations: 73 (journal 73, latest 0073_platform_installation_tenant_bindings)
-- Migration digest: `2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0`
+- Migrations: 74 (journal 74, latest 0074_plugin_unified_module_release_ownership)
+- Migration digest: `0755b592b1fb987cf40361860ebacf6b53b954f8fa7abbd8795c89738d5efa76`
 - Boundary violations: 0
 - Database roles: vibress_platform_app, vibress_platform_reader, vibress_platform_verifier
 - Epic ledger: 140 Epics, 0 formally closed
@@ -86,7 +86,7 @@
 | @vibress/pages | typescript-source | 4 |
 | @vibress/permissions | typescript-source | 4 |
 | @vibress/plans | typescript-source | 4 |
-| @vibress/plugins | typescript-source | 43 |
+| @vibress/plugins | typescript-source | 46 |
 | @vibress/posts | typescript-source | 5 |
 | @vibress/products | typescript-source | 4 |
 | @vibress/recommendations | typescript-source | 4 |
