@@ -113,8 +113,10 @@ import {
   DrizzlePluginPublicationStateRepository,
   DrizzlePluginPublicationSettingRepository,
   PluginsService,
+  type UnifiedModuleDeploymentConfig,
 } from "@vibress/plugins";
 import { BundledPluginHost } from "./plugins/plugin-host";
+import { TrustedExternalPluginHost } from "./plugins/trusted-external-plugin-host";
 import {
   NativeImportProcessor,
   NativeExportCollector,
@@ -343,13 +345,19 @@ export const webhooksService = new WebhooksService(
   },
 );
 
-export let pluginsService = new PluginsService(
-  new DrizzlePluginRepository(),
-  new DrizzlePluginSettingRepository(),
-  new BundledPluginHost(),
-  new DrizzlePluginPublicationStateRepository(),
-  new DrizzlePluginPublicationSettingRepository(),
-);
+export function createPluginsService(
+  unifiedModuleDeployment?: UnifiedModuleDeploymentConfig,
+): PluginsService {
+  return new PluginsService(
+    new DrizzlePluginRepository(),
+    new DrizzlePluginSettingRepository(),
+    new BundledPluginHost(new TrustedExternalPluginHost(undefined, unifiedModuleDeployment)),
+    new DrizzlePluginPublicationStateRepository(),
+    new DrizzlePluginPublicationSettingRepository(),
+  );
+}
+
+export let pluginsService = createPluginsService();
 
 export function setPluginsService(service: PluginsService): void {
   pluginsService = service;

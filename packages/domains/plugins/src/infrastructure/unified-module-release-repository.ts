@@ -7,6 +7,7 @@ import {
   type InstallationId,
 } from "@vibress/platform-kernel";
 import { parseUnifiedModuleManifest } from "@vibress/plugin-core";
+import type { Plugin } from "../domain/plugin";
 import { CANONICAL_SCHEMA_VERSION } from "@vibress/schema-engine";
 import { SDK_VERSION, validateManifest } from "@vibress/plugin-sdk";
 import { verifyUnifiedModuleInstallationOwner } from "../application/unified-module-installation";
@@ -124,10 +125,279 @@ export class UnifiedModuleReleaseRepository {
   }
 
   /**
-   * Persist a lockfile/artifact snapshot only after the trusted host has
-   * verified its signature, compatibility graph and installed bytes. The
-   * runtime currently keeps this flow disconnected from import/activation.
+   * Revalidate the signed release, authoritative owner and durable approval.
+   * The transaction commit is the admission point; later revocation does not
+   * interrupt a handler already admitted at that point.
    */
+  async assertExecutableRelease(
+    plugin: Plugin,
+    deployment: UnifiedModuleDeploymentConfig,
+    expectedLockfileSha256: string,
+    actualArtifactSha256: string,
+  ): Promise<DurableUnifiedModuleRelease> {
+    if (
+      process.env.NODE_ENV !== "test" ||
+      process.env.VIBRESS_DISPOSABLE_ONLY !== "true" ||
+      process.env.VIBRESS_M05_E01_RUNTIME_EXECUTION !== "1"
+    ) {
+      throw new Error("UNIFIED_MODULE_EXECUTION_TEST_MODE_REQUIRED");
+    }
+    const lockfilePath = process.env.VIBRESS_TRUSTED_PLUGIN_LOCKFILE?.trim();
+    if (!lockfilePath)
+      throw new Error("UNIFIED_MODULE_TRUSTED_LOCKFILE_UNAVAILABLE");
+    const signed =
+      await readTrustedPluginLockfileWithVerification(lockfilePath);
+    if (
+      !signed.signatureVerified ||
+      !signed.publicKeySha256 ||
+      signed.lockfileSha256 !== expectedLockfileSha256
+    ) {
+      throw new Error("UNIFIED_MODULE_SIGNED_RELEASE_CHANGED");
+    }
+    const preflight = await verifyTrustedPluginReleaseSnapshot(lockfilePath);
+    if (preflight.signedLockfileSha256 !== signed.lockfileSha256) {
+      throw new Error("UNIFIED_MODULE_LOCKFILE_CHANGED_DURING_RECONCILIATION");
+    }
+    const approved = parseTrustedPluginLockfile(signed.lockfile).get(
+      plugin.manifestId,
+    );
+    const artifact = preflight.releases.find(
+      (release) => release.pluginId === plugin.manifestId,
+    );
+    if (
+      !approved ||
+      !approved.unifiedManifest ||
+      !artifact ||
+      artifact.sha256 !== actualArtifactSha256 ||
+      approved.sha256 !== actualArtifactSha256
+    ) {
+      throw new Error("UNIFIED_MODULE_RELEASE_NOT_APPROVED");
+    }
+    const manifest = parseUnifiedModuleManifest(approved.unifiedManifest);
+    const canonicalManifest = JSON.stringify(manifest);
+    const manifestSha256 = createHash("sha256")
+      .update(canonicalManifest)
+      .digest("hex");
+    const approvalDigest = createHash("sha256")
+      .update(
+        JSON.stringify([
+          approved.manifest,
+          approved.unifiedManifest ?? null,
+          approved.sha256,
+          approved.storageModels,
+          approved.publicReadModels ?? [],
+          approved.memberReadModels ?? [],
+          approved.adminUiAssets,
+          approved.release ?? null,
+        ]),
+      )
+      .digest("hex");
+    const approvalId = `${approved.manifest.id}@${approved.manifest.version}:${approvalDigest}`;
+    const releaseId = `${manifest.id}@${manifest.version}:${actualArtifactSha256}`;
+    const compatibilityEvidence = {
+      hostVersion: PLATFORM_KERNEL_VERSION,
+      sdkVersion: SDK_VERSION,
+      platformAbi: SDK_VERSION,
+      schemaVersion: CANONICAL_SCHEMA_VERSION,
+    } as const;
+    const client = await this.pool.connect();
+    let transaction = false;
+    try {
+      await client.query("BEGIN");
+      transaction = true;
+      const database = await client.query<{
+        name: string;
+        version: string;
+        recovery: boolean;
+      }>(
+        "SELECT current_database() AS name,current_setting('server_version_num') AS version,pg_is_in_recovery() AS recovery",
+      );
+      const databaseRow = database.rows[0];
+      if (
+        !databaseRow ||
+        databaseRow.name !== "m05_e01_disposable" ||
+        Number(databaseRow.version) !== 160016 ||
+        databaseRow.recovery
+      ) {
+        throw new Error("UNIFIED_MODULE_TEST_DATABASE_REQUIRED");
+      }
+      const owner = await verifyUnifiedModuleInstallationOwner({
+        ...deployment,
+        client,
+      });
+      const lockedInstallation = await client.query(
+        `SELECT id FROM public.platform_installations
+          WHERE id=$1 AND application_id=$2 AND environment=$3 AND artifact_digest=$4 FOR SHARE`,
+        [
+          owner.installationId,
+          owner.applicationId,
+          deployment.environment,
+          deployment.artifactDigest,
+        ],
+      );
+      if (lockedInstallation.rowCount !== 1) {
+        throw new Error("UNIFIED_MODULE_INSTALLATION_OWNER_CHANGED");
+      }
+      await client
+        .query(
+          `SELECT application_id FROM public.platform_application_registrations
+          WHERE application_id=$1 AND manifest_digest=$2 FOR SHARE`,
+          [owner.applicationId, owner.applicationManifestDigest],
+        )
+        .then((result) => {
+          if (result.rowCount !== 1)
+            throw new Error("UNIFIED_MODULE_APPLICATION_OWNER_CHANGED");
+        });
+      const binding = await client.query<{
+        state: string;
+        installation_id: string;
+        application_id: string;
+      }>(
+        `SELECT state,installation_id,application_id
+           FROM public.plugin_unified_module_installations WHERE plugin_id=$1 FOR SHARE`,
+        [plugin.id],
+      );
+      const registration = await client.query<Record<string, unknown>>(
+        `SELECT id,manifest_id,name,version,vibress_api_version,description,entrypoint,
+                capabilities,hooks,settings_schema FROM public.plugins WHERE id=$1 FOR SHARE`,
+        [plugin.id],
+      );
+      const state = await client.query<Record<string, unknown>>(
+        `SELECT plugin_id,installation_id,application_id,approval_revision::text AS approval_revision,
+                state,release_id,module_id,module_version,canonical_manifest,manifest_sha256,
+                artifact_sha256,signed_lockfile_sha256,signer_sha256,approval_id,
+                compatibility_evidence,reconciliation_sha256,reconciled_at
+           FROM public.plugin_unified_module_release_state WHERE plugin_id=$1 FOR SHARE`,
+        [plugin.id],
+      );
+      const audit = await client.query<Record<string, unknown>>(
+        `SELECT * FROM public.plugin_unified_module_release_audit
+          WHERE plugin_id=$1 ORDER BY approval_revision DESC LIMIT 1`,
+        [plugin.id],
+      );
+      const bound = binding.rows[0];
+      const stored = state.rows[0];
+      const registered = registration.rows[0];
+      const lastAudit = audit.rows[0];
+      if (
+        !bound ||
+        bound.state !== "active" ||
+        bound.installation_id !== owner.installationId ||
+        bound.application_id !== owner.applicationId
+      ) {
+        throw new Error("UNIFIED_MODULE_INSTALLATION_BINDING_UNAVAILABLE");
+      }
+      if (!stored || stored.state !== "approved" || !registered || !lastAudit) {
+        throw new Error("UNIFIED_MODULE_APPROVAL_UNAVAILABLE");
+      }
+      const currentManifest = validateManifest({
+        id: registered.manifest_id,
+        name: registered.name,
+        version: registered.version,
+        vibressApiVersion: registered.vibress_api_version,
+        description: registered.description ?? undefined,
+        entrypoint: registered.entrypoint,
+        capabilities: registered.capabilities,
+        hooks: registered.hooks,
+        settingsSchema: registered.settings_schema,
+      });
+      const currentState = {
+        plugin_id: plugin.id,
+        installation_id: owner.installationId,
+        application_id: owner.applicationId,
+        state: "approved",
+        release_id: releaseId,
+        module_id: manifest.id,
+        module_version: manifest.version,
+        canonical_manifest: canonicalManifest,
+        manifest_sha256: manifestSha256,
+        artifact_sha256: actualArtifactSha256,
+        signed_lockfile_sha256: signed.lockfileSha256,
+        signer_sha256: signed.publicKeySha256,
+        approval_id: approvalId,
+        compatibility_evidence: compatibilityEvidence,
+      };
+      const storedCompatibility =
+        typeof stored.compatibility_evidence === "string"
+          ? (JSON.parse(stored.compatibility_evidence) as unknown)
+          : stored.compatibility_evidence;
+      const stateMatches = Object.entries(currentState).every(
+        ([key, value]) =>
+          isDeepStrictEqual(stored[key], value) ||
+          (key === "compatibility_evidence" &&
+            isDeepStrictEqual(storedCompatibility, value)),
+      );
+      const registeredMatches =
+        isDeepStrictEqual(currentManifest, approved.manifest) &&
+        currentManifest.id === plugin.manifestId &&
+        currentManifest.name === plugin.name &&
+        currentManifest.version === plugin.version &&
+        currentManifest.vibressApiVersion === plugin.vibressApiVersion &&
+        currentManifest.entrypoint === plugin.entrypoint &&
+        isDeepStrictEqual(currentManifest.capabilities, plugin.capabilities) &&
+        isDeepStrictEqual(currentManifest.hooks, plugin.hooks) &&
+        isDeepStrictEqual(
+          currentManifest.settingsSchema,
+          plugin.settingsSchema,
+        );
+      const auditMatches =
+        lastAudit.plugin_id === plugin.id &&
+        String(lastAudit.approval_revision) ===
+          String(stored.approval_revision) &&
+        lastAudit.installation_id === owner.installationId &&
+        lastAudit.application_id === owner.applicationId &&
+        lastAudit.state === "approved" &&
+        lastAudit.release_id === releaseId &&
+        lastAudit.manifest_sha256 === manifestSha256 &&
+        lastAudit.artifact_sha256 === actualArtifactSha256 &&
+        lastAudit.signed_lockfile_sha256 === signed.lockfileSha256 &&
+        lastAudit.signer_sha256 === signed.publicKeySha256 &&
+        lastAudit.approval_id === approvalId &&
+        lastAudit.reconciliation_sha256 === stored.reconciliation_sha256;
+      if (
+        !stateMatches ||
+        !registeredMatches ||
+        !auditMatches ||
+        !Number.isSafeInteger(Number(stored.approval_revision)) ||
+        Number(stored.approval_revision) < 1
+      ) {
+        throw new Error("UNIFIED_MODULE_PERSISTED_RELEASE_DISAGREEMENT");
+      }
+      const revision = Number(stored.approval_revision);
+      const reconciledAt =
+        stored.reconciled_at instanceof Date
+          ? stored.reconciled_at
+          : new Date(String(stored.reconciled_at));
+      const result: DurableUnifiedModuleRelease = {
+        pluginId: plugin.id,
+        installationId: owner.installationId,
+        applicationId: owner.applicationId,
+        approvalRevision: revision,
+        state: "approved",
+        releaseId,
+        moduleId: manifest.id,
+        moduleVersion: manifest.version,
+        canonicalManifest,
+        manifestSha256,
+        artifactSha256: actualArtifactSha256,
+        signedLockfileSha256: signed.lockfileSha256,
+        signerSha256: signed.publicKeySha256,
+        approvalId,
+        compatibilityEvidence,
+        reconciledAt,
+        reconciliationSha256: String(stored.reconciliation_sha256),
+      };
+      await client.query("COMMIT");
+      transaction = false;
+      return result;
+    } catch (error) {
+      if (transaction) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async persistReconciliation(
     pluginId: string,
     deployment: UnifiedModuleDeploymentConfig,
@@ -144,9 +414,18 @@ export class UnifiedModuleReleaseRepository {
     if (preflight.signedLockfileSha256 !== signed.lockfileSha256) {
       throw new Error("UNIFIED_MODULE_LOCKFILE_CHANGED_DURING_RECONCILIATION");
     }
-    const approved = parseTrustedPluginLockfile(signed.lockfile).get(pluginId);
+    const registeredPlugin = await this.pool.query<{ manifest_id: string }>(
+      "SELECT manifest_id FROM public.plugins WHERE id=$1",
+      [pluginId],
+    );
+    const manifestId = registeredPlugin.rows[0]?.manifest_id;
+    if (!manifestId)
+      throw new Error("UNIFIED_MODULE_PLUGIN_REGISTRATION_MISSING");
+    const approved = parseTrustedPluginLockfile(signed.lockfile).get(
+      manifestId,
+    );
     const artifact = preflight.releases.find(
-      (release) => release.pluginId === pluginId,
+      (release) => release.pluginId === manifestId,
     );
     if (
       !approved ||

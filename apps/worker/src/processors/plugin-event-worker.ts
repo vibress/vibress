@@ -15,6 +15,7 @@ import {
   TrustedExternalPluginHost, verifyTrustedPluginRelease, verifyOperatorReleaseAdmission,
   pluginEventLedger, pluginEventJobId, readPluginReceiptDiagnostics,
   type Plugin, type PluginHost, type ClaimedPluginEvent,
+  type UnifiedModuleDeploymentConfig,
 } from "@vibress/plugins";
 import { tracedProcessor } from "./trace-helper";
 import { metrics } from "@vibress/observability";
@@ -112,11 +113,14 @@ export async function processAdmittedPluginEvent(
  * service detects it. Keep this adapter explicitly unit-testable.
  */
 export function createTrustedWorkerPluginHost(
-  operatorHost: Pick<TrustedExternalPluginHost, "loadModule" | "listTrustedFingerprints">,
+  operatorHost: Pick<TrustedExternalPluginHost, "loadModule" | "listTrustedFingerprints"> &
+    Partial<Pick<TrustedExternalPluginHost, "verifyExecutionAdmission">>,
 ): PluginHost {
   return {
     loadModule: (plugin, expectedReleaseKey) =>
       operatorHost.loadModule(plugin, expectedReleaseKey),
+    verifyExecutionAdmission: (plugin, module) =>
+      operatorHost.verifyExecutionAdmission?.(plugin, module) ?? Promise.resolve(),
     requiresPublicationEnablement: () => true,
     getOperatorAdminFingerprints: () => operatorHost.listTrustedFingerprints(),
   };
@@ -162,15 +166,21 @@ export class PluginEventWorker {
       ? this.ready
       : process.env.VIBRESS_TRUSTED_PLUGIN_REQUIRE_SIGNATURE !== "1";
   }
-  private readonly operatorHost = new TrustedExternalPluginHost();
-  private readonly repository = new DrizzlePluginRepository();
-  private readonly service = new PluginsService(
-    this.repository,
-    new DrizzlePluginSettingRepository(),
-    createTrustedWorkerPluginHost(this.operatorHost),
-    new DrizzlePluginPublicationStateRepository(),
-    new DrizzlePluginPublicationSettingRepository(),
-  );
+  private readonly operatorHost: TrustedExternalPluginHost;
+  private readonly repository: DrizzlePluginRepository;
+  private readonly service: PluginsService;
+
+  constructor(unifiedModuleDeployment?: UnifiedModuleDeploymentConfig) {
+    this.operatorHost = new TrustedExternalPluginHost(undefined, unifiedModuleDeployment);
+    this.repository = new DrizzlePluginRepository();
+    this.service = new PluginsService(
+      this.repository,
+      new DrizzlePluginSettingRepository(),
+      createTrustedWorkerPluginHost(this.operatorHost),
+      new DrizzlePluginPublicationStateRepository(),
+      new DrizzlePluginPublicationSettingRepository(),
+    );
+  }
 
   async start(): Promise<void> {
     // Only replicas with an explicit operator-approved release mount may

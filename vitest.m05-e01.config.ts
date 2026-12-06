@@ -7,6 +7,7 @@ export default {
     environment: "node",
     globalSetup: [],
     include: [
+      "tests/integration/m05-e01-runtime.test.ts",
       "packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
       "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
       "apps/api/src/plugins/__tests__/operator-release-preflight.test.ts",

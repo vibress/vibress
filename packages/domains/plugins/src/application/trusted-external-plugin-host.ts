@@ -11,6 +11,7 @@ import { validateStorageModel } from "./plugin-scoped-storage";
 import { verifyTrustedUnifiedModuleCompatibility } from "./unified-module-admission";
 import type { ApprovedPluginPhysicalModel } from "./plugin-storage-migrations";
 import type { Plugin } from "../domain/plugin";
+import type { UnifiedModuleDeploymentConfig } from "../infrastructure/unified-module-release-repository";
 import { PluginDomainError, type OperatorTrustedReleaseSummary } from "./plugins-service";
 
 /**
@@ -221,9 +222,52 @@ function isPluginModule(value: unknown): value is PluginModule {
  */
 export class TrustedExternalPluginHost {
   private readonly explicitLockfilePath: string | undefined;
+  private readonly unifiedModuleDeployment: UnifiedModuleDeploymentConfig | undefined;
+  private readonly admittedModules = new WeakMap<PluginModule, {
+    readonly pluginId: string;
+    readonly releaseId: string;
+  }>();
 
-  constructor(lockfilePath?: string) {
+  constructor(lockfilePath?: string, unifiedModuleDeployment?: UnifiedModuleDeploymentConfig) {
     this.explicitLockfilePath = lockfilePath;
+    this.unifiedModuleDeployment = unifiedModuleDeployment;
+  }
+
+  private async admitUnifiedModule(
+    plugin: Plugin,
+    lockfileSha256: string,
+    artifactSha256: string,
+  ): Promise<string> {
+    const deployment = this.unifiedModuleDeployment;
+    if (!deployment) {
+      throw new PluginDomainError(
+        "UNIFIED_MODULE_RECONCILIATION_REQUIRED",
+        "Unified module execution requires authoritative installation and durable release reconciliation",
+      );
+    }
+    const { UnifiedModuleReleaseRepository } = await import("../infrastructure/unified-module-release-repository");
+    const release = await new UnifiedModuleReleaseRepository().assertExecutableRelease(
+      plugin, deployment, lockfileSha256, artifactSha256,
+    );
+    return release.releaseId;
+  }
+
+  async verifyExecutionAdmission(plugin: Plugin, module: PluginModule): Promise<void> {
+    const lockfile = this.lockfilePath;
+    if (!lockfile) throw new PluginDomainError("PLUGIN_LOCKFILE_UNAVAILABLE", "Trusted lockfile unavailable");
+    const signed = await readTrustedPluginLockfileWithVerification(lockfile);
+    const installed = parseTrustedPluginLockfile(signed.lockfile).get(plugin.manifestId);
+    if (!installed || installed.unifiedManifest === undefined) return;
+    const admitted = this.admittedModules.get(module);
+    if (!admitted || admitted.pluginId !== plugin.id || !installed.sha256) {
+      throw new PluginDomainError("UNIFIED_MODULE_EXECUTION_NOT_ADMITTED", "Module instance has no current durable admission");
+    }
+    const currentReleaseId = await this.admitUnifiedModule(
+      plugin, signed.lockfileSha256, installed.sha256,
+    );
+    if (currentReleaseId !== admitted.releaseId) {
+      throw new PluginDomainError("PLUGIN_RELEASE_CHANGED", "Plugin release changed during execution admission");
+    }
   }
 
   private get lockfilePath(): string | undefined {
@@ -425,7 +469,7 @@ export class TrustedExternalPluginHost {
   async loadModule(plugin: Plugin, expectedReleaseKey?: string): Promise<PluginModule | null> {
     const lockfile = this.lockfilePath;
     if (!lockfile) return null;
-    const { lockfile: json, signatureVerified } =
+    const { lockfile: json, lockfileSha256, signatureVerified } =
       await readTrustedPluginLockfileWithVerification(lockfile);
     const installed = parseTrustedPluginLockfile(json).get(plugin.manifestId);
     if (!installed) {
@@ -444,14 +488,6 @@ export class TrustedExternalPluginHost {
       throw new PluginDomainError(
         "UNIFIED_MODULE_SIGNATURE_REQUIRED",
         "Unified module admission requires a signed operator lockfile",
-      );
-    }
-    if (installed.unifiedManifest !== undefined) {
-      // Keep v2 execution closed until persisted installation ownership and
-      // current-release reconciliation are wired through API and Worker.
-      throw new PluginDomainError(
-        "UNIFIED_MODULE_RECONCILIATION_REQUIRED",
-        "Unified module execution requires authoritative installation and durable release reconciliation",
       );
     }
     // Revalidate the release admitted before loading: even a newly signed
@@ -499,6 +535,9 @@ export class TrustedExternalPluginHost {
       );
     }
 
+    const durableReleaseId = installed.unifiedManifest !== undefined
+      ? await this.admitUnifiedModule(plugin, lockfileSha256, digest)
+      : undefined;
     // Import the VERIFIED bytes, not the path: prevents a file replacement
     // between the checksum and Node's subsequent module file read (TOCTOU).
     // External plugins must be reviewed, self-contained ESM bundles.
@@ -517,6 +556,9 @@ export class TrustedExternalPluginHost {
         "PLUGIN_ENTRYPOINT_INVALID",
         "Trusted plugin module must export activate()",
       );
+    }
+    if (durableReleaseId) {
+      this.admittedModules.set(candidate, { pluginId: plugin.id, releaseId: durableReleaseId });
     }
     return candidate;
   }
