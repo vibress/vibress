@@ -1,0 +1,283 @@
+name: Protected GHCR Publisher
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact owner-approved 40-char commit SHA
+        required: true
+        type: string
+      release_tag:
+        description: Semver release tag (e.g. v1.2.0 or v1.2.0-rc.1)
+        required: true
+        type: string
+      dry_run:
+        description: Rehearsal mode (validates admission & signing locally without pushing to GHCR)
+        required: false
+        type: boolean
+        default: true
+      recovery_run_id:
+        description: Optional prior ghcr-publish run ID to recover immutable signed assets from
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghcr-publish-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+      - name: Verify source admission, trust policy, & release authority
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          APPROVED_SHA: ${{ vars.GHCR_APPROVED_SHA }}
+          GHCR_PUBLISH_ENABLED: ${{ vars.GHCR_PUBLISH_ENABLED }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DRY_RUN: "true"
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --test scripts/test-ghcr-publish-admission.mjs
+          node --test scripts/test-release-descriptor.mjs
+          node --test scripts/test-release-publisher.mjs
+          node --test scripts/test-verify-detached-release-authority.mjs
+          node --test scripts/test-verify-release-trust-snapshot.mjs
+          python3 -B scripts/test-check-container-release-admission.py
+          python3 -B scripts/test-package-cli.py
+          node scripts/ghcr-publish-admission.mjs admit
+
+  validate-oci-and-sboms:
+    needs: admission
+    uses: ./.github/workflows/container-distribution-validation.yml
+
+  publish:
+    needs: [admission, validate-oci-and-sboms]
+    if: github.repository == 'vibress/vibress' && github.ref == 'refs/heads/main' && !inputs.dry_run && vars.GHCR_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: ghcr-production
+      url: https://github.com/orgs/vibress/packages
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - name: Verify protected environment SHA pin & canonical release authority
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          APPROVED_SHA: ${{ vars.GHCR_APPROVED_SHA }}
+          ENVIRONMENT_SHA: ${{ vars.GHCR_ENVIRONMENT_APPROVED_SHA }}
+          GHCR_PUBLISH_ENABLED: ${{ vars.GHCR_PUBLISH_ENABLED }}
+          VIBRESS_RELEASE_TRUST_FILE: ${{ vars.VIBRESS_RELEASE_TRUST_FILE }}
+          VIBRESS_RELEASE_TRUST_SHA256: ${{ vars.VIBRESS_RELEASE_TRUST_SHA256 }}
+          VIBRESS_RELEASE_EVIDENCE_DIR: ${{ vars.VIBRESS_RELEASE_EVIDENCE_DIR }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DRY_RUN: "false"
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/ghcr-publish-admission.mjs admit
+          node scripts/evaluate-release-gates.mjs --scope=4_complete_universal_platform_m00_m12 --require-go
+      - name: Log in to GHCR with short-lived GITHUB_TOKEN
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download verified promotion plan, SBOMs, & OCI candidates
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: promotion-plan-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/promotion
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: oci-*-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scanned-oci
+          merge-multiple: false
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: sbom-*-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sboms
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify promotion plan and 12 SBOM bindings
+        run: |
+          node scripts/ghcr-publish-admission.mjs verify-plan \
+            "${{ runner.temp }}/promotion/promotion-plan.json" \
+            "${{ runner.temp }}/promotion/supply-chain-evidence.json" \
+            "$GITHUB_SHA"
+      - name: Push immutable digests (no tag overwrite), sign, attest SBOMs, & read back
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          python3 -B scripts/prepare-oci-promotion.py \
+            "${{ runner.temp }}/scanned-oci" \
+            "${{ runner.temp }}/oci-ready" \
+            "$GITHUB_SHA" \
+            "$(node -p 'require("./package.json").version')" \
+            "$GITHUB_RUN_ID" \
+            "$GITHUB_RUN_ATTEMPT"
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          runner_temp = Path(os.environ["RUNNER_TEMP"])
+          plan = json.loads((runner_temp / "promotion/promotion-plan.json").read_text())
+          tag = os.environ["RELEASE_TAG"]
+          rev = os.environ["GITHUB_SHA"]
+          attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+          read_back = {}
+          for img in plan["images"]:
+              comp = img["component"]
+              repo = img["proposedRepository"]
+              digest = img["index"]
+              ref = f"{repo}@{digest}"
+              # Prevent unauthorized mutable tag overwrite if tag already exists with a different digest
+              existing = subprocess.run(["skopeo", "inspect", "--raw", f"docker://{repo}:{tag}"], capture_output=True)
+              if existing.returncode == 0:
+                  existing_digest = "sha256:" + hashlib.sha256(existing.stdout).hexdigest()
+                  if existing_digest != digest:
+                      raise SystemExit(f"Refusing to overwrite existing tag {repo}:{tag} ({existing_digest} != {digest})")
+              else:
+                  stderr_lower = existing.stderr.decode("utf-8", errors="replace").lower()
+                  if "manifest unknown" not in stderr_lower and "not found" not in stderr_lower:
+                      raise SystemExit(f"skopeo inspect failed unexpectedly for {repo}:{tag}: {stderr_lower}")
+              subprocess.run(["skopeo", "copy", "--all", "--preserve-digests", f"oci:{runner_temp}/oci-ready/{comp}", f"docker://{repo}:{tag}"], check=True)
+              verified_raw = subprocess.check_output(["skopeo", "inspect", "--raw", f"docker://{repo}:{tag}"])
+              actual_digest = "sha256:" + hashlib.sha256(verified_raw).hexdigest()
+              if actual_digest != digest:
+                  raise SystemExit(f"Read-back digest mismatch for {repo}:{tag}: {actual_digest} != {digest}")
+              read_back[comp] = actual_digest
+              targets = [ref] + [f"{repo}@{m['digest']}" for m in img["manifests"]]
+              for target in targets:
+                  subprocess.run(["cosign", "sign", "--yes", target], check=True)
+                  subprocess.run([
+                      "cosign", "verify",
+                      "--certificate-identity-regexp", "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$",
+                      "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
+                      target,
+                  ], check=True)
+              for m in img["manifests"]:
+                  arch = m["platform"]["architecture"]
+                  sbom_path = runner_temp / "sboms" / f"sbom-{comp}-{arch}-{rev}-{attempt}" / "sbom.cdx.json"
+                  subprocess.run(["cosign", "attest", "--yes", "--type", "cyclonedx", "--predicate", str(sbom_path), f"{repo}@{m['digest']}"], check=True)
+          (runner_temp / "read-back-digests.json").write_text(json.dumps(read_back))
+          PY
+      - name: Download prior immutable release assets for recovery (if recovery_run_id set)
+        if: inputs.recovery_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          mkdir -p "${{ runner.temp }}/recovery"
+          gh run download "$RECOVERY_RUN_ID" \
+            --name "vibress-release-assets-${RELEASE_TAG}" \
+            --dir "${{ runner.temp }}/recovery"
+          cp "${{ runner.temp }}/recovery/"* "${{ runner.temp }}/"
+      - name: Build and sign complete release assets (fresh run)
+        if: inputs.recovery_run_id == ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @vibress/cli build
+          python3 -B scripts/package-cli.py \
+            --core . \
+            --version "${RELEASE_TAG#v}" \
+            --revision "$GITHUB_SHA" \
+            --output "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+          cosign sign-blob --yes \
+            --output-certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
+            --output-signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
+            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+          cosign verify-blob \
+            --certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
+            --signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
+            --certificate-identity-regexp "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+
+          mkdir -p "${{ runner.temp }}/release-dist/scripts" "${{ runner.temp }}/release-dist/infrastructure"
+          cp compose.dist.yml "${{ runner.temp }}/release-dist/"
+          cp scripts/install.sh scripts/backup.sh scripts/restore.sh scripts/backup-database.sh scripts/restore-database.sh "${{ runner.temp }}/release-dist/scripts/"
+          cp infrastructure/env.prod.example "${{ runner.temp }}/release-dist/infrastructure/"
+          tar -C "${{ runner.temp }}/release-dist" -czf "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" .
+          node scripts/release-descriptor.mjs build \
+            "${{ runner.temp }}/promotion/promotion-plan.json" \
+            "${{ runner.temp }}/promotion/supply-chain-evidence.json" \
+            compose.dist.yml \
+            "$RELEASE_TAG" \
+            "${{ runner.temp }}/vibress-release-descriptor.json" \
+            "${{ runner.temp }}/read-back-digests.json" \
+            "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" \
+            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+          cosign sign-blob --yes \
+            --output-certificate "${{ runner.temp }}/vibress-release-descriptor.json.pem" \
+            --output-signature "${{ runner.temp }}/vibress-release-descriptor.json.sig" \
+            "${{ runner.temp }}/vibress-release-descriptor.json"
+          (cd "${{ runner.temp }}" && sha256sum "vibress-dist-${RELEASE_TAG}.tar.gz" "vibress-release-descriptor.json" > SHA256SUMS)
+          (cd "${{ runner.temp }}" && sha256sum "vibress-cli-${RELEASE_TAG}.zip" > "vibress-cli-${RELEASE_TAG}.zip.sha256")
+          mkdir -p "${{ runner.temp }}/recovery"
+          cp "${{ runner.temp }}/vibress-release-descriptor.json"* "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" "${{ runner.temp }}/SHA256SUMS" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"* "${{ runner.temp }}/recovery/"
+      - name: Attest build provenance (release descriptor)
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: ${{ runner.temp }}/vibress-release-descriptor.json
+      - name: Attest build provenance (CLI archive)
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: ${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip
+      - name: Persist immutable signed asset set before external publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vibress-release-assets-${{ inputs.release_tag }}
+          if-no-files-found: error
+          retention-days: 90
+          path: |
+            ${{ runner.temp }}/vibress-release-descriptor.json
+            ${{ runner.temp }}/vibress-release-descriptor.json.pem
+            ${{ runner.temp }}/vibress-release-descriptor.json.sig
+            ${{ runner.temp }}/vibress-dist-${{ inputs.release_tag }}.tar.gz
+            ${{ runner.temp }}/SHA256SUMS
+            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip
+            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.pem
+            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.sig
+            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.sha256
+      - name: Publish or resume signed assets on GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          node scripts/release-publisher.mjs publish \
+            "$RELEASE_TAG" \
+            "$GITHUB_SHA" \
+            compose.dist.yml \
+            "${{ runner.temp }}" \
+            "${{ runner.temp }}/recovery"

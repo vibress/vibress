@@ -80,10 +80,6 @@ export const ARTIFACTS = [
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-ENGINEERING-READINESS-REPORT.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D01-FINAL-SCOPE-DECISION-PACKAGE.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-STATIC-LOG.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-TRUST-BOUNDARY-RECHECK-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-OWNER-DECISION.md",
@@ -103,7 +99,7 @@ export const TEST_SUITES = [
 ];
 
 const SHA = /^[0-9a-f]{40}$/;
-const CI_URL = /^https:\/\/github\.com\/AbdullahZaher\/vibress\/actions\/runs\/\d+$/;
+const CI_URL = /^https:\/\/github\.com\/(?:AbdullahZaher|vibress)\/vibress\/actions\/runs\/\d+$/;
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");

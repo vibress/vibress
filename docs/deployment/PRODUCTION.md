@@ -130,6 +130,10 @@ structurally validated archives with SHA-256 integrity checksums:
 
 #### S3 Backup Requirements & Fail-Closed Guarantees
 
+> **Binary Distribution Scope (`vibress-dist-v*.tar.gz`):** The standalone release bundle includes `backup.sh`, `restore.sh`, `backup-database.sh`, and `restore-database.sh` for **local PostgreSQL + local persistent volume/directory** backup and restore without a source checkout or `pnpm`. S3 object-storage backup/restore (`--with-s3` / `STORAGE_PROVIDER=s3`) requires a full Core source checkout with `pnpm` and `@aws-sdk/client-s3` installed, and fails closed if invoked from the standalone binary bundle.
+>
+> **Installer Dry-Run Contract (`install.sh --dry-run`):** `--dry-run` validates prerequisites, signed release descriptors, and bundle/compose SHA-256 digests inside a temporary directory and exits without creating or modifying `--dir`, `.env`, or containers.
+
 The S3 backup engine (`scripts/s3-backup.mjs`) connects to any standard
 S3-compatible API using `@aws-sdk/client-s3`.
 
