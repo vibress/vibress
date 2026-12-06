@@ -65,6 +65,7 @@ export {
 export {
   DeploymentVerificationError,
   verifyDeploymentIdentity,
+  verifyRuntimeDeploymentIdentity,
   type VerifiedDeploymentIdentity,
   type VerifyDeploymentIdentityOptions,
 } from "./platform-deployment-verification";

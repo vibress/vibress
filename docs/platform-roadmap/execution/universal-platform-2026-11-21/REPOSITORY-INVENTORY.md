@@ -86,7 +86,7 @@
 | @vibress/pages | typescript-source | 4 |
 | @vibress/permissions | typescript-source | 4 |
 | @vibress/plans | typescript-source | 4 |
-| @vibress/plugins | typescript-source | 46 |
+| @vibress/plugins | typescript-source | 47 |
 | @vibress/posts | typescript-source | 5 |
 | @vibress/products | typescript-source | 4 |
 | @vibress/recommendations | typescript-source | 4 |

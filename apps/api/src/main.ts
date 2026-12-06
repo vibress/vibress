@@ -65,7 +65,13 @@ import { healthRoutes } from "./routes/health";
 import { setupRoutes, ensureSetupTokenConfigured } from "./routes/setup";
 import { analyticsRoutes } from "./routes/analytics";
 import { analyticsCollectorRoutes } from "./routes/analytics-public";
-import { setupService, settingsService, workspaceService } from "./services";
+import {
+  setupService,
+  settingsService,
+  workspaceService,
+  createPluginsService,
+  setPluginsService,
+} from "./services";
 import { mediaStreamRoutes } from "./routes/media-stream";
 import { adminOperationsRoutes } from "./routes/operations";
 import { aiRoutes } from "./routes/ai";
@@ -85,6 +91,7 @@ import { requireStaffSession, validateOrigin } from "./middleware/auth";
 import { themeService, pluginsService } from "./services";
 import { getConfig } from "@vibress/config";
 import { verifyTrustedPluginRelease, verifyOperatorReleaseAdmission } from "./plugins/operator-release-preflight";
+import { resolveUnifiedModuleDeployment } from "@vibress/plugins";
 import {
   SITE_AUTH_COOKIE_NAME,
   hasPermission,
@@ -469,7 +476,7 @@ export const buildApp = () => {
 };
 
 const start = async () => {
-  const app = buildApp();
+  let app: ReturnType<typeof buildApp> | undefined;
   try {
     const port = getConfig().ports.api;
 
@@ -498,10 +505,15 @@ const start = async () => {
       appLogger.info("External plugin release preflight passed", { approvedReleases: verified.length });
     }
 
-    // Initialize clients eagerly on startup
+    // Resolve the signed-v2 deployment through the read-only verifier before
+    // composing routes or admitting any external module.
     getDbPool();
     await assertDatabaseSchemaReady();
+    const deployment = await resolveUnifiedModuleDeployment();
+    if (deployment) setPluginsService(createPluginsService(deployment));
     getRedisClient();
+    const runningApp = buildApp();
+    app = runningApp;
 
     // Bridge domain events to outbound webhooks
     startWebhookEventBridge();
@@ -545,7 +557,7 @@ const start = async () => {
       appLogger.error("Failed to seed active theme", {}, err as Error);
     }
 
-    await app.listen({ port, host: "0.0.0.0" });
+    await runningApp.listen({ port, host: "0.0.0.0" });
     appLogger.info(`API listening on port ${port}`);
 
     // Graceful shutdown
@@ -553,7 +565,7 @@ const start = async () => {
       appLogger.info(`Received ${signal}. Shutting down gracefully...`);
       try {
         observabilityMonitors.stop();
-        await app.close();
+        await runningApp.close();
         await closeDbPool();
         await closeRedisClient();
         const { tracingHandle } = await import("./tracing-init");
@@ -569,6 +581,7 @@ const start = async () => {
     process.on("SIGTERM", () => shutdown("SIGTERM"));
     process.on("SIGINT", () => shutdown("SIGINT"));
   } catch (err) {
+    if (app) await app.close().catch(() => undefined);
     console.error(err);
     process.exit(1);
   }

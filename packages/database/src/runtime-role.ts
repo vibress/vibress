@@ -54,7 +54,24 @@ const operatorRelations = [
   "platform_schema_migration_journal",
   "platform_schema_trusted_actors",
   "platform_schema_revocation_audit",
+  "platform_applications",
+  "platform_application_registry_changes",
+  "platform_installation_changes",
+  "platform_memberships",
+  "platform_tenants",
+  "platform_installation_tenant_bindings",
+  "platform_installation_tenant_binding_audit",
+  "platform_principal_oidc_identities",
+  "platform_principal_oidc_identity_audit",
 ];
+const deploymentReadRelations = [
+  "platform_installations",
+  "platform_application_registrations",
+  "plugin_unified_module_installations",
+  "plugin_unified_module_release_state",
+  "plugin_unified_module_release_audit",
+];
+const noRuntimeWriteRelations = [...operatorRelations, ...deploymentReadRelations];
 const pluginLedgers = ["plugin_schema_migrations", "plugin_storage_models", "plugin_storage_physical_models"];
 
 /** Provisioning is atomic. Retry the same configuration from a fresh
@@ -159,8 +176,11 @@ async function provisionInTransaction(
     const object = `public.${client.escapeIdentifier(relation.name)}`;
     if (!relation.allowed || operatorRelations.includes(relation.name)) {
       await client.query(`REVOKE ALL PRIVILEGES ON ${object} FROM ${role}`);
-    } else if (pluginLedgers.includes(relation.name)) {
-      await client.query(`REVOKE INSERT, UPDATE, DELETE ON ${object} FROM ${role}`);
+    } else if (
+      deploymentReadRelations.includes(relation.name) ||
+      pluginLedgers.includes(relation.name)
+    ) {
+      await client.query(`REVOKE ALL PRIVILEGES ON ${object} FROM ${role}`);
       await client.query(`GRANT SELECT ON ${object} TO ${role}`);
     } else {
       await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ${object} TO ${role}`);
@@ -169,6 +189,21 @@ async function provisionInTransaction(
   await client.query(
     `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${role}`,
   );
+  const protectedSequences = await client.query<{ name: string }>(
+    `SELECT DISTINCT s.relname AS name
+       FROM pg_class s
+       JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = s.oid
+                      AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a','i')
+       JOIN pg_class r ON r.oid = d.refobjid
+      WHERE s.relkind = 'S' AND r.relnamespace = 'public'::regnamespace
+        AND r.relname = ANY($1::text[])`,
+    [noRuntimeWriteRelations],
+  );
+  for (const sequence of protectedSequences.rows) {
+    await client.query(
+      `REVOKE ALL PRIVILEGES ON SEQUENCE public.${client.escapeIdentifier(sequence.name)} FROM ${role}`,
+    );
+  }
   // Remove the previous direct blanket grant and its default. The only
   // reviewed application dependency in public is pg_trgm (search).
   await client.query(`REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM ${role}`);
@@ -217,7 +252,21 @@ async function provisionInTransaction(
                    OR (c.relname::text = ANY($3::text[]) AND
                        (has_any_column_privilege($1, c.oid, 'INSERT, UPDATE, REFERENCES') OR
                         has_table_privilege($1, c.oid, 'DELETE')))
+                   OR (c.relname::text = ANY($4::text[]) AND
+                       (has_any_column_privilege($1, c.oid, 'INSERT, UPDATE, REFERENCES') OR
+                        has_table_privilege($1, c.oid, 'DELETE')))
                  )
+            )
+         OR EXISTS (
+              SELECT FROM pg_class s
+                JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = s.oid
+                               AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a','i')
+                JOIN pg_class r ON r.oid = d.refobjid
+               WHERE s.relkind = 'S' AND r.relnamespace = 'public'::regnamespace
+                 AND r.relname = ANY($5::text[])
+                 AND CASE WHEN s.relkind = 'S'
+                   THEN has_sequence_privilege($1, s.oid, 'USAGE, SELECT, UPDATE')
+                   ELSE false END
             )
          OR EXISTS (
               SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -230,7 +279,7 @@ async function provisionInTransaction(
                          AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e'
                          AND e.extname = 'pg_trgm'
                  ))
-            ) AS unsafe`, [roleName, operatorRelations, pluginLedgers],
+            ) AS unsafe`, [roleName, operatorRelations, pluginLedgers, deploymentReadRelations, noRuntimeWriteRelations],
   );
   if (unsafe.rows[0]?.unsafe !== false) throw new Error("Runtime role retains unauthorized effective privileges");
 }

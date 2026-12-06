@@ -105,8 +105,13 @@ describe("TrustedExternalPluginHost", () => {
       .rejects.toThrow("APPROVED_ARTIFACT_MISMATCH");
   });
 
-  it("preserves bundled-only defaults when opt-in is absent", async () => {
-    expect(await new TrustedExternalPluginHost("").loadModule(plugin())).toBeNull();
+  it("preserves bundled-only and unsigned legacy lockfile behavior", async () => {
+    const bundledOnly = new TrustedExternalPluginHost("");
+    expect(await bundledOnly.loadModule(plugin())).toBeNull();
+    await expect(bundledOnly.hasUnifiedModules()).resolves.toBe(false);
+    const legacy = await fixture();
+    await expect(new TrustedExternalPluginHost(legacy.lockfile).hasUnifiedModules())
+      .resolves.toBe(false);
   });
 
   it("discovers exact manifest capabilities and truthfully reports signed and unsigned approvals", async () => {
@@ -242,6 +247,10 @@ describe("TrustedExternalPluginHost", () => {
       }],
     }));
     await writeFile(f.lockfile, lockBytes);
+    const host = new TrustedExternalPluginHost(f.lockfile);
+    await expect(host.hasUnifiedModules()).rejects.toMatchObject({
+      code: "UNIFIED_MODULE_SIGNATURE_REQUIRED",
+    });
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     const keyPath = path.join(f.dir, "unified.pub");
     const signaturePath = path.join(f.dir, "unified.sig");
@@ -252,7 +261,8 @@ describe("TrustedExternalPluginHost", () => {
     vi.stubEnv("VIBRESS_TRUSTED_PLUGIN_SIGNATURE_FILE", signaturePath);
 
     try {
-      await expect(new TrustedExternalPluginHost(f.lockfile).loadModule(plugin()))
+      await expect(host.hasUnifiedModules()).resolves.toBe(true);
+      await expect(host.loadModule(plugin()))
         .rejects.toMatchObject({ code: "UNIFIED_MODULE_RECONCILIATION_REQUIRED" });
       expect((globalThis as Record<string, unknown>)[marker]).toBeUndefined();
     } finally {

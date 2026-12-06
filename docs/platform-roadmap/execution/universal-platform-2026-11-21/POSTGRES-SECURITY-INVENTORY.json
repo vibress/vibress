@@ -3,11 +3,11 @@
   "method": "static-read-only-source-scan",
   "databaseContacted": false,
   "grantsApplied": false,
-  "migrationCount": 73,
-  "digest": "2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0",
+  "migrationCount": 74,
+  "digest": "0755b592b1fb987cf40361860ebacf6b53b954f8fa7abbd8795c89738d5efa76",
   "totals": {
-    "securityDefiner": 17,
-    "searchPath": 19,
+    "securityDefiner": 19,
+    "searchPath": 23,
     "forceRls": 15,
     "rlsPolicies": 17,
     "restrictivePolicies": 2,
@@ -17,7 +17,7 @@
     "foreignTables": 0,
     "truncateGrants": 0,
     "referencesGrants": 0,
-    "auditFunctions": 100
+    "auditFunctions": 103
   },
   "roleConfigs": [
     {
@@ -1217,6 +1217,22 @@
       "truncateGrants": 0,
       "referencesGrants": 0,
       "auditFunctions": 2
+    },
+    {
+      "name": "0074_plugin_unified_module_release_ownership.sql",
+      "sha256": "f683608e1fcaef47844cb11cb06569debf56b578755beb3cee9a0074476e9e1a",
+      "securityDefiner": 2,
+      "searchPath": 4,
+      "forceRls": 0,
+      "rlsPolicies": 0,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 3
     }
   ],
   "requiredDecisions": [

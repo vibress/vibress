@@ -1,6 +1,7 @@
 export * from "./domain/plugin";
 export * from "./application/plugins-service";
 export * from "./application/unified-module-installation";
+export { resolveUnifiedModuleDeployment, VIBRESS_CORE_APPLICATION } from "./application/unified-module-deployment";
 export * from "./application/plugin-storage-migrations";
 export { checkOperatorPluginMigrationPlan } from "./application/operator-migration-plan-preflight";
 export type { OperatorApprovedMigrationRelease } from "./application/operator-migration-plan-preflight";

@@ -1,7 +1,14 @@
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Client } from "pg";
+import { getConfig } from "@vibress/config";
 import { getDb, getDbPool, closeDbPool } from "./connection";
 import { prepareOnlineSearchLocaleMigration } from "./online-locale-migration";
 import { provisionRuntimeRole, readRuntimeRoleConfig, readWorkerRuntimeRoleConfig } from "./runtime-role";
+import {
+  assertSafePlatformDeploymentVerifierRole,
+  provisionPlatformDeploymentVerifierRole,
+  readPlatformDeploymentVerifierConfig,
+} from "./platform-deployment-verifier";
 import path from "node:path";
 import fs from "node:fs";
 const currentDir =
@@ -35,8 +42,11 @@ export const runMigrations = async (): Promise<void> => {
 
   const api = readRuntimeRoleConfig();
   const worker = readWorkerRuntimeRoleConfig();
-  if (api && worker && (api.roleName === worker.roleName || api.password === worker.password)) {
-    throw new Error("API and Worker must have distinct database roles and passwords");
+  const verifier = readPlatformDeploymentVerifierConfig();
+  const roles = [api, worker, verifier].filter((role) => role !== null);
+  if (new Set(roles.map((role) => role.roleName)).size !== roles.length ||
+      new Set(roles.map((role) => role.password)).size !== roles.length) {
+    throw new Error("API, Worker, and deployment verifier must use distinct database roles and passwords");
   }
   for (const role of [api, worker]) {
     if (!role) continue;
@@ -46,6 +56,27 @@ export const runMigrations = async (): Promise<void> => {
       await provisionRuntimeRole(client, role);
       ready = true;
       console.log(`Runtime role "${role.roleName}" provisioned without schema CREATE.`);
+    } finally {
+      client.release(!ready);
+    }
+  }
+  if (verifier) {
+    const client = await getDbPool().connect();
+    let ready = false;
+    try {
+      await provisionPlatformDeploymentVerifierRole(client, verifier);
+      ready = true;
+      const verifierUrl = new URL(getConfig().database.url);
+      verifierUrl.username = verifier.roleName;
+      verifierUrl.password = verifier.password;
+      const verifierClient = new Client({ connectionString: verifierUrl.toString() });
+      await verifierClient.connect();
+      try {
+        await assertSafePlatformDeploymentVerifierRole(verifierClient);
+      } finally {
+        await verifierClient.end();
+      }
+      console.log(`Read-only deployment verifier "${verifier.roleName}" provisioned and asserted.`);
     } finally {
       client.release(!ready);
     }

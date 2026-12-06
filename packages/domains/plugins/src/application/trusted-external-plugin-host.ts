@@ -279,6 +279,27 @@ export class TrustedExternalPluginHost {
     return this.lockfilePath;
   }
 
+  /**
+   * Startup gate for v2 deployments. A v2 lockfile must already have a valid
+   * detached signature before either process root resolves deployment identity.
+   */
+  async hasUnifiedModules(): Promise<boolean> {
+    const lockfile = this.lockfilePath;
+    if (!lockfile) return false;
+    const signed = await readTrustedPluginLockfileWithVerification(lockfile);
+    const approvals = parseTrustedPluginLockfile(signed.lockfile);
+    const hasUnified = [...approvals.values()].some((approved) =>
+      approved.unifiedManifest !== undefined,
+    );
+    if (hasUnified && !signed.signatureVerified) {
+      throw new PluginDomainError(
+        "UNIFIED_MODULE_SIGNATURE_REQUIRED",
+        "Unified module admission requires a signed operator lockfile",
+      );
+    }
+    return hasUnified;
+  }
+
   /** Read the operator's approved manifests. Not an Admin-uploaded registry. */
   async listTrustedManifests(): Promise<PluginManifest[]> {
     const lockfile = this.lockfilePath;

@@ -399,3 +399,41 @@ Measured on the working tree on top of `b62ffdf5` against PostgreSQL 16
 - `tsc -p packages/database --noEmit` and `tsc -p apps/platform-reference
   --noEmit` — passed; ESLint on all changed files — clean.
 - CI has not run on this uncommitted content.
+
+## 12. Core API/Worker signed Unified Manifest v2 startup identity (M05-E01)
+
+The normal API root (`apps/api/src/main.ts`) and plugin Worker
+(`apps/worker/src/processors/plugin-event-worker.ts`) use the shared
+`resolveUnifiedModuleDeployment` function. It runs only when the operator
+lockfile contains Unified Manifest v2 and has a valid detached signature;
+bundled plugins and legacy manifests keep their prior startup path.
+
+The v2 startup path uses the fixed `VIBRESS_CORE_APPLICATION` definition
+(`vibress-core`, versioned with `PLATFORM_KERNEL_VERSION`) and requires
+`VIBRESS_INSTALLATION_ID`, `PLATFORM_ENVIRONMENT`, `PLATFORM_ARTIFACT_DIGEST`,
+and `PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL`. The read-only verifier must
+be distinct from the API/Worker runtime roles and resolve to the same writable
+PostgreSQL instance as the serving runtime connection. Missing identity,
+registry outage, role privilege drift, mismatched application/installation,
+environment, artifact digest or manifest digest fails startup; no registry
+state is repaired automatically.
+
+`pnpm db:migrate` provisions the deployment verifier only when
+`POSTGRES_PLATFORM_VERIFIER_PASSWORD` is configured, then connects as that role
+and asserts the existing SELECT-only verifier profile. This password belongs
+only to the migration job. The API and Worker receive the separate verifier URL
+for read-only startup checks; the shared resolver removes it from `process.env`
+before any plugin module may be imported. Runtime-role provisioning for
+`vibress_app` and `vibress_worker` now denies writes to the application,
+installation, membership, tenant, OIDC binding, audit and Unified Manifest v2
+release registries and revokes access to any sequences owned by them. It grants
+only the SELECT reads required to revalidate installation ownership and current
+v2 release state. No migration changes are needed for this role-policy
+correction.
+
+Artifact digest handling is intentionally limited: the pipeline-supplied
+`PLATFORM_ARTIFACT_DIGEST` is compared with the registered installation value.
+That equality is **not independent cryptographic artifact/image provenance**.
+No runtime activation is authorized by this check; production Unified Manifest
+v2 execution remains guarded off, and disposable signed-module evaluation is
+not production acceptance.

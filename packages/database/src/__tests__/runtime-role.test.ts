@@ -138,6 +138,35 @@ describe("least-privilege runtime role", () => {
     ).rejects.toMatchObject({ code: "42501" });
   });
 
+  it("keeps deployment and unified-release registries read-only to runtime roles", async () => {
+    const { rows: [privileges] } = await runtime.query(`
+      SELECT has_table_privilege(current_user, 'public.platform_installations', 'SELECT') AS installation_read,
+             has_table_privilege(current_user, 'public.platform_installations', 'INSERT,UPDATE,DELETE,TRUNCATE') AS installation_write,
+             has_table_privilege(current_user, 'public.platform_application_registrations', 'SELECT') AS application_read,
+             has_table_privilege(current_user, 'public.platform_application_registrations', 'INSERT,UPDATE,DELETE,TRUNCATE') AS application_write,
+             has_table_privilege(current_user, 'public.plugin_unified_module_installations', 'SELECT') AS binding_read,
+             has_table_privilege(current_user, 'public.plugin_unified_module_installations', 'INSERT,UPDATE,DELETE,TRUNCATE') AS binding_write,
+             has_table_privilege(current_user, 'public.plugin_unified_module_release_state', 'SELECT') AS release_read,
+             has_table_privilege(current_user, 'public.plugin_unified_module_release_state', 'INSERT,UPDATE,DELETE,TRUNCATE') AS release_write
+    `);
+    expect(privileges).toEqual({
+      installation_read: true,
+      installation_write: false,
+      application_read: true,
+      application_write: false,
+      binding_read: true,
+      binding_write: false,
+      release_read: true,
+      release_write: false,
+    });
+    await expect(runtime.query(
+      "UPDATE public.platform_installations SET environment = environment WHERE false",
+    )).rejects.toMatchObject({ code: "42501" });
+    await expect(runtime.query(
+      "UPDATE public.plugin_unified_module_installations SET state = state WHERE false",
+    )).rejects.toMatchObject({ code: "42501" });
+  });
+
   it("cannot create public schema objects or call privileged operator functions", async () => {
     await expect(runtime.query(
       'CREATE TABLE public."runtime_role_probe" ("id" text PRIMARY KEY)',
@@ -157,15 +186,18 @@ describe("least-privilege runtime role", () => {
   it.runIf(process.env.AG02_DISPOSABLE_PG_CONFIRMED === "1")(
     "rejects effective PUBLIC DELETE on an operator-only relation",
     async () => {
-      const { rows: [before] } = await runtime.query(`SELECT has_table_privilege(
-        current_user, 'public.platform_schema_migration_journal', 'DELETE') AS allowed`);
-      expect(before?.allowed).toBe(false);
+      const { rows: [before] } = await runtime.query(`SELECT
+        has_table_privilege(current_user, 'public.platform_schema_migration_journal', 'DELETE') AS operator_allowed,
+        has_table_privilege(current_user, 'public.platform_installations', 'DELETE') AS deployment_allowed`);
+      expect(before).toEqual({ operator_allowed: false, deployment_allowed: false });
       await owner.query("GRANT DELETE ON public.platform_schema_migration_journal TO PUBLIC");
+      await owner.query("GRANT DELETE ON public.platform_installations TO PUBLIC");
       try {
         await expect(provisionRuntimeRole(owner, { roleName, password }))
           .rejects.toThrow("Runtime role retains unauthorized effective privileges");
       } finally {
         await owner.query("REVOKE DELETE ON public.platform_schema_migration_journal FROM PUBLIC");
+        await owner.query("REVOKE DELETE ON public.platform_installations FROM PUBLIC");
       }
     },
   );

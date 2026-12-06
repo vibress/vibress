@@ -47,7 +47,7 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 604,
+      "sourceFileCount": 605,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -1438,7 +1438,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 46,
+      "exportCount": 47,
       "nxTags": [
         "type:domain"
       ],
@@ -2504,7 +2504,7 @@
     {
       "packageName": "@vibress/plugins",
       "entryKind": "typescript-source",
-      "exportCount": 46
+      "exportCount": 47
     },
     {
       "packageName": "@vibress/posts",
