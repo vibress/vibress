@@ -5262,7 +5262,22 @@ it.each(["wrong-app","wrong-installation","missing-epoch","missing-capability","
     }else if(mode==="ambiguous"){
       await admin.query("INSERT INTO public.platform_installations VALUES('other-installation',$1,'test')",[applicationId]);
     }else if(mode==="multiple-results"){
-      await admin.query("CREATE OR REPLACE FUNCTION public.s03_p06_admission_observation_v1() RETURNS TABLE(version integer,application_id text,installation_id text,epoch_id text,database_name text,database_oid text) LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $test$ SELECT 1,r.application_id,r.installation_id,e.epoch_id::text,current_database()::text,d.oid::text FROM public.platform_schema_registry r JOIN public.s03_p06_recovery_epochs e USING(installation_id) JOIN pg_catalog.pg_database d ON d.datname=current_database() CROSS JOIN generate_series(1,2) $test$");
+      await admin.query(`CREATE OR REPLACE FUNCTION public.s03_p06_admission_observation_v1()
+        RETURNS TABLE(version integer,application_id text,installation_id text,epoch_id text,database_name text,database_oid text,system_identifier text,timeline integer,manifest_digest text)
+        LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $test$
+        SELECT 1,r.application_id,r.installation_id,e.epoch_id::text,current_database()::text,d.oid::text,
+          (pg_control_system()).system_identifier::text,(pg_control_checkpoint()).timeline_id,r.manifest_digest
+        FROM public.platform_schema_registry r
+        JOIN public.platform_installations i ON i.id=r.installation_id AND i.application_id=r.application_id AND i.environment=r.environment
+        JOIN public.s03_p06_recovery_epochs e ON e.installation_id=r.installation_id
+        JOIN pg_catalog.pg_database d ON d.datname=current_database()
+        CROSS JOIN generate_series(1,2)
+        WHERE r.database_name=current_database() AND r.runtime_role=session_user
+          AND r.environment IN ('test','development')
+          AND (SELECT count(*) FROM public.platform_schema_registry)=1
+          AND (SELECT count(*) FROM public.platform_installations)=1
+          AND (SELECT count(*) FROM public.s03_p06_recovery_epochs)=1
+        $test$`);
     }else if(mode==="missing-epoch")await admin.query("DELETE FROM public.s03_p06_recovery_epochs");
     else if(mode==="missing-capability")await admin.query("REVOKE EXECUTE ON FUNCTION public.s03_p06_admission_observation_v1() FROM "+admin.escapeIdentifier(f.lab.runtimeRole));
     const invoke=mode==="wrong-pool"?runExperimentalRecoveryUnit(f.authority,f.uow,{...f.expected,databaseOid:"99999"},f.scope,async()=>{entered=true;}):f.run(async()=>{entered=true;});
