@@ -3970,25 +3970,39 @@
         "A07"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IN_PROGRESS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
-        "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
-        "pullRequest": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "branch": "integration/wave1-wave2-20261130"
+        "codeSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+        "pullRequest": null,
+        "branch": "readiness/production-go"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
+          "packages/database/src/schema/platform-unified-plugin-releases.ts",
+          "packages/domains/plugins/src/application/unified-module-installation.ts",
+          "packages/domains/plugins/src/infrastructure/unified-module-release-repository.ts",
+          "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+          "packages/domains/plugins/src/application/trusted-release-attestation.ts",
+          "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
+          "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
-          "tests/integration/m04-m05-m06-runtime.test.ts"
+          "tests/integration/m04-m05-m06-runtime.test.ts",
+          "M05-E01 installation ownership and durable release state (PostgreSQL)",
+          "TrustedExternalPluginHost keeps signed unified modules closed until durable installation reconciliation"
         ],
-        "ciRunUrls": [
-          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
-        ],
-        "notes": []
+        "ciRunUrls": [],
+        "notes": [
+          "Local candidate 95841948f7b6087fbe97ba5cda695661ae70ab91 (tree c47221e35be4753d50d1d4ca27ec6217ebdaf12f): additive binding/release state, verified owner resolver, signed-lockfile/artifact reconciliation persistence, and fail-closed v2 import gate. PostgreSQL 16.16 disposable tests passed; no CI run or independent review is claimed.",
+          "The historical PR #219 review/merge applies to the earlier 77f3e3d5e43eff9b8f9280a0543652e05df5684b candidate only. The current candidate has no PR or merge.",
+          "Full API/Worker reconciliation integration and actual v2 module execution remain pending; the host gate intentionally prevents import until independent design/security review and shared runtime integration."
+        ]
       },
       "independentReview": {
         "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
@@ -3996,14 +4010,18 @@
         "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
       },
       "merge": {
-        "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
-        "mergedTo": "main"
+        "mergeSha": null,
+        "mergedTo": null
       },
       "ownerAuthorization": {
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Separate independent architecture/security review of the new ownership and durable release contract is pending.",
+        "API and Worker are not yet wired to consume the persisted owner/release state; Unified Manifest v2 execution remains fail-closed.",
+        "Actual signed v2 module execution, restart activation, and complete cross-install runtime acceptance were not performed."
+      ]
     },
     {
       "id": "M05-E02",

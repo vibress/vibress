@@ -580,6 +580,82 @@
       "notes": "Ledger consistency does not imply acceptance."
     },
     {
+      "id": "M05-E01-PG16-RECONCILIATION-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 (m05_e01_disposable)",
+      "command": "VIBRESS_DISPOSABLE_ONLY=true DATABASE_URL=<disposable PG16> pnpm exec vitest run --config vitest.m05-e01.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 5, "testsPassed": 56, "testsFailed": 0},
+      "evidence": "vitest.m05-e01.config.ts",
+      "notes": "Covers signed lockfile and artifact verification, ownership enrollment, durable reconciliation/audit, restart and concurrent reconciliation, drift, ambiguous/missing/revoked ownership, revoked signer/approval, altered manifest/artifact, and persisted-state disagreement. Actual v2 module evaluation was intentionally not performed; TrustedExternalPluginHost denies import before module code until API/Worker integration and independent review."
+    },
+    {
+      "id": "M05-E01-MIGRATION-UPGRADE-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16",
+      "command": "MIGRATIONS_FOLDER=<through 0073> pnpm db:migrate; insert legacy plugin and setting; pnpm db:migrate",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"legacyPluginRowsPreserved": 1, "legacySettingsPreserved": 1, "legacyUnifiedBindingsCreated": 0},
+      "notes": "Output 1:1:0; legacy rows are not silently enrolled or assigned an installation. Fresh-database application of 0074 also passed."
+    },
+    {
+      "id": "M05-E01-TYPECHECK-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugins typecheck && pnpm --filter @vibress/database typecheck && pnpm --filter @vibress/api typecheck && pnpm --filter @vibress/worker typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 4, "failures": 0}
+    },
+    {
+      "id": "M05-E01-LINT-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugins lint && pnpm --filter @vibress/database lint && pnpm --filter @vibress/api lint && pnpm exec eslint apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts apps/api/src/plugins/__tests__/trusted-release-attestation.test.ts packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"errors": 0, "warnings": 9},
+      "notes": "Nine warnings were in unrelated existing database/API files; the new and changed test files had no lint errors."
+    },
+    {
+      "id": "M05-E01-COMPATIBILITY-AND-BOUNDARIES-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:sdk-compatibility && pnpm verify:cms-compatibility && node scripts/generate-repository-inventory.mjs --write && pnpm verify:explicit-any",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"sdkFailures": 0, "cmsFailures": 0, "boundaryViolations": 0, "explicitAny": 193, "explicitAnyMaximum": 220},
+      "notes": "Repository inventory reports 71 private packages and 0 public packages; the no-publishable-package warning remains a separate distribution blocker."
+    },
+    {
+      "id": "M05-E01-TRACEABILITY-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:execution-traceability",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"totalEpics": 140, "formallyClosed": 0, "inProgress": 4, "testedPendingReview": 123, "blocked": 4},
+      "notes": "Ledger consistency only; M05-E01 remains IN_PROGRESS and the current candidate has no independent review."
+    },
+    {
+      "id": "M05-E01-PROTECTED-MIGRATIONS-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "origin/main at local verification time",
+      "command": "cmp -s packages/database/migrations/0061_legacy_cms_publication_identity.sql <(git show origin/main:packages/database/migrations/0061_legacy_cms_publication_identity.sql) && cmp -s packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql <(git show origin/main:packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "Migrations 0061 and 0065 remain byte-for-byte unchanged."
+    },
+    {
       "id": "M05-E02-ISOLATED-TESTS-D1A628DE",
       "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
       "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
