@@ -801,11 +801,11 @@
       "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
       "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
       "environment": "Node 24.22.3, pnpm 11.22.0",
-      "command": "pnpm lint",
+      "command": "pnpm lint && pnpm exec eslint tests/integration/m05-e01-deployment-identity.test.ts packages/domains/plugins/tests/plugins-service.test.ts packages/database/src/__tests__/runtime-role.test.ts apps/worker/src/processors/__tests__/plugin-event-worker.test.ts apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
       "result": "PASS_BOUNDED",
       "exitCode": 0,
-      "counts": {"errors": 0},
-      "notes": "Repository lint completed with existing warnings; changed packages also linted with 0 errors."
+      "counts": {"workspaceErrors": 0, "changedTestErrors": 0, "changedTestWarnings": 1},
+      "notes": "Repository lint completed with existing warnings. The changed-test ESLint pass had one existing unused-parameter warning at packages/domains/plugins/tests/plugins-service.test.ts:66."
     },
     {
       "id": "M05-E01-BUILD-1F72A2CD",
