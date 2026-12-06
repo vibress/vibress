@@ -108,11 +108,12 @@ jobs:
           '
 
       - name: Generate disposable test encryption key
-        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
+        id: disposable_test_key
+        if: always() && !cancelled()
         run: |
           key="$(openssl rand -hex 32)"
           echo "::add-mask::$key"
-          printf 'VIBRESS_ENCRYPTION_KEY=%s\n' "$key" >> "$GITHUB_ENV"
+          printf 'value=%s\n' "$key" >> "$GITHUB_OUTPUT"
 
       - name: Checkout pinned LMS repository
         if: always() && !cancelled()
@@ -141,6 +142,7 @@ jobs:
           REDIS_URL: "redis://127.0.0.1:6380"
           VIBRESS_DISPOSABLE_ONLY: "true"
           AG02_DISPOSABLE_PG_CONFIRMED: "1"
+          VIBRESS_ENCRYPTION_KEY: ${{ steps.disposable_test_key.outputs.value }}
           RECOVERY_AUTHORITY_S3_ENDPOINT: "http://127.0.0.1:9000"
           RECOVERY_AUTHORITY_S3_DISPOSABLE: "YES"
           RECOVERY_AUTHORITY_S3_ACCESS_KEY: "minioadmin"
@@ -156,6 +158,7 @@ jobs:
           AG02_DISPOSABLE_PG_CONFIRMED: "1"
           VIBRESS_DISPOSABLE_PG16_URL: "postgresql://vibress:vibress@127.0.0.1:5433/postgres"
           M03_FAULT_UPSTREAM_PORT: "5433"
+          VIBRESS_ENCRYPTION_KEY: ${{ steps.disposable_test_key.outputs.value }}
           VIBRESS_TEST_STORAGE_ENDPOINT: "http://127.0.0.1:9000"
           VIBRESS_TEST_STORAGE_BUCKET_A: "vibress-test-bucket-a"
           VIBRESS_TEST_STORAGE_BUCKET_B: "vibress-test-bucket-b"
@@ -171,6 +174,7 @@ jobs:
           VIBRESS_DISPOSABLE_ONLY: "true"
           VIBRESS_M05_E01_RUNTIME_EXECUTION: "1"
           AG02_DISPOSABLE_PG_CONFIRMED: "1"
+          VIBRESS_ENCRYPTION_KEY: ${{ steps.disposable_test_key.outputs.value }}
         run: |
           set -euo pipefail
           set +x
