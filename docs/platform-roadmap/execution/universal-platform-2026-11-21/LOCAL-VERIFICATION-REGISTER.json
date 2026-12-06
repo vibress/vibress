@@ -717,6 +717,51 @@
       "result": "PASS_BOUNDED",
       "exitCode": 0,
       "notes": "Both protected migration files remain byte-for-byte unchanged."
+    },
+    {
+      "id": "M05-E01-RUNTIME-INTEGRATION-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 database m05_e01_disposable, isolated Redis at 127.0.0.1:56379",
+      "command": "VIBRESS_DISPOSABLE_ONLY=true DATABASE_URL=postgres://<disposable>/m05_e01_disposable REDIS_URL=redis://127.0.0.1:56379 pnpm exec vitest run --config vitest.m05-e01.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 6, "testsPassed": 62, "testsFailed": 0},
+      "evidence": "tests/integration/m05-e01-runtime.test.ts",
+      "notes": "Actual signed ESM bytes evaluated through API service and public HTTP route; BullMQ Worker event executed and re-admitted after Worker reconstruction; separate child process activated after restart. Negative coverage: byte tampering, signer/approval revocation, altered manifest, persisted-state disagreement, missing/wrong/ambiguous ownership, stale queued release. Test-only guard and disposable resources are mandatory; this does not establish production activation or independent certification."
+    },
+    {
+      "id": "M05-E01-TYPECHECK-LINT-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugins typecheck && pnpm --filter @vibress/database typecheck && pnpm --filter @vibress/api typecheck && pnpm --filter @vibress/worker typecheck && pnpm exec eslint apps/api/src/plugins/plugin-host.ts apps/api/src/services.ts apps/worker/src/processors/plugin-event-worker.ts packages/domains/plugins/src/application/plugins-service.ts packages/domains/plugins/src/application/trusted-external-plugin-host.ts packages/domains/plugins/src/infrastructure/unified-module-release-repository.ts tests/integration/m05-e01-runtime.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"typecheckedPackages": 4, "lintErrors": 0},
+      "notes": "The integration test was also typechecked using a temporary strict tsconfig with the repository's Vitest workspace aliases; that temporary config was removed."
+    },
+    {
+      "id": "M05-E01-CANDIDATE-VALIDATORS-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:repository-inventory && pnpm verify:execution-traceability && pnpm verify:explicit-any && pnpm verify:sdk-compatibility && pnpm verify:capability-matrix && pnpm verify:cms-compatibility",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"boundaryViolations": 0, "totalEpics": 140, "formallyClosed": 0, "explicitAny": 193, "explicitAnyMaximum": 220, "sdkErrors": 0, "capabilityErrors": 0, "cmsDimensions": 12, "cmsErrors": 0},
+      "notes": "Inventory reports 71 private packages, 0 public packages, and retains the warning that no package is publishable."
+    },
+    {
+      "id": "M05-E01-PROTECTED-MIGRATIONS-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "origin/main at local verification time",
+      "command": "shasum -a 256 packages/database/migrations/0061_legacy_cms_publication_identity.sql packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"0061Sha256": "ac89cba8e5d7a740202783e2502db76f95e3fa2eabde0916e8f9feacc7dd569f", "0065Sha256": "3b9b93fdc116ba32919bb36a1a7d74e8724885a0845aa5b2b9372de2bcea3590"},
+      "notes": "Both files compare byte-for-byte with origin/main; neither protected migration was changed."
     }
   ],
   "independentSessions": [

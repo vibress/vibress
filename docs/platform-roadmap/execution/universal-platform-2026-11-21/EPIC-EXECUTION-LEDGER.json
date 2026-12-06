@@ -3974,7 +3974,7 @@
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
-        "codeSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+        "codeSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
         "pullRequest": null,
         "branch": "readiness/production-go"
       },
@@ -3987,7 +3987,12 @@
           "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
           "packages/domains/plugins/src/application/trusted-release-attestation.ts",
           "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/domains/plugins/src/application/plugins-service.ts",
+          "apps/api/src/services.ts",
+          "apps/api/src/plugins/plugin-host.ts",
+          "apps/worker/src/processors/plugin-event-worker.ts",
           "packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
+          "tests/integration/m05-e01-runtime.test.ts",
           "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts"
         ],
         "testNames": [
@@ -3995,13 +4000,15 @@
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts",
           "M05-E01 installation ownership and durable release state (PostgreSQL)",
-          "TrustedExternalPluginHost keeps signed unified modules closed until durable installation reconciliation"
+          "M05-E01 signed unified module through API and BullMQ Worker composition",
+          "TrustedExternalPluginHost verifies current durable release before import and handler execution"
         ],
         "ciRunUrls": [],
         "notes": [
-          "Local candidate 95841948f7b6087fbe97ba5cda695661ae70ab91 (tree c47221e35be4753d50d1d4ca27ec6217ebdaf12f): additive binding/release state, verified owner resolver, signed-lockfile/artifact reconciliation persistence, and fail-closed v2 import gate. PostgreSQL 16.16 disposable tests passed; no CI run or independent review is claimed.",
-          "The historical PR #219 review/merge applies to the earlier 77f3e3d5e43eff9b8f9280a0543652e05df5684b candidate only. The current candidate has no PR or merge.",
-          "Full API/Worker reconciliation integration and actual v2 module execution remain pending; the host gate intentionally prevents import until independent design/security review and shared runtime integration."
+          "Implementation candidate f1880ece7297fbd326ed19d2bb7a02a501e4bfe4 (tree f68d16db4a5838f9dd9bf4d1958618dbd07ea621): API and Worker host composition now rechecks the signed lockfile, installed bytes, authoritative installation owner, persisted approval, and audit state before import and exported-handler execution. Unified v2 remains disabled without explicit deployment identity.",
+          "Bounded PostgreSQL 16.16/Redis runtime suite passed 6 files / 62 tests, including actual signed ESM evaluation, API public HTTP route, BullMQ Worker event execution, Worker reconstruction, child-process API restart, tampered bytes, signer/approval revocation, altered manifest, persisted-state disagreement, missing/wrong/ambiguous ownership, and stale queued release denial. This is disposable test evidence only.",
+          "The historical PR #219 review/merge applies to the earlier 77f3e3d5e43eff9b8f9280a0543652e05df5684b candidate only. The f1880ece candidate has no PR, merge, or current independent Agent 06 review.",
+          "The runtime admission path is deliberately guarded to NODE_ENV=test, VIBRESS_DISPOSABLE_ONLY=true, exact database m05_e01_disposable on PostgreSQL 16.16, isolated loopback Redis port 56379, and VIBRESS_M05_E01_RUNTIME_EXECUTION=1. Production activation remains unauthorized; no production runtime or reliability acceptance is claimed."
         ]
       },
       "independentReview": {
@@ -4018,9 +4025,9 @@
         "url": null
       },
       "blockers": [
-        "Separate independent architecture/security review of the new ownership and durable release contract is pending.",
-        "API and Worker are not yet wired to consume the persisted owner/release state; Unified Manifest v2 execution remains fail-closed.",
-        "Actual signed v2 module execution, restart activation, and complete cross-install runtime acceptance were not performed."
+        "Separate independent architecture/security review of the new ownership and durable release contract and this runtime integration is pending.",
+        "Production API/Worker startup has no approved authoritative UnifiedModuleDeploymentConfig source; normal constructors remain fail-closed and runtime activation is not enabled.",
+        "Complete cross-install runtime, production workload, recovery, and release acceptance remain unperformed; M05-E01 remains IN_PROGRESS and no Epic closure is claimed."
       ]
     },
     {
