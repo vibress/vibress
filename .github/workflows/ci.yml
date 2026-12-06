@@ -47,19 +47,68 @@ jobs:
         # Collect validation results without waiving the mandatory audit gate.
         continue-on-error: true
 
-      - name: Typecheck
-        run: pnpm typecheck
+      - name: Typecheck (fresh execution)
+        if: always() && !cancelled()
+        run: |
+          pnpm --filter @vibress/plugin-sdk build
+          pnpm exec nx run-many --target=typecheck --all --skip-nx-cache
 
       - name: Lint
+        if: always() && !cancelled()
         run: pnpm lint
 
       - name: Verify explicit-any regression guard
+        if: always() && !cancelled()
         run: pnpm verify:explicit-any
 
       - name: Start infrastructure
+        id: start_test_infrastructure
+        if: always() && !cancelled()
         run: docker compose -f compose.dev.yml up -d --wait
 
+      - name: Verify disposable CI services before test connections
+        id: disposable_identity
+        if: always() && steps.start_test_infrastructure.outcome == 'success' && !cancelled()
+        env:
+          DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+        run: |
+          set -euo pipefail
+          test "$DATABASE_URL" = "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+          PG_CONTAINER="$(docker compose -f compose.dev.yml ps -q postgres)"
+          REDIS_CONTAINER="$(docker compose -f compose.dev.yml ps -q redis)"
+          MINIO_CONTAINER="$(docker compose -f compose.dev.yml ps -q minio)"
+          for entry in "postgres:$PG_CONTAINER" "redis:$REDIS_CONTAINER" "minio:$MINIO_CONTAINER"; do
+            service="${entry%%:*}"
+            container="${entry#*:}"
+            test -n "$container"
+            test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$container")" = "$service"
+            test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$container")" = "$GITHUB_WORKSPACE"
+          done
+          test "$(docker inspect -f '{{.Config.Image}}' "$PG_CONTAINER")" = postgres:16-alpine
+          test "$(docker port "$PG_CONTAINER" 5432/tcp)" = 127.0.0.1:5433
+          test "$(docker port "$REDIS_CONTAINER" 6379/tcp)" = 127.0.0.1:6380
+          test "$(docker port "$MINIO_CONTAINER" 9000/tcp)" = 127.0.0.1:9000
+          PG_IDENTITY="$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -At -F: -c 'SELECT current_database(),current_user,(SELECT rolsuper::text FROM pg_roles WHERE rolname=current_user),current_setting($$server_version_num$$)')"
+          test "${PG_IDENTITY%%:*}" = vibress
+          test "$(printf '%s' "$PG_IDENTITY" | cut -d: -f2-3)" = vibress:true
+          PG_VERSION="${PG_IDENTITY##*:}"
+          test "$PG_VERSION" -ge 160016 && test "$PG_VERSION" -lt 170000
+          test "$(docker exec "$REDIS_CONTAINER" redis-cli ping)" = PONG
+          curl -fsS http://127.0.0.1:9000/minio/health/ready >/dev/null
+
+      - name: Initialize disposable integration S3 buckets
+        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
+        run: |
+          MINIO_CONTAINER="$(docker compose -f compose.dev.yml ps -q minio)"
+          docker exec "$MINIO_CONTAINER" sh -ec '
+            mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+            mc mb local/vibress-test-bucket --ignore-existing
+            mc mb local/vibress-test-bucket-a --ignore-existing
+            mc mb local/vibress-test-bucket-b --ignore-existing
+          '
+
       - name: Checkout pinned LMS repository
+        if: always() && !cancelled()
         uses: actions/checkout@v7.0.1
         with:
           repository: AbdullahZaher/vibress-lms
@@ -67,36 +116,114 @@ jobs:
           path: .lms-source
 
       - name: Validate pinned LMS and build both release fixtures
+        if: always() && !cancelled()
         run: |
           cd .lms-source
           npm install
           npm run verify:local
 
       - name: Validate documentation links
+        if: always() && !cancelled()
         run: pnpm docs:validate-links
 
       - name: Test (unit, boundary, component)
-        # compose.dev.yml exposes PostgreSQL and Redis on these host ports.
-        # Explicit values keep isolated multi-process tests on the CI services,
-        # not the local workstation defaults or the production environment.
+        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
+        # Disposable container identity and published ports were checked above.
         env:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
           REDIS_URL: "redis://127.0.0.1:6380"
+          VIBRESS_DISPOSABLE_ONLY: "true"
+          AG02_DISPOSABLE_PG_CONFIRMED: "1"
+          RECOVERY_AUTHORITY_S3_ENDPOINT: "http://127.0.0.1:9000"
+          RECOVERY_AUTHORITY_S3_DISPOSABLE: "YES"
+          RECOVERY_AUTHORITY_S3_ACCESS_KEY: "minioadmin"
+          RECOVERY_AUTHORITY_S3_SECRET_KEY: "minioadmin"
         run: pnpm test:unit
 
       - name: Test (integration)
+        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
         env:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
           REDIS_URL: "redis://127.0.0.1:6380"
+          VIBRESS_DISPOSABLE_ONLY: "true"
+          AG02_DISPOSABLE_PG_CONFIRMED: "1"
+          VIBRESS_DISPOSABLE_PG16_URL: "postgresql://vibress:vibress@127.0.0.1:5433/postgres"
+          M03_FAULT_UPSTREAM_PORT: "5433"
+          VIBRESS_TEST_STORAGE_ENDPOINT: "http://127.0.0.1:9000"
+          VIBRESS_TEST_STORAGE_BUCKET_A: "vibress-test-bucket-a"
+          VIBRESS_TEST_STORAGE_BUCKET_B: "vibress-test-bucket-b"
+          VIBRESS_TEST_STORAGE_ACCESS_KEY: "minioadmin"
+          VIBRESS_TEST_STORAGE_SECRET_KEY: "minioadmin"
         run: pnpm test:integration
 
+      - name: Test M05-E01/E02 on isolated PostgreSQL and Redis
+        if: always() && !cancelled()
+        env:
+          DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:56381/m05_e01_disposable"
+          REDIS_URL: "redis://127.0.0.1:56379"
+          VIBRESS_DISPOSABLE_ONLY: "true"
+          VIBRESS_M05_E01_RUNTIME_EXECUTION: "1"
+          AG02_DISPOSABLE_PG_CONFIRMED: "1"
+        run: |
+          set -euo pipefail
+          set +x
+          PG_CONTAINER="m05-e01-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          REDIS_CONTAINER="m05-e01-redis-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          PG_STARTED=0
+          REDIS_STARTED=0
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            if [ "$REDIS_STARTED" = 1 ]; then docker rm -f "$REDIS_CONTAINER" >/dev/null || rc=1; fi
+            if [ "$PG_STARTED" = 1 ]; then docker rm -f "$PG_CONTAINER" >/dev/null || rc=1; fi
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          docker run --rm -d --name "$PG_CONTAINER" -p 127.0.0.1:56381:5432 \
+            -e POSTGRES_USER=vibress -e POSTGRES_PASSWORD=vibress -e POSTGRES_DB=postgres \
+            postgres:16.16-alpine >/dev/null
+          PG_STARTED=1
+          docker run --rm -d --name "$REDIS_CONTAINER" -p 127.0.0.1:56379:6379 redis:7-alpine >/dev/null
+          REDIS_STARTED=1
+          test "$(docker inspect -f '{{.Name}}' "$PG_CONTAINER")" = "/$PG_CONTAINER"
+          test "$(docker inspect -f '{{.Config.Image}}' "$PG_CONTAINER")" = postgres:16.16-alpine
+          test "$(docker port "$PG_CONTAINER" 5432/tcp)" = 127.0.0.1:56381
+          test "$(docker inspect -f '{{.Name}}' "$REDIS_CONTAINER")" = "/$REDIS_CONTAINER"
+          test "$(docker inspect -f '{{.Config.Image}}' "$REDIS_CONTAINER")" = redis:7-alpine
+          test "$(docker port "$REDIS_CONTAINER" 6379/tcp)" = 127.0.0.1:56379
+          for attempt in $(seq 1 60); do
+            if docker exec "$PG_CONTAINER" pg_isready -U vibress -d postgres >/dev/null 2>&1 &&
+               [ "$(docker exec "$REDIS_CONTAINER" redis-cli ping 2>/dev/null || true)" = PONG ]; then break; fi
+            sleep 1
+          done
+          PG_VERSION="$(docker exec "$PG_CONTAINER" psql -U vibress -d postgres -Atqc 'SHOW server_version_num')"
+          test "$PG_VERSION" -eq 160016
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U vibress -d postgres \
+            -c 'CREATE DATABASE m05_e01_disposable' >/dev/null
+          APP_PASSWORD="$(openssl rand -hex 24)"
+          WORKER_PASSWORD="$(openssl rand -hex 24)"
+          VERIFIER_PASSWORD="$(openssl rand -hex 24)"
+          export POSTGRES_APP_PASSWORD="$APP_PASSWORD"
+          export POSTGRES_WORKER_PASSWORD="$WORKER_PASSWORD"
+          export POSTGRES_PLATFORM_VERIFIER_PASSWORD="$VERIFIER_PASSWORD"
+          export VIBRESS_DISPOSABLE_ADMIN_DATABASE_URL="$DATABASE_URL"
+          export VIBRESS_DISPOSABLE_RUNTIME_DATABASE_URL="postgresql://vibress_app:${APP_PASSWORD}@127.0.0.1:56381/m05_e01_disposable"
+          export VIBRESS_DISPOSABLE_WORKER_DATABASE_URL="postgresql://vibress_worker:${WORKER_PASSWORD}@127.0.0.1:56381/m05_e01_disposable"
+          export PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL="postgresql://vibress_platform_verifier:${VERIFIER_PASSWORD}@127.0.0.1:56381/m05_e01_disposable"
+          pnpm --filter @vibress/database db:migrate
+          pnpm exec vitest run --no-file-parallelism --config vitest.m05-e01.config.ts
+          pnpm exec vitest run --no-file-parallelism --config vitest.m05-e02.config.ts
+
       - name: Verify locale migration 0038 replay invariants
+        if: always() && !cancelled()
         run: pnpm exec tsx packages/database/scripts/verify-migration-0038.ts
 
       - name: Build
+        if: always() && !cancelled()
         run: pnpm build
 
       - name: Verify clean Git tree
+        if: always() && !cancelled()
         run: pnpm verify:clean-tree
 
       - name: Enforce production dependency audit
@@ -104,6 +231,7 @@ jobs:
         run: test "${{ steps.production_audit.outcome }}" = "success"
 
   container-scan:
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: build
@@ -312,7 +440,7 @@ jobs:
     needs: build
     # An audit finding still fails build and blocks merging. Run the browser
     # smoke gate to collect independent functional evidence in that case.
-    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request') && (needs.build.result == 'success' || needs.build.result == 'failure')
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && (needs.build.result == 'success' || needs.build.result == 'failure')
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -380,6 +508,17 @@ jobs:
 
           # --- Dev infrastructure + migrations + seed ---
           docker compose -f compose.dev.yml up -d --wait
+          test "$DATABASE_URL" = "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+          PG_CONTAINER="$(docker compose -f compose.dev.yml ps -q postgres)"
+          test -n "$PG_CONTAINER"
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$PG_CONTAINER")" = postgres
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$PG_CONTAINER")" = "$GITHUB_WORKSPACE"
+          test "$(docker port "$PG_CONTAINER" 5432/tcp)" = 127.0.0.1:5433
+          PG_IDENTITY="$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -At -F: -c 'SELECT current_database(),current_user,(SELECT rolsuper::text FROM pg_roles WHERE rolname=current_user)')"
+          test "${PG_IDENTITY%%:*}" = vibress
+          test "$(printf '%s' "$PG_IDENTITY" | cut -d: -f2-3)" = vibress:true
+          PG_VERSION="$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -Atqc 'SHOW server_version_num')"
+          test "$PG_VERSION" -ge 160016 && test "$PG_VERSION" -lt 170000
           pnpm --filter @vibress/database run db:migrate
           pnpm --filter @vibress/database run db:seed
 
@@ -410,7 +549,7 @@ jobs:
           done
           curl -sf http://127.0.0.1:7777/ >/dev/null || { echo 'gateway -> web round-trip failed'; tail -40 /tmp/web.log; tail -40 /tmp/api.log; exit 1; }
 
-          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$FULL_STUDIO_BETA_E2E" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$FULL_STUDIO_BETA_E2E" = "true" ]; then
             # --- Fresh-install stack (setup wizard E2E, :8899) ---
             # No `--wait`: the one-shot migrate service exits (0) and
             # `up --wait` treats any exited container as a failure.
@@ -490,6 +629,7 @@ jobs:
   # Mandatory Wave 1 reference CRM browser acceptance, independent from
   # the legacy CMS browser smoke suite. Uses a disposable PostgreSQL fixture.
   platform-reference-e2e:
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: build
@@ -518,9 +658,20 @@ jobs:
       - name: Start disposable PostgreSQL
         run: docker compose -f compose.dev.yml up -d --wait postgres
 
-      - name: Verify patched PostgreSQL 16 fixture
+      - name: Verify disposable PostgreSQL 16 fixture before migrations
+        env:
+          DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
         run: |
-          version=$(docker compose -f compose.dev.yml exec -T postgres psql -U vibress -d vibress -Atqc "SHOW server_version_num")
+          test "$DATABASE_URL" = "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+          PG_CONTAINER="$(docker compose -f compose.dev.yml ps -q postgres)"
+          test -n "$PG_CONTAINER"
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$PG_CONTAINER")" = postgres
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$PG_CONTAINER")" = "$GITHUB_WORKSPACE"
+          test "$(docker port "$PG_CONTAINER" 5432/tcp)" = 127.0.0.1:5433
+          identity="$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -At -F: -c 'SELECT current_database(),current_user,(SELECT rolsuper::text FROM pg_roles WHERE rolname=current_user)')"
+          test "${identity%%:*}" = vibress
+          test "$(printf '%s' "$identity" | cut -d: -f2-3)" = vibress:true
+          version=$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -Atqc "SHOW server_version_num")
           echo "PostgreSQL server_version_num=$version"
           test "$version" -ge 160016 && test "$version" -lt 170000
 

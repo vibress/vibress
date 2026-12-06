@@ -31,6 +31,7 @@ run_m03() {
   docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
     --entrypoint bash -e M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER \
     -e DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress \
+    -e M03_FAULT_UPSTREAM_PORT=5433 \
     -e REDIS_URL=redis://127.0.0.1:6380 "$@"
 }
 ```

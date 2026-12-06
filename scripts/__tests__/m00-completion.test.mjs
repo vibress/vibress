@@ -65,6 +65,6 @@ describe("M00 completion evidence artifacts", () => {
     expect(inventory.databaseContacted).toBe(false);
     expect(inventory.grantsApplied).toBe(false);
     expect(inventory.requiredDecisions).toHaveLength(4);
-    expect(inventory.roleConfigs).toHaveLength(3);
+    expect(inventory.roleConfigs).toHaveLength(4);
   });
 });

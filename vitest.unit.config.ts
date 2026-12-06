@@ -11,7 +11,10 @@ export default mergeConfig(
   rootConfig,
   defineConfig({
     test: {
-      exclude: ["tests/integration/**"],
+      exclude: [
+        "tests/integration/**",
+        "packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
+      ],
     },
   }),
 );

@@ -83,7 +83,7 @@ describe("F-012 deployment topology gate", () => {
     expect(failure.stderr).not.toContain("PLATFORM_RUNTIME_DATABASE_URL is required");
   });
 
-  it("refuses reference bearer tokens in a production-shaped process", () => {
+  it("refuses reference authentication in a production-shaped process", () => {
     for (const env of [
       { NODE_ENV: "production" },
       { PLATFORM_ENVIRONMENT: "production" },
@@ -95,7 +95,9 @@ describe("F-012 deployment topology gate", () => {
       expect((error as UnsupportedAuthenticationModeError).code).toBe(
         "unsupported_authentication_mode",
       );
-      expect((error as Error).message).toContain("W1-T07");
+      expect((error as Error).message).toContain(
+        "owner and production IdP gates remain required",
+      );
     }
   });
 
@@ -146,7 +148,9 @@ describe("F-012 deployment topology gate", () => {
 
     expect(failure.code).toBe(1);
     expect(failure.stderr).toContain("UnsupportedAuthenticationModeError");
-    expect(failure.stderr).toContain("W1-T07");
+    expect(failure.stderr).toContain(
+      "owner and production IdP gates remain required",
+    );
     expect(failure.stderr).not.toContain("PLATFORM_RUNTIME_DATABASE_URL is required");
   });
 });

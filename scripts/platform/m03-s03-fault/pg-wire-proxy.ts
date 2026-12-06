@@ -23,11 +23,15 @@ export async function startTransactionAckFaultProxy(command: "BEGIN" | "COMMIT",
 }
 
 export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | "ALTER TABLE" | "UPDATE" | "INSERT" | "ROLLBACK", fault: "DROP" | "STALL" | "OBSERVE", onObserved?:()=>void): Promise<CommitAckDrop> {
-  // CI targets the canonical 5433 topology; local runs may select the owned
-  // 16.16 container on 5434. No arbitrary upstreams are accepted.
+  // Require an explicit loopback DB URL/port pair; never default to a local service.
   const upstreamPort = (() => {
-    const raw = process.env.M03_FAULT_UPSTREAM_PORT ?? "5433";
-    if (raw !== "5433" && raw !== "5434") throw Error("PG_PROXY_UPSTREAM");
+    const raw = process.env.M03_FAULT_UPSTREAM_PORT;
+    const url = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
+    if ((raw !== "5433" && raw !== "5434") ||
+      !url || !["postgres:", "postgresql:"].includes(url.protocol) ||
+      !["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== raw) {
+      throw Error("PG_PROXY_UPSTREAM");
+    }
     return Number(raw);
   })();
   const marker = command === "BEGIN" ? "BEGIN ISOLATION LEVEL READ COMMITTED\u0000" :
