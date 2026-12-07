@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyReply } from "fastify";
 import {
   requireStaffSession,
   requirePermission,
+  validateOrigin,
 } from "../middleware/auth";
 import { getAiGatewayService } from "../services";
 import { AiTaskType } from "@vibress/ai";
@@ -43,7 +44,7 @@ export async function aiRoutes(fastify: FastifyInstance) {
       model?: string | undefined;
     };
   }>("/ai/generate", {
-    preHandler: [requireStaffSession, requirePermission("posts.edit")],
+    preHandler: [requireStaffSession, requirePermission("posts.edit"), validateOrigin],
     handler: async (req, reply) => {
       const { prompt, context, task, targetLanguage, targetTone, model } =
         req.body || {};
@@ -93,7 +94,7 @@ export async function aiRoutes(fastify: FastifyInstance) {
       model?: string | undefined;
     };
   }>("/ai/stream", {
-    preHandler: [requireStaffSession, requirePermission("posts.edit")],
+    preHandler: [requireStaffSession, requirePermission("posts.edit"), validateOrigin],
     handler: async (req, reply) => {
       const { prompt, context, task, model } = req.body || {};
 
