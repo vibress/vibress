@@ -82,7 +82,7 @@ try {
   docker(["run", "-d", "--name", keycloakName,
     "-e", `KC_BOOTSTRAP_ADMIN_USERNAME=${adminUser}`, "-e", `KC_BOOTSTRAP_ADMIN_PASSWORD=${adminPassword}`,
     "-p", "127.0.0.1::8080", "-v", `${join(directory, "vibress-test-realm.json")}:/opt/keycloak/data/import/vibress-test-realm.json:ro`,
-    keycloakImage, "start-dev", "--import-realm"]);
+    keycloakImage, "start-dev", "--import-realm", "--verbose"]);
   keycloakStarted = true;
   const keycloakPort = mappedPort(keycloakName, "8080/tcp");
   const issuer = `http://127.0.0.1:${keycloakPort}/realms/vibress-test`;

@@ -104,6 +104,20 @@ async function connect(database: string, role?: string): Promise<Client> {
   return client;
 }
 
+async function awaitNoDatabaseSessions(cluster: Client, database: string): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const result = await cluster.query<{ remaining: string }>(
+      "SELECT count(*)::text AS remaining FROM pg_stat_activity a " +
+      "JOIN pg_database d ON d.oid = a.datid " +
+      "WHERE d.datname = $1 AND a.pid <> pg_backend_pid()",
+      [database],
+    );
+    if (result.rows[0]?.remaining === "0") return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error("disposable database still has sessions after bounded close wait: " + database);
+}
+
 /**
  * The supervisor closes its dedicated PostgreSQL client without awaiting the
  * socket close (see schema-operator-experimental-supervisor.ts `void close()`).
@@ -295,8 +309,9 @@ async function contentChecksum(lab: Lab): Promise<string> {
 
 beforeAll(async () => {
   const url = new URL(BASE_URL);
+  const allowedPorts = process.env.GITHUB_ACTIONS === "true" ? ["5433"] : ["5433", "5434"];
   if (!["127.0.0.1", "localhost"].includes(url.hostname) ||
-    url.port !== "5433" || url.pathname !== "/vibress" ||
+    !allowedPorts.includes(url.port) || url.pathname !== "/vibress" ||
     url.username !== "vibress" || url.password !== "vibress" || url.search !== "") {
     throw new Error("Refusing migration integration tests outside disposable loopback fixture");
   }
@@ -4244,6 +4259,7 @@ it.each([["P06-E2E-47","cq",false],["P06-E2E-50","cu",true]] as const)("%s: actu
     }
     await cluster.query("ALTER DATABASE "+esc(lab.name)+" RENAME TO "+esc(retained));retainedExists=true;
     await cluster.query("ALTER DATABASE "+esc(retained)+" ALLOW_CONNECTIONS false");
+    await awaitNoDatabaseSessions(cluster,retained);
     const q=(await cluster.query<{oid:number;datallowconn:boolean;sessions:number;prepared:number}>(
       "SELECT d.oid,d.datallowconn,(SELECT count(*)::int FROM pg_stat_activity a WHERE a.datid=d.oid) AS sessions,(SELECT count(*)::int FROM pg_prepared_xacts p WHERE p.database=d.datname) AS prepared FROM pg_database d WHERE d.datname=$1",[retained])).rows[0]!;
     expect(q).toMatchObject({datallowconn:false,sessions:0,prepared:0});
@@ -4822,6 +4838,10 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
           expect(a.snapshot().businessScope).toBeUndefined();
           console.info("M03_READY_V2_SCOPED_ADMISSION=PASS");
         }finally{await admissionPool.end();}
+        // The experimental admission observer is SECURITY DEFINER and is never
+        // allowlisted by the production operator's effective-authority check.
+        // Revoke its temporary disposable grant before ordinary P06 execution.
+        await online.dbAdmin.query("REVOKE EXECUTE ON FUNCTION public.s03_p06_admission_observation_v1() FROM "+online.dbAdmin.escapeIdentifier(online.runtimeRole));
         await expect(executeP06Raw(online.operator,stale,new ExperimentalD1Budget(),a.proofAuthority(epochKeys.publicKey))).rejects.toMatchObject({code:"UNAUTHORIZED"});
         const scope={applicationId,installationId:lab.installationId};
         const next=compileResourceSchema([{...scope,id:"catalog",ownership:"application",fields:[
