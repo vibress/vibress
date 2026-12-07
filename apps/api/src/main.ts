@@ -300,6 +300,29 @@ export const buildApp = () => {
     }
   });
 
+  const NO_STORE_API_PREFIXES = [
+    "/api/admin/",
+    "/api/members/",
+    "/api/machine/",
+    "/api/platform/",
+    "/api/setup/",
+  ];
+
+  // Prevent browser disk caches and shared proxies from caching authenticated
+  // or sensitive API responses unless a route explicitly set Cache-Control.
+  fastify.addHook("onSend", async (request, reply, payload) => {
+    const pathname = request.url.split("?")[0] || "/";
+    if (
+      NO_STORE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
+      !reply.hasHeader("Cache-Control") &&
+      !reply.raw.headersSent &&
+      !reply.raw.hasHeader("Cache-Control")
+    ) {
+      reply.header("Cache-Control", "private, no-store");
+    }
+    return payload;
+  });
+
   fastify.addHook("onSend", async (request, reply, payload) => {
     if (getConfig().isTest) {
       return payload;

@@ -29,7 +29,7 @@ describe("Developer Platform OpenAPI 3.1 & Documentation Routes", () => {
     expect(schema.paths).toHaveProperty("/admin/v1/auth/login");
   });
 
-  it("serves Swagger UI HTML documentation on /api/docs", async () => {
+  it("serves Swagger UI HTML documentation on /api/docs with self-hosted CSP-compliant assets", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/docs",
@@ -39,5 +39,23 @@ describe("Developer Platform OpenAPI 3.1 & Documentation Routes", () => {
     expect(res.headers["content-type"]).toContain("text/html");
     expect(res.body).toContain("Vibress Developer API Docs");
     expect(res.body).toContain("swagger-ui");
+    expect(res.body).not.toContain("unpkg.com");
+    expect(res.body).toContain('/api/docs/docs-ui.css');
+    expect(res.body).toContain('/api/docs/docs-ui.js');
+    // No inline <script> blocks that violate Helmet script-src 'self'
+    expect(res.body).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i);
+    const csp = res.headers["content-security-policy"];
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("style-src 'self'");
+    expect(csp).toContain("connect-src 'self'");
+
+    const cssRes = await app.inject({ method: "GET", url: "/api/docs/docs-ui.css" });
+    expect(cssRes.statusCode).toBe(200);
+    expect(cssRes.headers["content-type"]).toContain("text/css");
+
+    const jsRes = await app.inject({ method: "GET", url: "/api/docs/docs-ui.js" });
+    expect(jsRes.statusCode).toBe(200);
+    expect(jsRes.headers["content-type"]).toContain("application/javascript");
+    expect(jsRes.body).toContain("/api/docs/openapi.json");
   });
 });

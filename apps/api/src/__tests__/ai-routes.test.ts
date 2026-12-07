@@ -97,13 +97,35 @@ describe("AI Gateway API Routes", () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/admin/v1/ai/generate",
-      headers: { cookie: cookieHeader },
+      headers: { cookie: cookieHeader, origin: "http://localhost:7779" },
       payload: {},
     });
 
     expect(res.statusCode).toBe(400);
     const body = res.json();
     expect(body.errors[0].code).toBe("VALIDATION_ERROR");
+  });
+
+  it("POST /api/admin/v1/ai/generate and /ai/stream reject missing or evil Origin for cookie sessions (CSRF)", async () => {
+    for (const url of ["/api/admin/v1/ai/generate", "/api/admin/v1/ai/stream"]) {
+      const evilRes = await app.inject({
+        method: "POST",
+        url,
+        headers: { cookie: cookieHeader, origin: "https://evil.example" },
+        payload: { prompt: "hello" },
+      });
+      expect(evilRes.statusCode).toBe(403);
+      expect(evilRes.json().errors[0].code).toBe("INVALID_ORIGIN");
+
+      const missingRes = await app.inject({
+        method: "POST",
+        url,
+        headers: { cookie: cookieHeader },
+        payload: { prompt: "hello" },
+      });
+      expect(missingRes.statusCode).toBe(403);
+      expect(missingRes.json().errors[0].code).toBe("INVALID_ORIGIN");
+    }
   });
 
   it("GET /api/admin/v1/ai/metrics returns aggregated execution statistics", async () => {

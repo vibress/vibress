@@ -259,6 +259,7 @@ export function loadConfig(env: EnvSource): AppConfig {
   const isProduction = raw.NODE_ENV === "production";
   const siteUrl = stripTrailingSlash(raw.SITE_URL);
   const portalUrl = stripTrailingSlash(raw.PORTAL_URL || raw.SITE_URL);
+  const apiUrl = raw.API_URL ? stripTrailingSlash(raw.API_URL) : null;
   const configuredCorsOrigins = parseOrigins(raw.CORS_ORIGINS || "");
   const adminOrigin = raw.ADMIN_ORIGIN
     ? stripTrailingSlash(raw.ADMIN_ORIGIN)
@@ -270,6 +271,43 @@ export function loadConfig(env: EnvSource): AppConfig {
     ...configuredCorsOrigins,
     adminOrigin,
     portalOrigin,
+  ]);
+  const staffAllowedOrigins = allowedOrigins(
+    isProduction,
+    [
+      "http://localhost:7777",
+      "http://localhost:7779",
+      "http://localhost:7780",
+      "http://127.0.0.1:7777",
+      "http://127.0.0.1:7779",
+      "http://127.0.0.1:7780",
+      `http://localhost:${raw.ADMIN_PORT}`,
+      `http://127.0.0.1:${raw.ADMIN_PORT}`,
+      `http://localhost:${raw.API_PORT}`,
+      `http://127.0.0.1:${raw.API_PORT}`,
+    ],
+    [adminOrigin, ...configuredCorsOrigins],
+  );
+  const memberAllowedOrigins = allowedOrigins(
+    isProduction,
+    [
+      "http://localhost:7777",
+      "http://localhost:7781",
+      "http://127.0.0.1:7777",
+      "http://127.0.0.1:7781",
+      `http://localhost:${raw.PORTAL_PORT}`,
+      `http://127.0.0.1:${raw.PORTAL_PORT}`,
+    ],
+    [portalOrigin, ...configuredCorsOrigins],
+  );
+  const nonProductionCorsOrigins = uniqueStrings([
+    ...staffAllowedOrigins,
+    ...memberAllowedOrigins,
+    siteUrl,
+    portalUrl,
+    apiUrl,
+    `http://localhost:${raw.WEB_PORT}`,
+    `http://127.0.0.1:${raw.WEB_PORT}`,
   ]);
 
   const config: AppConfig = {
@@ -289,36 +327,16 @@ export function loadConfig(env: EnvSource): AppConfig {
     site: {
       url: siteUrl,
       portalUrl,
-      apiUrl: raw.API_URL ? stripTrailingSlash(raw.API_URL) : null,
+      apiUrl,
       name: raw.SITE_NAME,
       description: raw.SITE_DESCRIPTION,
       locale: raw.SITE_LOCALE,
     },
     cors: {
-      origin: isProduction ? productionCorsOrigins : true,
+      origin: isProduction ? productionCorsOrigins : nonProductionCorsOrigins,
       origins: productionCorsOrigins,
-      staffAllowedOrigins: allowedOrigins(
-        isProduction,
-        [
-          "http://localhost:7777",
-          "http://localhost:7779",
-          "http://localhost:7780",
-          "http://127.0.0.1:7777",
-          "http://127.0.0.1:7779",
-          "http://127.0.0.1:7780",
-        ],
-        [adminOrigin, ...configuredCorsOrigins],
-      ),
-      memberAllowedOrigins: allowedOrigins(
-        isProduction,
-        [
-          "http://localhost:7777",
-          "http://localhost:7781",
-          "http://127.0.0.1:7777",
-          "http://127.0.0.1:7781",
-        ],
-        [portalOrigin, ...configuredCorsOrigins],
-      ),
+      staffAllowedOrigins,
+      memberAllowedOrigins,
     },
     cookies: {
       staffSessionName: raw.SESSION_COOKIE_NAME,

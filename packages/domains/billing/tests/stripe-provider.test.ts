@@ -63,6 +63,19 @@ describe("StripeBillingProvider webhook contract", () => {
     expect(await provider.verifyWebhookSignature(payload, null)).toBe(false);
   });
 
+  it("fails closed when webhookSecret is empty or whitespace", async () => {
+    const { payload, header } = makeSignedEvent("customer.subscription.updated", {
+      id: "sub_1",
+    });
+    const emptySecretProvider = new StripeBillingProvider({
+      secretKey: "sk_test_dummy",
+      webhookSecret: "   ",
+    });
+    expect(await emptySecretProvider.verifyWebhookSignature(payload, header)).toBe(
+      false,
+    );
+  });
+
   it("rejects a signature with an unknown webhook secret", async () => {
     const { payload } = makeSignedEvent("customer.subscription.updated", {
       id: "sub_1",

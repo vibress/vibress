@@ -856,7 +856,7 @@ export async function requireMachineKey(
 ): Promise<MachineAuthResult | undefined> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) {
-    reply
+    await reply
       .status(401)
       .send({
         errors: [
@@ -873,7 +873,7 @@ export async function requireMachineKey(
   const session = await integrationsService.authenticateApiKey(rawSecret);
   if (!session) {
     // Generic invalid-credential response
-    reply
+    await reply
       .status(401)
       .send({
         errors: [
@@ -893,7 +893,7 @@ export function requireMachineScope(scope: string) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const auth = req.machineAuth;
     if (!auth) {
-      reply
+      return reply
         .status(401)
         .send({
           errors: [
@@ -904,10 +904,9 @@ export function requireMachineScope(scope: string) {
             },
           ],
         });
-      return;
     }
     if (!auth.scopes.includes(scope)) {
-      reply
+      return reply
         .status(403)
         .send({
           errors: [
@@ -918,7 +917,6 @@ export function requireMachineScope(scope: string) {
             },
           ],
         });
-      return;
     }
   };
 }
@@ -929,7 +927,8 @@ export async function machineApiRoutes(fastify: FastifyInstance) {
     preHandler: [
       async (req, reply) => {
         const result = await requireMachineKey(req, reply);
-        if (result) req.machineAuth = result;
+        if (!result) return reply;
+        req.machineAuth = result;
       },
     ],
     handler: async (req, reply) => {
@@ -946,7 +945,8 @@ export async function machineApiRoutes(fastify: FastifyInstance) {
     preHandler: [
       async (req, reply) => {
         const result = await requireMachineKey(req, reply);
-        if (result) req.machineAuth = result;
+        if (!result) return reply;
+        req.machineAuth = result;
       },
       requireMachineScope("content.read"),
     ],

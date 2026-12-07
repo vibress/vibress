@@ -2,16 +2,45 @@ import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "@vibress/config";
 
 describe("Typed configuration", () => {
-  it("loads safe development defaults", () => {
+  it("loads safe development defaults with explicit non-wildcard CORS origins", () => {
     const config = loadConfig({ NODE_ENV: "development" });
 
     expect(config.env).toBe("development");
     expect(config.database.url).toContain("postgresql://");
     expect(config.redis.url).toContain("redis://");
-    expect(config.cors.origin).toBe(true);
+    expect(Array.isArray(config.cors.origin)).toBe(true);
+    expect(config.cors.origin).not.toBe(true);
+    expect(config.cors.origin).toContain("http://localhost:7777");
+    expect(config.cors.origin).toContain("http://localhost:7779");
+    expect(config.cors.origin).toContain("http://localhost:7781");
+    expect(config.cors.origin).not.toContain("https://evil.example");
     expect(config.cors.staffAllowedOrigins).toContain("http://localhost:7777");
     expect(config.cookies.secure).toBe(false);
     expect(config.outbox.deliveryMode).toBe("outbox");
+  });
+
+  it("includes configured custom ports and origins in non-production CORS allowlist without wildcarding", () => {
+    const config = loadConfig({
+      NODE_ENV: "development",
+      SITE_URL: "http://localhost:55130",
+      ADMIN_PORT: "55132",
+      PORTAL_PORT: "55133",
+      WEB_PORT: "55131",
+      API_PORT: "55134",
+    });
+    expect(Array.isArray(config.cors.origin)).toBe(true);
+    expect(config.cors.origin).toEqual(
+      expect.arrayContaining([
+        "http://localhost:55130",
+        "http://localhost:55131",
+        "http://localhost:55132",
+        "http://localhost:55133",
+        "http://localhost:55134",
+      ]),
+    );
+    expect(config.cors.staffAllowedOrigins).toContain("http://localhost:55132");
+    expect(config.cors.memberAllowedOrigins).toContain("http://localhost:55133");
+    expect(config.cors.origin).not.toContain("https://evil.example");
   });
 
   it("defaults Native Admin UI off and validates operator-pinned release allowlist", () => {
