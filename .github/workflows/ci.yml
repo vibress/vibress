@@ -62,7 +62,7 @@ jobs:
       - name: Checkout pinned LMS repository
         uses: actions/checkout@v7.0.1
         with:
-          repository: AbdullahZaher/vibress-lms
+          repository: vibress/lms
           ref: 4ae44d903b723e4411ab2a090e19e99ff87a0923
           path: .lms-source
 
@@ -346,7 +346,7 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v7.0.1
         with:
-          repository: AbdullahZaher/vibress-lms
+          repository: vibress/lms
           ref: 4ae44d903b723e4411ab2a090e19e99ff87a0923
           path: .lms-source
 
