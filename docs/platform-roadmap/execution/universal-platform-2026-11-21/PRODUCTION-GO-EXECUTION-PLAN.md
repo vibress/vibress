@@ -75,15 +75,17 @@ For each slice: status, actual role review conclusions, changes, commands and re
 
 ## 8. Phase B — Consolidated Master Checklist & Migration Slot Allocation (2026-12-06)
 
-- **Reconciled Baseline:** `f63be826f5263cd31db617126d7721a79d7cb6e0` (`readiness/production-go`, merging `origin/main` `f674de8c` PR #246/#247 intact + `122e0e49` + `dbd645f1`, preserving `e627047e` prod overrides and `0061`/`0065` byte-for-byte).
-- **Additive Migration Slots (`>0074`, contiguous Core-first; `0061`/`0065` immutable):**
+- **Reconciled Baseline:** `f63be826f5263cd31db617126d7721a79d7cb6e0` combines `origin/main` `f674de8c` (including merged PR #246/#247) with production candidate `122e0e49` and retains `e627047e` production dependency overrides. `dbd645f1` is **not an ancestor** of this baseline or current HEAD; only `scripts/verify-m00-evidence.mjs` and `docs/deployment/REPOSITORY_PROTECTION_POLICY.md` were confirmed content-identical to that branch, while `M00-EVIDENCE-INDEX.json` differs. PR #245 remains a draft/NO-GO and is not integrated wholesale. Migrations `0061`/`0065` remain byte-for-byte unchanged.
+- **Provisional Migration Reservations (`>0074`; not landed):** current candidate ends at migration `0074`; no `0075`–`0083` migration exists in this branch. The assignments below are planning reservations only, not allocated/verified migrations. Keep `0061`/`0065` immutable and reconcile the shared journal before any migration integration.
   - `0075`–`0076` → `@pg-schema-a02` (`M02`/`M03` `D-01`/`D-02` DDL if needed)
   - `0077` → `@iam-auth-a05` (`platform_memberships` versioning/revocation/audit + OIDC-bound operation approvals)
   - `0078` → `@api-worker-a07` (`platform_api_idempotency_receipts`, `platform_event_dead_letters`, additive inbox/workflow/outbox columns + `AS RESTRICTIVE` installation RLS)
   - `0079` → `@plugins-a09` (`M05` rolling `platform_deployment_rollout_windows`)
   - `0080`–`0081` → `@plugins-a09` (`M12` Marketplace publisher/listing/admission + Enterprise adapters/webhooks)
   - `0082`–`0083` → `@platform-a12` (`M10` durable approvals/quotas/audit-install-RLS + `M11` Cloud control plane/metering)
-- **Machine-Readable Task Bindings:** All **54** Phase B tasks (`A02-*`, `A03-*`, `A04-*`, `A05-*`, `A07-*`, `A08-*`, `A09-*`, `A10-*`, `A11-*`, `A12-*`) are bound directly to their owning Epics in [`EPIC-EXECUTION-LEDGER.json`](./EPIC-EXECUTION-LEDGER.json) (`tasks[]` per Epic) with unique Task ID, Epic(s), owner, dependencies, priority/severity, acceptance criteria, required tests, and explicit execution state (`IN_PROGRESS` / `NOT_STARTED`).
+- **Task-register integrity finding:** the current v1 [`EPIC-EXECUTION-LEDGER.json`](./EPIC-EXECUTION-LEDGER.json) has 140 Epic records and **zero task records or `tasks[]` fields**; `pnpm verify:execution-traceability` validates the Epic ledger, not these task bundles. The 54 IDs summarized below are grouped workstream labels, **not** complete per-task records: task-specific acceptance criteria, required tests, implementation SHA, evidence references, and independent-review state are not recorded for every item. Treat this checklist as incomplete until those fields are populated in this existing execution plan. Do not silently extend the ledger schema.
+
+The rows below are workstream summaries, not 54 individually accepted task records:
 
 | Task ID | Epics | Owner | Deps | Priority | State |
 | --- | --- | --- | --- | --- | --- |
