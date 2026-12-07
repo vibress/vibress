@@ -109,6 +109,7 @@ jobs:
       M03_NORMATIVE_BACKFILL_PHYSICAL: ${{ matrix.scenario }}
       M03_PHYSICAL_COMPONENT: "1"
       M03_PHYSICAL_CONTAINER: vibress-m03-physical-ci
+      M03_FAULT_UPSTREAM_PORT: "5433"
       DATABASE_URL: postgresql://vibress:vibress@127.0.0.1:5433/vibress
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

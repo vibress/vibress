@@ -4808,7 +4808,7 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
         const admissionPool=new Pool({connectionString:urlFor(lab.name,lab.runtimeRole),max:1});
         try{
           const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid:target.databaseOid,systemIdentifier:target.systemIdentifier,
-            timeline:target.timeline,manifestDigest:target.manifestDigest,runtimeRole:lab.runtimeRole,epoch:nextEpoch,tenantId:String(admissionTenant),principalId:String(admissionPrincipal),confirm:"DISPOSABLE_ONLY" as const};
+            timeline:target.timeline,manifestDigest:target.manifestDigest,runtimeRole:lab.runtimeRole,epoch:a.snapshot().epoch,tenantId:String(admissionTenant),principalId:String(admissionPrincipal),confirm:"DISPOSABLE_ONLY" as const};
           const initialSequence=a.snapshot().sequence;
           const runner=new TenantUnitOfWork(admissionPool);
           const observed=await runExperimentalRecoveryUnit(a,runner,expected,admissionScope,async tx=>(await tx.query<{application_id:string;tenant_id:string;principal_id:string}>(
