@@ -32,10 +32,10 @@ describe("Multi-replica crash recovery & rolling fence safety", () => {
     const eventId = crypto.randomUUID();
     const deliveredBy: string[] = [];
 
-    // Simulate a crashed replica that died mid-delivery with an expired lease.
+    // Simulate a crashed replica that died mid-delivery with a stale updated_at.
     await pool.query(
-      `INSERT INTO outbox_events (id, event_type, payload, status, attempts, available_after, locked_until, created_at, updated_at)
-       VALUES ($1, 'post.published', $2::jsonb, 'delivering', 1, NOW() - INTERVAL '10 seconds', NOW() - INTERVAL '5 seconds', NOW(), NOW())`,
+      `INSERT INTO outbox_events (id, event_type, payload, status, attempts, available_after, created_at, updated_at)
+       VALUES ($1, 'post.published', $2::jsonb, 'delivering', 1, NOW() - INTERVAL '10 seconds', NOW() - INTERVAL '10 seconds', NOW() - INTERVAL '10 seconds')`,
       [
         eventId,
         JSON.stringify({
@@ -76,7 +76,7 @@ describe("Multi-replica crash recovery & rolling fence safety", () => {
       expect(deliveredBy).toHaveLength(1);
 
       const statusRes = await pool.query(
-        "SELECT status, locked_until FROM outbox_events WHERE id = $1",
+        "SELECT status FROM outbox_events WHERE id = $1",
         [eventId],
       );
       expect(statusRes.rows[0]?.status).toBe("published");

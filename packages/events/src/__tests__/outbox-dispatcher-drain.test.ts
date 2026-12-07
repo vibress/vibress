@@ -17,8 +17,7 @@ function makeRow(id: string): OutboxEventRow {
     attempts: 0,
     lastError: null,
     availableAfter: new Date(),
-    lockedUntil: new Date(Date.now() + 60_000),
-    expiresAt: null,
+    publishedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -40,9 +39,9 @@ describe("OutboxDispatcherWorker graceful drain & recovery fence", () => {
         return claimCount === 1 ? [makeRow("evt-1")] : [makeRow("evt-2")];
       }),
       markPublished,
-      markRetryOrFailed: vi.fn(async () => undefined),
+      markFailed: vi.fn(async () => undefined),
       reclaimStaleClaims: vi.fn(async () => 0),
-      purge: vi.fn(async () => 0),
+      purge: vi.fn(async () => undefined),
     };
 
     const dispatcher = new OutboxDispatcherWorker(repo, {
@@ -78,9 +77,9 @@ describe("OutboxDispatcherWorker graceful drain & recovery fence", () => {
       insert: vi.fn(),
       claimReady,
       markPublished: vi.fn(async () => undefined),
-      markRetryOrFailed: vi.fn(async () => undefined),
+      markFailed: vi.fn(async () => undefined),
       reclaimStaleClaims: vi.fn(async () => 0),
-      purge: vi.fn(async () => 0),
+      purge: vi.fn(async () => undefined),
     };
 
     const dispatcher = new OutboxDispatcherWorker(
