@@ -47,7 +47,7 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 605,
+      "sourceFileCount": 607,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -172,7 +172,7 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 82,
+      "sourceFileCount": 86,
       "dependencies": [
         "@vibress/analytics",
         "@vibress/api-contracts",
@@ -554,7 +554,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 11,
+      "exportCount": 12,
       "nxTags": [
         "type:platform"
       ],
@@ -2318,7 +2318,7 @@
     {
       "packageName": "@vibress/security",
       "entryKind": "typescript-source",
-      "exportCount": 11
+      "exportCount": 12
     },
     {
       "packageName": "@vibress/storage-core",

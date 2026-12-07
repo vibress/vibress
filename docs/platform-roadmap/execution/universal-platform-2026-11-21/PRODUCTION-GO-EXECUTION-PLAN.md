@@ -97,8 +97,9 @@ The rows below are workstream summaries, not 54 individually accepted task recor
 | `A03-BR-01..03, 05` | `M02-E01/06/07, M07-E01, M08-E01` | `A03` | — | `P0–P2` | `ACCEPTED` (`79e48943`, `@auditor-a06` #37) |
 | `A03-CSRF-01, BILLING-01` | `M02-E02/06, M08-E01` | `A03` | — | `P0–P1` | `ACCEPTED` (`79e48943`, `@auditor-a06` #37) |
 | `A03-E2E-01` | `M08-E01/10` | `A03` | `A03-BR-*` | `P1` | `IN_PROGRESS` (committed `79e48943`; live Playwright pending `@cms-ui-a08`) |
-| `A04-QUEUE-01, FENCE-01, DR-01, SKEW-01, READINESS-01` | `M02-E14, M03-E06/09/11, M05-E05/09, M06-E07/10, M08-E03/04/12` | `A04` | `A02-D02-01/02, A05-D01-01, A09-M05-01` | `P0–P1` | `IN_PROGRESS` |
-| `A05-OIDC-01, NONREWIND-01, APPROVAL-01, D01-01, M02-01` | `M01-E01..08, M02-E01/02/07/08/11/14, M03-E06/09/11` | `A05` | `0077` | `P0–P1` | `IN_PROGRESS` |
+| `A04-QUEUE-01, FENCE-01` | `M02-E14, M03-E06/09, M06-E07/10, M08-E04/12` | `A04` | — | `P0` | `ACCEPTED` (`1664d729`, `@auditor-a06` #43) |
+| `A04-DR-01, SKEW-01, READINESS-01` | `M02-E14, M03-E11, M05-E05/09, M06-E10, M08-E03/04/12` | `A04` | `A02-D02-02, A09-M05-01` | `P0–P1` | `IN_PROGRESS` (`dr-e2e-recovery-drill` accepted; Compose/PITR/skew pending) |
+| `A05-OIDC-01, NONREWIND-01, APPROVAL-01, D01-01, M02-01` | `M01-E01..08, M02-E01/02/07/08/11/14, M03-E06/09/11` | `A05` | `0077` | `P0–P1` | `ACCEPTED` (`27a01a91`, `@auditor-a06` #44) |
 | `A07-M04-01, M06-01, M06-02` | `M04-E01..10, M06-E01..10` | `A07` | `A04-FENCE-01, 0078` | `P0–P1` | `IN_PROGRESS` |
 | `A08-ENV-01, PORTAL-01, WEB-01, STUDIO-01, ADMIN-01, COORD-01` | `M00-E04, M04-E04, M07-E10, M08-E01/10, M09-E07` | `A08` | `A03-E2E-01, A10-NATIVE-01` | `P1–P2` | `IN_PROGRESS` |
 | `A09-M05-01..03, M12-01..02` | `M05-E01..11, M12-E01..05, E08` | `A09` | `0079–0081` | `P0–P2` | `IN_PROGRESS` |

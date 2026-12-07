@@ -45,7 +45,7 @@
 | @vibress/plugin-sdk | declared-entry | 42 |
 | @vibress/queue | typescript-source | 16 |
 | @vibress/schema-engine | typescript-source | 10 |
-| @vibress/security | typescript-source | 11 |
+| @vibress/security | typescript-source | 12 |
 | @vibress/storage-core | typescript-source | 6 |
 | @vibress/storage-s3 | typescript-source | 3 |
 | @vibress/studio-cards | declared-entry | 45 |
