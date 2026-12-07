@@ -3,11 +3,13 @@ import {
   QUEUE_NAMES,
   enqueueTraced,
   getBullMqRedisConnection,
+  getQueueIsolationOptions,
 } from "@vibress/queue";
 import {
   OutboxDispatcherWorker,
   OutboxRelay,
   parseEventEnvelope,
+  type OutboxRecoveryFence,
 } from "@vibress/events";
 import { getConfig } from "@vibress/config";
 import { withSpan, withRemoteTraceContext } from "@vibress/observability";
@@ -102,11 +104,14 @@ const defaultSearchRelay: OutboxRelay = {
 };
 
 /** Dispatcher bound to the search-queue relay used in production. */
-export function createDefaultOutboxDispatcher(): OutboxDispatcherWorker {
+export function createDefaultOutboxDispatcher(
+  recoveryFence?: OutboxRecoveryFence,
+): OutboxDispatcherWorker {
   const config = getConfig();
   return new OutboxDispatcherWorker(undefined, defaultSearchRelay, {
     publishedRetentionDays: config.outbox.publishedRetentionDays,
     failedRetentionDays: config.outbox.failedRetentionDays,
+    ...(recoveryFence ? { recoveryFence } : {}),
   });
 }
 
@@ -116,6 +121,7 @@ function getRelayQueue(): Queue<OutboxSearchJob> {
   if (!relayQueue) {
     relayQueue = new Queue<OutboxSearchJob>(QUEUE_NAMES.SEARCH, {
       connection: getBullMqRedisConnection(),
+      ...getQueueIsolationOptions(),
       defaultJobOptions: {
         attempts: 3,
         removeOnComplete: 500,
@@ -124,4 +130,12 @@ function getRelayQueue(): Queue<OutboxSearchJob> {
     });
   }
   return relayQueue;
+}
+
+/** Closes the cached default outbox search relay BullMQ queue if created. */
+export async function closeDefaultOutboxRelayQueue(): Promise<void> {
+  if (relayQueue) {
+    await relayQueue.close();
+    relayQueue = null;
+  }
 }

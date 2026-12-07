@@ -172,7 +172,10 @@ export class PluginEventWorker {
   private service: PluginsService;
   private readonly deploymentInjectedForTest: boolean;
 
-  constructor(unifiedModuleDeployment?: UnifiedModuleDeploymentConfig) {
+  constructor(
+    unifiedModuleDeployment?: UnifiedModuleDeploymentConfig,
+    private readonly recoveryFence?: { assertWritable(): Promise<void> },
+  ) {
     if (unifiedModuleDeployment &&
         (process.env.NODE_ENV !== "test" || process.env.VIBRESS_DISPOSABLE_ONLY !== "true")) {
       throw new Error("Direct plugin deployment injection is test-only");
@@ -232,6 +235,9 @@ export class PluginEventWorker {
     this.worker = new Worker<PluginWorkerEventJob>(
       QUEUE_NAMES.PLUGIN_EVENTS,
       tracedProcessor("worker.job.plugin-event", async (job) => {
+        if (this.recoveryFence) {
+          await this.recoveryFence.assertWritable();
+        }
         const outcome = await processAdmittedPluginEvent(job.data, job.id, pluginEventLedger, {
           getPlugin: (id) => this.repository.findById(id),
           approvedDigests: () => this.operatorHost.listTrustedFingerprints(),

@@ -1,9 +1,72 @@
-import { FastifyInstance } from "fastify";
+import { FastifyInstance, FastifyReply } from "fastify";
 import { getDbPool } from "@vibress/database";
 import { getRedisClient } from "@vibress/cache";
 import { getConfig } from "@vibress/config";
+import {
+  createRecoveryFenceFromEnv,
+  type RecoveryFenceChecker,
+} from "@vibress/security";
 
-export async function healthRoutes(fastify: FastifyInstance) {
+export interface HealthRoutesOptions {
+  readonly recoveryFence?: RecoveryFenceChecker;
+}
+
+async function handleReadinessCheck(
+  fastify: FastifyInstance,
+  reply: FastifyReply,
+  recoveryFence: RecoveryFenceChecker,
+  logErrors: boolean,
+) {
+  let isDbReady = false;
+  let isRedisReady = false;
+
+  try {
+    const pool = getDbPool();
+    const res = await pool.query("SELECT 1");
+    if (res.rowCount === 1) isDbReady = true;
+  } catch (e) {
+    if (logErrors) {
+      fastify.log.error(e, "DB readiness check failed");
+    }
+  }
+
+  try {
+    const redis = getRedisClient();
+    if (redis.status === "ready") isRedisReady = true;
+  } catch (e) {
+    if (logErrors) {
+      fastify.log.error(e, "Redis readiness check failed");
+    }
+  }
+
+  const fence = await recoveryFence.check();
+  if (!isDbReady || !isRedisReady || !fence.writable) {
+    return reply.status(503).send({
+      status: "not_ready",
+      checks: {
+        database: isDbReady ? "up" : "down",
+        redis: isRedisReady ? "up" : "down",
+        recoveryFence: fence.writable ? "active" : fence.reason,
+      },
+    });
+  }
+
+  return {
+    status: "ready",
+    checks: {
+      database: "up",
+      redis: "up",
+      recoveryFence: "active",
+    },
+  };
+}
+
+export async function healthRoutes(
+  fastify: FastifyInstance,
+  options: HealthRoutesOptions = {},
+) {
+  const recoveryFence = options.recoveryFence ?? createRecoveryFenceFromEnv();
+
   fastify.get("/health", async () => {
     const config = getConfig();
     return {
@@ -32,80 +95,12 @@ export async function healthRoutes(fastify: FastifyInstance) {
     return { status: "ok" };
   });
 
-  fastify.get("/health/ready", async (request, reply) => {
-    let isDbReady = false;
-    let isRedisReady = false;
-
-    try {
-      const pool = getDbPool();
-      const res = await pool.query("SELECT 1");
-      if (res.rowCount === 1) isDbReady = true;
-    } catch (e) {
-      fastify.log.error(e, "DB readiness check failed");
-    }
-
-    try {
-      const redis = getRedisClient();
-      if (redis.status === "ready") isRedisReady = true;
-    } catch (e) {
-      fastify.log.error(e, "Redis readiness check failed");
-    }
-
-    if (!isDbReady || !isRedisReady) {
-      return reply.status(503).send({
-        status: "not_ready",
-        checks: {
-          database: isDbReady ? "up" : "down",
-          redis: isRedisReady ? "up" : "down",
-        },
-      });
-    }
-
-    return {
-      status: "ready",
-      checks: {
-        database: "up",
-        redis: "up",
-      },
-    };
+  fastify.get("/health/ready", async (_request, reply) => {
+    return handleReadinessCheck(fastify, reply, recoveryFence, true);
   });
 
-  fastify.get("/api/health/ready", async (request, reply) => {
-    let isDbReady = false;
-    let isRedisReady = false;
-
-    try {
-      const pool = getDbPool();
-      const res = await pool.query("SELECT 1");
-      if (res.rowCount === 1) isDbReady = true;
-    } catch {
-      // DB not ready
-    }
-
-    try {
-      const redis = getRedisClient();
-      if (redis.status === "ready") isRedisReady = true;
-    } catch {
-      // Redis not ready
-    }
-
-    if (!isDbReady || !isRedisReady) {
-      return reply.status(503).send({
-        status: "not_ready",
-        checks: {
-          database: isDbReady ? "up" : "down",
-          redis: isRedisReady ? "up" : "down",
-        },
-      });
-    }
-
-    return {
-      status: "ready",
-      checks: {
-        database: "up",
-        redis: "up",
-      },
-    };
+  fastify.get("/api/health/ready", async (_request, reply) => {
+    return handleReadinessCheck(fastify, reply, recoveryFence, false);
   });
 
   fastify.get("/api", async () => {

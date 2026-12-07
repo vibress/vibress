@@ -4,6 +4,7 @@ import {
   QUEUE_NAMES,
   enqueueTraced,
   getBullMqRedisConnection,
+  getQueueIsolationOptions,
   AnalyticsQueueJob,
   SearchQueueJob,
 } from "@vibress/queue";
@@ -26,6 +27,7 @@ function getAnalyticsQueue(): Queue<AnalyticsQueueJob> {
   if (!analyticsQueue) {
     analyticsQueue = new Queue<AnalyticsQueueJob>(ANALYTICS_QUEUE, {
       connection: getBullMqRedisConnection(),
+      ...getQueueIsolationOptions(),
       defaultJobOptions: {
         attempts: 3,
         removeOnComplete: 500,
@@ -40,6 +42,7 @@ function getSearchQueue(): Queue<SearchQueueJob> {
   if (!searchQueue) {
     searchQueue = new Queue<SearchQueueJob>(SEARCH_QUEUE, {
       connection: getBullMqRedisConnection(),
+      ...getQueueIsolationOptions(),
       defaultJobOptions: {
         attempts: 3,
         removeOnComplete: 500,
@@ -48,6 +51,16 @@ function getSearchQueue(): Queue<SearchQueueJob> {
     });
   }
   return searchQueue;
+}
+
+/** Closes cached async-bridge BullMQ producer queues on API shutdown. */
+export async function closeAsyncBridgeQueues(): Promise<void> {
+  const queues = [analyticsQueue, searchQueue];
+  analyticsQueue = null;
+  searchQueue = null;
+  await Promise.all(
+    queues.map((queue) => (queue ? queue.close() : Promise.resolve())),
+  );
 }
 
 const TRIGGER_MAP: Record<string, string> = {

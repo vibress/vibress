@@ -9,6 +9,7 @@ import {
   assertJobScope,
 } from "@vibress/queue";
 import { WebhooksService, DrizzleWebhookRepository } from "@vibress/webhooks";
+import type { RecoveryFenceChecker } from "@vibress/security";
 import { tracedProcessor } from "./trace-helper";
 
 const WEBHOOK_QUEUE_NAME = QUEUE_NAMES.WEBHOOK_DELIVERY;
@@ -60,10 +61,11 @@ class BullMqDispatcher {
 
 export class WebhookDeliveryWorker {
   private worker: Worker<WebhookDeliveryJob> | null = null;
+  private ready = false;
   private webhooksService: WebhooksService;
   private dispatcher = new BullMqDispatcher();
 
-  constructor() {
+  constructor(private readonly recoveryFence?: RecoveryFenceChecker) {
     const repo = new DrizzleWebhookRepository();
     this.webhooksService = new WebhooksService(repo, {
       enqueue: (deliveryId, endpointId, publicationId) =>
@@ -75,6 +77,9 @@ export class WebhookDeliveryWorker {
     this.worker = new Worker<WebhookDeliveryJob>(
       WEBHOOK_QUEUE_NAME,
       tracedProcessor("worker.job.webhook-delivery", async (job) => {
+        if (this.recoveryFence) {
+          await this.recoveryFence.assertWritable();
+        }
         assertJobScope(job.data);
         await this.webhooksService.deliver(job.data.deliveryId);
       }),
@@ -93,9 +98,22 @@ export class WebhookDeliveryWorker {
     this.worker.on("completed", (job) => {
       console.log(`[WebhookWorker] Delivery job ${job.id} completed`);
     });
+    this.worker.on("ready", () => {
+      this.ready = true;
+    });
+    this.worker.on("error", () => {
+      this.ready = false;
+    });
+    await this.worker.waitUntilReady();
+    this.ready = true;
+  }
+
+  isReady(): boolean {
+    return this.ready;
   }
 
   async stop(): Promise<void> {
+    this.ready = false;
     if (this.worker) {
       await this.worker.close();
       this.worker = null;

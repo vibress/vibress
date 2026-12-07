@@ -50,6 +50,7 @@ import { adminIntegrationRoutes, machineApiRoutes } from "./routes/platform";
 import { adminPluginEventRoutes } from "./routes/plugin-events";
 import { adminNativeDataRoutes } from "./routes/extension-native-data";
 import { closePluginEventQueue } from "./plugins/plugin-event-queue";
+import { closeAsyncBridgeQueues } from "./async-bridge";
 import {
   adminExtensionApiRoutes,
   memberExtensionApiRoutes,
@@ -64,13 +65,17 @@ import {
 import { healthRoutes } from "./routes/health";
 import { setupRoutes, ensureSetupTokenConfigured } from "./routes/setup";
 import { analyticsRoutes } from "./routes/analytics";
-import { analyticsCollectorRoutes } from "./routes/analytics-public";
+import {
+  analyticsCollectorRoutes,
+  closePublicAnalyticsQueue,
+} from "./routes/analytics-public";
 import {
   setupService,
   settingsService,
   workspaceService,
   createPluginsService,
   setPluginsService,
+  closeWebhookQueue,
 } from "./services";
 import { mediaStreamRoutes } from "./routes/media-stream";
 import { adminOperationsRoutes } from "./routes/operations";
@@ -94,8 +99,11 @@ import { verifyTrustedPluginRelease, verifyOperatorReleaseAdmission } from "./pl
 import { resolveUnifiedModuleDeployment } from "@vibress/plugins";
 import {
   SITE_AUTH_COOKIE_NAME,
+  RecoveryFenceError,
+  createRecoveryFenceFromEnv,
   hasPermission,
   signSiteAuthToken,
+  type RecoveryFenceChecker,
 } from "@vibress/security";
 import { evaluatePublicSiteAccess } from "./middleware/public-site-privacy";
 import {
@@ -133,8 +141,15 @@ function isPublicContentPrivacyExempt(url: string): boolean {
   );
 }
 
-export const buildApp = () => {
+const MUTATING_HTTP_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export interface BuildAppOptions {
+  readonly recoveryFence?: RecoveryFenceChecker;
+}
+
+export const buildApp = (options: BuildAppOptions = {}) => {
   const config = getConfig();
+  const recoveryFence = options.recoveryFence ?? createRecoveryFenceFromEnv();
 
   if (config.isProduction && config.trustProxy === true) {
     appLogger.warn(
@@ -394,7 +409,28 @@ export const buildApp = () => {
     });
   });
 
-  fastify.register(healthRoutes);
+  fastify.addHook("preHandler", async (request, reply) => {
+    if (!MUTATING_HTTP_METHODS.has(request.method)) {
+      return;
+    }
+    try {
+      await recoveryFence.assertWritable();
+    } catch (err) {
+      const code =
+        err instanceof RecoveryFenceError
+          ? err.code
+          : "RECOVERY_AUTHORITY_UNAVAILABLE";
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Recovery fence blocked state-changing request";
+      return reply.status(503).send({
+        errors: [{ code, message, requestId: request.id }],
+      });
+    }
+  });
+
+  fastify.register(healthRoutes, { recoveryFence });
   fastify.register(setupRoutes, { prefix: "/api/setup/v1" });
   fastify.register(analyticsRoutes, { prefix: "/api/admin/v1" });
   fastify.register(analyticsCollectorRoutes, {
@@ -492,6 +528,9 @@ export const buildApp = () => {
 
   fastify.addHook("onClose", async () => {
     await closePluginEventQueue();
+    await closePublicAnalyticsQueue();
+    await closeAsyncBridgeQueues();
+    await closeWebhookQueue();
     await pluginsService.shutdown();
   });
 

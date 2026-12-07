@@ -11,9 +11,13 @@ import { SearchIndexerWorker } from "./processors/search-indexer-worker";
 import { WorkerSearchContentSource } from "./processors/search-content-source";
 import { NewsletterSendSchedulerWorker } from "./schedules/newsletter-send-scheduler";
 import { closeEmailQueue } from "./queues/email-queue";
-import { createDefaultOutboxDispatcher } from "./processors/outbox-dispatcher";
+import {
+  closeDefaultOutboxRelayQueue,
+  createDefaultOutboxDispatcher,
+} from "./processors/outbox-dispatcher";
 import { startMediaUploadRecovery } from "./processors/media-upload-recovery";
 import { getConfig } from "@vibress/config";
+import { createRecoveryFenceFromEnv } from "@vibress/security";
 import {
   createLogger,
   exportMetricsText,
@@ -29,26 +33,28 @@ const appLogger = createLogger("worker", { minLevel: "info" });
 // (handled in apps/api); the outbox dispatcher is the durable path (default).
 const outboxBroadcastEnabled = config.outbox.deliveryMode !== "direct";
 
+const recoveryFence = createRecoveryFenceFromEnv();
+
 appLogger.info("Vibress Worker Initializing...");
 const observabilityMonitors = startEventLoopLagMonitor();
-const scheduler = new ContentSchedulerWorker();
+const scheduler = new ContentSchedulerWorker(recoveryFence);
 scheduler.start(5000); // 5s sweep interval
 
-const sendScheduler = new NewsletterSendSchedulerWorker();
+const sendScheduler = new NewsletterSendSchedulerWorker(recoveryFence);
 sendScheduler.start(5000); // 5s sweep for due scheduled sends
 
 const outboxDispatcher = outboxBroadcastEnabled
-  ? createDefaultOutboxDispatcher()
+  ? createDefaultOutboxDispatcher(recoveryFence)
   : null;
 outboxDispatcher?.start(5000);
 const mediaUploadRecovery = startMediaUploadRecovery(config.system.storageLocalRoot, appLogger);
 
-const emailDeliveryWorker = new EmailDeliveryWorker();
+const emailDeliveryWorker = new EmailDeliveryWorker(recoveryFence);
 emailDeliveryWorker.start().catch((err) => {
   appLogger.error("[EmailWorker] Failed to start", {}, err as Error);
 });
 
-const pluginEventWorker = new PluginEventWorker();
+const pluginEventWorker = new PluginEventWorker(undefined, recoveryFence);
 pluginEventWorker.start().catch((_error: unknown) => {
   // Operator-approved worker admission is mandatory when configured.
   // Never expose a green readiness endpoint while trusted event delivery
@@ -57,7 +63,7 @@ pluginEventWorker.start().catch((_error: unknown) => {
   process.exit(1);
 });
 
-const webhookDeliveryWorker = new WebhookDeliveryWorker();
+const webhookDeliveryWorker = new WebhookDeliveryWorker(recoveryFence);
 webhookDeliveryWorker.start().catch((err) => {
   appLogger.error("[WebhookWorker] Failed to start", {}, err as Error);
 });
@@ -96,7 +102,21 @@ const server = http.createServer((req, res) => {
 
       const redisStatus = connection.status === "ready" ? "ok" : "not_ready";
       const pluginsStatus = pluginEventWorker.isReady() ? "ok" : "not_ready";
-      const isReady = dbStatus === "ok" && redisStatus === "ok" && pluginsStatus === "ok";
+      const emailStatus = emailDeliveryWorker.isReady() ? "ok" : "not_ready";
+      const webhookStatus = webhookDeliveryWorker.isReady() ? "ok" : "not_ready";
+      const analyticsStatus = analyticsWorker.isReady() ? "ok" : "not_ready";
+      const searchStatus = searchIndexerWorker.isReady() ? "ok" : "not_ready";
+      const fence = await recoveryFence.check();
+      const recoveryFenceStatus = fence.writable ? "active" : fence.reason;
+      const isReady =
+        dbStatus === "ok" &&
+        redisStatus === "ok" &&
+        pluginsStatus === "ok" &&
+        emailStatus === "ok" &&
+        webhookStatus === "ok" &&
+        analyticsStatus === "ok" &&
+        searchStatus === "ok" &&
+        fence.writable;
 
       res.writeHead(isReady ? 200 : 503, { "Content-Type": "application/json" });
       res.end(
@@ -106,6 +126,11 @@ const server = http.createServer((req, res) => {
             redis: redisStatus,
             database: dbStatus,
             pluginEvents: pluginsStatus,
+            email: emailStatus,
+            webhook: webhookStatus,
+            analytics: analyticsStatus,
+            search: searchStatus,
+            recoveryFence: recoveryFenceStatus,
           },
         }),
       );
@@ -132,15 +157,17 @@ const shutdown = async (signal: string) => {
   appLogger.info(`Worker received ${signal}. Shutting down gracefully...`);
   try {
     observabilityMonitors.stop();
-    scheduler.stop();
-    sendScheduler.stop();
-    outboxDispatcher?.stop();
+    await scheduler.stop();
+    await sendScheduler.stop();
+    await outboxDispatcher?.stop();
+    await analyticsRetention.stop();
     await mediaUploadRecovery.stop();
     await emailDeliveryWorker.stop();
     await webhookDeliveryWorker.stop();
     await pluginEventWorker.stop();
     await analyticsWorker.stop();
     await searchIndexerWorker.stop();
+    await closeDefaultOutboxRelayQueue();
     await closeEmailQueue();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => {

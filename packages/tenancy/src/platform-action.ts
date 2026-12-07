@@ -55,6 +55,10 @@ export type PlatformActionHandler = (
   input: PlatformActionHandlerInput,
 ) => Promise<void>;
 
+export interface PlatformActionRecoveryFence {
+  assertWritable(): Promise<void>;
+}
+
 export interface PlatformActionExecutorOptions {
   readonly verification: Omit<WorkerVerificationContext, "seenNonces">;
   readonly principals: PlatformActionPrincipalResolver;
@@ -62,6 +66,7 @@ export interface PlatformActionExecutorOptions {
   readonly unitOfWork: TenantUnitOfWorkRunner;
   readonly handlers: Readonly<Record<string, PlatformActionHandler>>;
   readonly policyVersion: string;
+  readonly recoveryFence?: PlatformActionRecoveryFence;
   /**
    * Required. It runs inside the SAME scoped PostgreSQL transaction as the
    * receipt and the effect. It must read the authoritative membership under a
@@ -131,6 +136,9 @@ export async function executePlatformActionJob(
   input: unknown,
   options: PlatformActionExecutorOptions,
 ): Promise<PlatformActionJobOutcome> {
+  if (options.recoveryFence) {
+    await options.recoveryFence.assertWritable();
+  }
   const job = assertJobShape(input);
   const envelope = verifyWorkerEnvelope(
     job.envelope as WorkerEnvelope,
