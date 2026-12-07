@@ -1,3 +1,4 @@
+import path from "node:path";
 import rootConfig from "./vitest.config";
 
 export default {
@@ -5,7 +6,9 @@ export default {
   test: {
     ...rootConfig.test,
     environment: "node",
-    globalSetup: [],
+    globalSetup: [
+      path.resolve(__dirname, "./tests/disposable-database-preflight.ts"),
+    ],
     include: [
       "tests/integration/m05-e01-runtime.test.ts",
       "tests/integration/m05-e01-deployment-identity.test.ts",

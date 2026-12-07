@@ -15,6 +15,9 @@ export default defineConfig({
     environment: "node",
     globals: true,
     fileParallelism: false,
+    globalSetup: [
+      path.resolve(__dirname, "./tests/disposable-database-preflight.ts"),
+    ],
     passWithNoTests: false,
     testTimeout: 30000,
     hookTimeout: 30000,

@@ -70,3 +70,37 @@ Related #242 remains historical security work; compare its unique acceptance evi
 ## Execution reporting
 
 For each slice: status, actual role review conclusions, changes, commands and results (including failures/skips), compatibility, security/architecture, exact commit/tree and remaining blockers. Update #197, #154, #148, #160, #161, #163, #165 with actual application evidence; coordinate rather than duplicate #239/#243 distribution work. Keep a single canonical branch/checkpoint and preserve historical evidence. Do not create another roadmap when a testable implementation defect exists. Complete Phase 1 immediately, then progress through the remaining phases; stop at a genuine mandatory blocker and execute all independent safe work.
+
+---
+
+## 8. Phase B — Consolidated Master Checklist & Migration Slot Allocation (2026-12-06)
+
+- **Reconciled Baseline:** `f63be826f5263cd31db617126d7721a79d7cb6e0` combines `origin/main` `f674de8c` (including merged PR #246/#247) with production candidate `122e0e49` and retains `e627047e` production dependency overrides. `dbd645f1` is **not an ancestor** of this baseline or current HEAD; only `scripts/verify-m00-evidence.mjs` and `docs/deployment/REPOSITORY_PROTECTION_POLICY.md` were confirmed content-identical to that branch, while `M00-EVIDENCE-INDEX.json` differs. PR #245 remains a draft/NO-GO and is not integrated wholesale. Migrations `0061`/`0065` remain byte-for-byte unchanged.
+- **Provisional Migration Reservations (`>0074`; not landed):** current candidate ends at migration `0074`; no `0075`–`0083` migration exists in this branch. The assignments below are planning reservations only, not allocated/verified migrations. Keep `0061`/`0065` immutable and reconcile the shared journal before any migration integration.
+  - `0075`–`0076` → `@pg-schema-a02` (`M02`/`M03` `D-01`/`D-02` DDL if needed)
+  - `0077` → `@iam-auth-a05` (`platform_memberships` versioning/revocation/audit + OIDC-bound operation approvals)
+  - `0078` → `@api-worker-a07` (`platform_api_idempotency_receipts`, `platform_event_dead_letters`, additive inbox/workflow/outbox columns + `AS RESTRICTIVE` installation RLS)
+  - `0079` → `@plugins-a09` (`M05` rolling `platform_deployment_rollout_windows`)
+  - `0080`–`0081` → `@plugins-a09` (`M12` Marketplace publisher/listing/admission + Enterprise adapters/webhooks)
+  - `0082`–`0083` → `@platform-a12` (`M10` durable approvals/quotas/audit-install-RLS + `M11` Cloud control plane/metering)
+- **Task-register integrity finding:** the current v1 [`EPIC-EXECUTION-LEDGER.json`](./EPIC-EXECUTION-LEDGER.json) has 140 Epic records and **zero task records or `tasks[]` fields**; `pnpm verify:execution-traceability` validates the Epic ledger, not these task bundles. The 54 IDs summarized below are grouped workstream labels, **not** complete per-task records: task-specific acceptance criteria, required tests, implementation SHA, evidence references, and independent-review state are not recorded for every item. Treat this checklist as incomplete until those fields are populated in this existing execution plan. Do not silently extend the ledger schema.
+
+The rows below are workstream summaries, not 54 individually accepted task records:
+
+| Task ID | Epics | Owner | Deps | Priority | State |
+| --- | --- | --- | --- | --- | --- |
+| `A02-D02-01` | `M03-E06, M03-E09` | `A02` | — | `P0/Critical` | `IN_PROGRESS` |
+| `A02-D02-02` | `M03-E09` | `A02` | `A02-D02-01` | `P0/Critical` | `IN_PROGRESS` |
+| `A02-D01-01` | `M03-E11, M02-E08` | `A02` | `A02-D02-01, A05-D01-01` | `P0/Critical` | `IN_PROGRESS` |
+| `A02-D03-01` | `M03-E10` | `A02` | — | `P0/High` | `IN_PROGRESS` |
+| `A02-M02-PG01` | `M02-E04/05/09/10/12/13` | `A02` | — | `P1/High` | `IN_PROGRESS` |
+| `A03-BR-01..03, 05` | `M02-E01/06/07, M07-E01, M08-E01` | `A03` | — | `P0–P2` | `IN_PROGRESS` |
+| `A03-CSRF-01, BILLING-01, E2E-01` | `M02-E02/06, M08-E01/10` | `A03` | `A03-BR-*` | `P0–P1` | `IN_PROGRESS` |
+| `A04-QUEUE-01, FENCE-01, DR-01, SKEW-01, READINESS-01` | `M02-E14, M03-E06/09/11, M05-E05/09, M06-E07/10, M08-E03/04/12` | `A04` | `A02-D02-01/02, A05-D01-01, A09-M05-01` | `P0–P1` | `IN_PROGRESS` |
+| `A05-OIDC-01, NONREWIND-01, APPROVAL-01, D01-01, M02-01` | `M01-E01..08, M02-E01/02/07/08/11/14, M03-E06/09/11` | `A05` | `0077` | `P0–P1` | `IN_PROGRESS` |
+| `A07-M04-01, M06-01, M06-02` | `M04-E01..10, M06-E01..10` | `A07` | `A04-FENCE-01, 0078` | `P0–P1` | `IN_PROGRESS` |
+| `A08-ENV-01, PORTAL-01, WEB-01, STUDIO-01, ADMIN-01, COORD-01` | `M00-E04, M04-E04, M07-E10, M08-E01/10, M09-E07` | `A08` | `A03-E2E-01, A10-NATIVE-01` | `P1–P2` | `IN_PROGRESS` |
+| `A09-M05-01..03, M12-01..02` | `M05-E01..11, M12-E01..05, E08` | `A09` | `0079–0081` | `P0–P2` | `IN_PROGRESS` |
+| `A10-SDK-01, CRM-01, NATIVE-01, DOCS-01` | `M01-E06/09, M07-E01..10, M08-E06` | `A10` | — | `P0–P2` | `IN_PROGRESS` |
+| `A11-CI-01, SKIP-01, PERF-01, VAL-01` | `M00-E05/06, M02-E01, M03-E06/09/10, M04-E07/09, M05-E01, M08-*` | `A11` | integrated `swarm/*` | `P0–P1` | `IN_PROGRESS` / `NOT_STARTED` |
+| `A12-M09-01..03, M10-01..03, M11-01..03, M12-01` | `M09-E01..09, M10-E01..09, M11-E01..11, M12-E02` | `A12` | `0082–0083` | `P1–P2` | `IN_PROGRESS` |
