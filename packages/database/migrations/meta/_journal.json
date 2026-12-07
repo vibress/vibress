@@ -519,6 +519,13 @@
       "when": 1796340000003,
       "tag": "0074_plugin_unified_module_release_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796340000004,
+      "tag": "0077_platform_non_rewindable_iam_authority",
+      "breakpoints": true
     }
   ]
 }

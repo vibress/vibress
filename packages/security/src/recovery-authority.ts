@@ -1,4 +1,11 @@
 import { createHash, randomUUID, sign, verify, type KeyObject } from "node:crypto";
+import type { NonRewindableIamAuthority, NonRewindableOidcApprovalRecord } from "./non-rewindable-iam-authority";
+import {
+  verifyAndConsumeOidcOperationApproval,
+  type LiveOidcActorVerifier,
+  type OidcApprovalVerificationKey,
+  type OidcOperationActor,
+} from "./oidc-operation-approval";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -573,6 +580,52 @@ export class ObjectStoreRecoveryAuthority {
       repairOperationId, repairPlanDigest, repairAdmissionDigest, repairRowsDigest, repairReceiptDigest, repairProgressDigest, approvalId },
       { protocolState: "REPAIR_PREPARED", pendingRecovery: nextPending });
     return this.recoveryState();
+  }
+  async prepareRepairWithOidcApproval(input: {
+    readonly proof: SignedRecoveryProof;
+    readonly repairOperationId: string;
+    readonly repairPlanDigest: string;
+    readonly repairAdmissionDigest: string;
+    readonly repairRowsDigest: string;
+    readonly repairReceiptDigest: string;
+    readonly repairProgressDigest: string;
+    readonly approvalId: string;
+    readonly iamAuthority: NonRewindableIamAuthority;
+    readonly actor: OidcOperationActor;
+    readonly tenantId?: string | null;
+    readonly authorityEpoch: number;
+    readonly verificationKeys?: readonly OidcApprovalVerificationKey[];
+    readonly liveVerifier?: LiveOidcActorVerifier;
+  }): Promise<{ readonly recoveryState: RecoveryAuthorityState; readonly approval: NonRewindableOidcApprovalRecord }> {
+    const approval = await verifyAndConsumeOidcOperationApproval({
+      authority: input.iamAuthority,
+      approvalId: input.approvalId,
+      expectedActor: input.actor,
+      expectedBinding: {
+        applicationId: this.scope.identity.applicationId,
+        installationId: this.scope.identity.installationId,
+        tenantId: input.tenantId ?? null,
+        operationId: input.repairOperationId,
+        operationKind: "RECOVERY_REPAIR",
+        planDigest: input.repairPlanDigest,
+        targetDigest: input.repairAdmissionDigest,
+        authorityEpoch: input.authorityEpoch,
+        ledgerHead: input.proof.ledger.head,
+      },
+      ...(input.verificationKeys !== undefined ? { verificationKeys: input.verificationKeys } : {}),
+      ...(input.liveVerifier !== undefined ? { liveVerifier: input.liveVerifier } : {}),
+    });
+    const recoveryState = await this.prepareRepair({
+      proof: input.proof,
+      repairOperationId: input.repairOperationId,
+      repairPlanDigest: input.repairPlanDigest,
+      repairAdmissionDigest: input.repairAdmissionDigest,
+      repairRowsDigest: input.repairRowsDigest,
+      repairReceiptDigest: input.repairReceiptDigest,
+      repairProgressDigest: input.repairProgressDigest,
+      approvalId: approval.approvalId,
+    });
+    return { recoveryState, approval };
   }
   async beginCommitReconciliation(input: { readonly proof: SignedRecoveryProof; readonly transactionId: string }): Promise<RecoveryAuthorityState> {
     const { proof, transactionId } = input;

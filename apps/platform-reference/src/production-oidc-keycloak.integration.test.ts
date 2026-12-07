@@ -171,7 +171,7 @@ suite("W1-T07 live Keycloak OIDC + PostgreSQL membership integration", () => {
 
     const issuerUrl = new URL(issuer);
     if (!['127.0.0.1', 'localhost', '::1'].includes(issuerUrl.hostname) || issuerUrl.protocol !== "http:") throw new Error("Keycloak integration issuer must be loopback HTTP");
-    provider = new OidcProviderClient({ issuer, clientId, clientSecret });
+    provider = new OidcProviderClient({ issuer, clientId, clientSecret, allowInsecureLoopbackForTests: true });
     adapter = new ProductionOidcAuthenticationAdapter({ issuer, audience: "vibress-api", clientId,
       applicationId: application, installationId: installation, jwksSource: provider, revocation: provider,
       membership: new PlatformMembershipResolver(reader), principalResolver: new PlatformOidcPrincipalResolver(identityReader),

@@ -12,19 +12,27 @@ import { Pool } from "pg";
 import {
   asApplicationId,
   asInstallationId,
+  asPrincipalId,
   asTenantId,
   LEGACY_PUBLICATION_FALLBACK,
 } from "@vibress/platform-kernel";
-import { TenantUnitOfWork } from "@vibress/tenancy";
+import {
+  PolicyEngine,
+  TenantUnitOfWork,
+} from "@vibress/tenancy";
+import {
+  PlatformInstallationTenantResolver,
+  PlatformMembershipResolver,
+  PlatformOidcPrincipalResolver,
+  PostgresApplicationRegistryStore,
+} from "@vibress/database";
 import { createReferenceServer } from "../../apps/platform-reference/src/server";
 import {
   createReferenceApplication,
   REFERENCE_APPLICATION_ID,
 } from "../../apps/platform-reference/src/application";
-import {
-  OidcPrincipalVerifier,
-  type OidcJwk,
-} from "../../apps/platform-reference/src/oidc-principal-verifier";
+import { ProductionOidcAuthenticationAdapter } from "../../apps/platform-reference/src/production-oidc-authentication-adapter";
+import { type OidcJwk } from "../../apps/platform-reference/src/oidc-principal-verifier";
 import {
   assertReferenceAuthenticationMode,
   assertSupportedTopology,
@@ -104,84 +112,129 @@ describe("M01-E04/E05/E07/E08 runtime integration closure", () => {
     }
   });
 
-  it("M01-E08: verifies OIDC JWKS token -> ReferenceServer -> TenantUnitOfWork and denies revoked membership", async () => {
+  it("M01-E08: verifies OIDC JWKS token -> ReferenceServer -> real PG16 resolvers -> TenantUnitOfWork and denies revoked PG membership", async () => {
     const jwksRes = await fetch(`${issuerUrl}/.well-known/jwks.json`);
     const jwks = (await jwksRes.json()) as { keys: OidcJwk[] };
-    const verifier = new OidcPrincipalVerifier(
-      {
-        issuer: issuerUrl,
-        audience: "vibress-ref",
-        applicationId: appId,
-        installationId: installId,
-        principalKind: "end_user",
-      },
-      jwks,
+    const principalId = asPrincipalId(`m01_user_${randomUUID().slice(0, 8)}`);
+    const appDef = createReferenceApplication();
+
+    const registryStore = new PostgresApplicationRegistryStore(pool);
+    await registryStore.sync(appDef, { actor: "m01-closure-test", allowUpdate: true });
+    await pool.query(
+      `INSERT INTO public.platform_installations (id, application_id, environment, artifact_digest)
+       VALUES ($1, $2, 'test', $3) ON CONFLICT (id) DO NOTHING`,
+      [installId, appId, "d".repeat(64)],
+    );
+    await pool.query(
+      `INSERT INTO public.platform_tenants (id, application_id, name)
+       VALUES ($1, $2, 'M01 Closure Tenant') ON CONFLICT (id) DO NOTHING`,
+      [tenantId, appId],
+    );
+    await pool.query(
+      `INSERT INTO public.platform_installation_tenant_bindings
+         (installation_id, application_id, tenant_id, authorization_reference)
+       VALUES ($1, $2, $3, 'M01-BIND-1')`,
+      [installId, appId, tenantId],
+    );
+    await pool.query(
+      `INSERT INTO public.platform_memberships
+         (application_id, tenant_id, principal_id, active, roles, permissions)
+       VALUES ($1, $2, $3, true, $4, $5)`,
+      [appId, tenantId, principalId, ["editor"], ["crm.customers.read", "crm.customers.write"]],
+    );
+    await pool.query(
+      `INSERT INTO public.platform_principal_oidc_identities
+         (issuer, subject, principal_id, authorization_reference)
+       VALUES ($1, $2, $3, 'M01-OIDC-1')`,
+      [issuerUrl, principalSub, principalId],
     );
 
-    const nowSec = Math.floor(Date.now() / 1000);
-    const token = signJwt({
-      iss: issuerUrl,
-      aud: "vibress-ref",
-      sub: principalSub,
-      iat: nowSec - 10,
-      exp: nowSec + 300,
-      vib_application_id: appId,
-      vib_installation_id: installId,
-      vibress_tenant_ids: [tenantId],
-      vibress_roles: ["editor"],
-      vibress_permissions: ["notes.read", "notes.write"],
-    });
+    const prevDisposable = process.env.VIBRESS_DISPOSABLE_ONLY;
+    process.env.VIBRESS_DISPOSABLE_ONLY = "true";
+    try {
+      const membershipResolver = new PlatformMembershipResolver(pool);
+      const oidc = new ProductionOidcAuthenticationAdapter({
+        issuer: issuerUrl,
+        audience: "vibress-ref",
+        clientId: "vibress-ref-client",
+        applicationId: appId,
+        installationId: installId,
+        jwksSource: { load: async () => jwks },
+        revocation: { isActive: async () => true },
+        principalResolver: new PlatformOidcPrincipalResolver(pool),
+        installationTenancy: new PlatformInstallationTenantResolver(pool),
+        membership: membershipResolver,
+        allowInsecureLoopbackForTests: true,
+      });
 
-    const verifiedPrincipal = verifier.verify(token);
-    expect(verifiedPrincipal.applicationId).toBe(appId);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const header = base64url(JSON.stringify({ alg: "RS256", typ: "at+jwt", kid }));
+      const payload = base64url(JSON.stringify({
+        iss: issuerUrl,
+        aud: "vibress-ref",
+        azp: "vibress-ref-client",
+        client_id: "vibress-ref-client",
+        sub: principalSub,
+        jti: randomUUID(),
+        scope: "platform:access",
+        iat: nowSec - 10,
+        exp: nowSec + 300,
+        vib_application_id: appId,
+        vib_installation_id: installId,
+      }));
+      const sig = createSign("RSA-SHA256").update(`${header}.${payload}`).sign(privateKey);
+      const token = `${header}.${payload}.${base64url(sig)}`;
 
-    let membershipActive = true;
-    const appDef = createReferenceApplication();
-    const server = await createReferenceServer({
-      application: appDef,
-      installationId: installId,
-      policy: {
-        async evaluate({ principal }) {
-          return { allowed: true, permissions: principal.permissions, policyVersion: "m01-v1" };
-        },
-      },
-      policyVersion: "m01-v1",
-      kernelVersion: "1.0.0",
-      unitOfWork: new TenantUnitOfWork({ connect: () => pool.connect() }),
-      tokens: {
-        resolve(raw: string) {
-          return raw === token ? verifiedPrincipal : null;
-        },
-      } as never,
-      membershipResolver: {
-        async resolve(pId, aId, tId) {
-          if (!membershipActive) return null;
-          return {
-            applicationId: aId,
-            tenantId: tId,
-            principalId: pId,
-            active: true,
-            roles: ["editor"],
-            permissions: ["notes.read", "notes.write"],
-          };
-        },
-      },
-    });
+      const server = await createReferenceServer({
+        application: appDef,
+        installationId: installId,
+        policy: new PolicyEngine([
+          { id: "allow-crm", action: "crm.customers.*", effect: "allow" },
+        ]),
+        policyVersion: "m01-v1",
+        kernelVersion: "1.2.0",
+        unitOfWork: new TenantUnitOfWork(pool),
+        oidc,
+        membershipResolver,
+      });
 
-    const unauth = await server.app.inject({ method: "GET", url: "/health" });
-    expect(unauth.statusCode).toBe(200);
+      try {
+        const unauth = await server.app.inject({ method: "GET", url: "/health" });
+        expect(unauth.statusCode).toBe(200);
 
-    // Revoke membership and verify fail-closed denial on tenant-scoped route.
-    membershipActive = false;
-    const revokedRes = await server.app.inject({
-      method: "GET",
-      url: `/crm/customers`,
-      headers: {
-        authorization: `Bearer ${token}`,
-        "x-tenant-id": tenantId,
-      },
-    });
-    expect(revokedRes.statusCode).toBe(403);
-    await server.app.close();
+        const allowed = await server.app.inject({
+          method: "GET",
+          url: "/crm/customers",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "x-tenant-id": tenantId,
+          },
+        });
+        expect(allowed.statusCode).toBe(200);
+
+        // Revoke membership in PostgreSQL and verify fail-closed denial
+        await pool.query(
+          `UPDATE public.platform_memberships
+              SET active = false
+            WHERE application_id = $1 AND tenant_id = $2 AND principal_id = $3`,
+          [appId, tenantId, principalId],
+        );
+        const revokedRes = await server.app.inject({
+          method: "GET",
+          url: "/crm/customers",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "x-tenant-id": tenantId,
+          },
+        });
+        expect(revokedRes.statusCode).toBe(403);
+      } finally {
+        await server.app.close();
+      }
+    } finally {
+      if (prevDisposable === undefined) delete process.env.VIBRESS_DISPOSABLE_ONLY;
+      else process.env.VIBRESS_DISPOSABLE_ONLY = prevDisposable;
+      await pool.query(`DELETE FROM public.platform_memberships WHERE principal_id = $1`, [principalId]);
+    }
   });
 });

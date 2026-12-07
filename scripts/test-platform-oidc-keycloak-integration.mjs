@@ -69,9 +69,14 @@ try {
   };
   writeFileSync(join(directory, "vibress-test-realm.json"), JSON.stringify(realm), { mode: 0o600 });
 
+  const boundKeycloakPort = process.env.OIDC_KEYCLOAK_PORT?.trim() || "";
+  const boundPgPort = process.env.OIDC_PG_PORT?.trim() || "";
+  const kcMapping = boundKeycloakPort ? `127.0.0.1:${boundKeycloakPort}:8080` : "127.0.0.1::8080";
+  const pgMapping = boundPgPort ? `127.0.0.1:${boundPgPort}:5432` : "127.0.0.1::5432";
+
   docker(["run", "--rm", "-d", "--name", keycloakName,
     "-e", `KC_BOOTSTRAP_ADMIN_USERNAME=${adminUser}`, "-e", `KC_BOOTSTRAP_ADMIN_PASSWORD=${adminPassword}`,
-    "-p", "127.0.0.1::8080", "-v", `${join(directory, "vibress-test-realm.json")}:/opt/keycloak/data/import/vibress-test-realm.json:ro`,
+    "-p", kcMapping, "-v", `${join(directory, "vibress-test-realm.json")}:/opt/keycloak/data/import/vibress-test-realm.json:ro`,
     keycloakImage, "start-dev", "--import-realm"]);
   keycloakStarted = true;
   const keycloakPort = mappedPort(keycloakName, "8080/tcp");
@@ -81,7 +86,7 @@ try {
 
   docker(["run", "--rm", "-d", "--name", postgresName,
     "-e", "POSTGRES_PASSWORD=" + postgresPassword,
-    "-p", "127.0.0.1::5432", postgresImage]);
+    "-p", pgMapping, postgresImage]);
   postgresStarted = true;
   const postgresPort = mappedPort(postgresName, "5432/tcp");
   await waitFor(async () => docker(["exec", postgresName, "pg_isready", "-U", "postgres"], true).length > 0,

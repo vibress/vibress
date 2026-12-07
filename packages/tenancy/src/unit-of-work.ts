@@ -1,10 +1,21 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { ActionTransaction } from "@vibress/platform-kernel";
+import type { ActionTransaction, InstallationId } from "@vibress/platform-kernel";
 import {
   assertVerifiedScope,
   isVerifiedScope,
   type VerifiedScope,
 } from "./scope";
+import type {
+  CommitBoundaryAuthorityValidator,
+  ReadyV2AuthorityFence,
+  ReadyV2AuthorityFenceResult,
+} from "./ready-v2-fence";
+
+export interface TenantUnitOfWorkOptions {
+  readonly installationId?: InstallationId;
+  readonly readyV2Fence?: ReadyV2AuthorityFence;
+  readonly commitBoundaryValidator?: CommitBoundaryAuthorityValidator;
+}
 
 export interface QueryResult<TRow = unknown> {
   readonly rows: TRow[];
@@ -242,9 +253,11 @@ function createScopedTransaction(
  */
 export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
   readonly #pool: PoolLike;
+  readonly #options: TenantUnitOfWorkOptions;
 
-  constructor(pool: PoolLike) {
+  constructor(pool: PoolLike, options: TenantUnitOfWorkOptions = {}) {
     this.#pool = pool;
+    this.#options = options;
   }
 
   /** A real outermost transaction, not a structural runner or caller flag. */
@@ -313,6 +326,20 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
       const begin=await client.query("BEGIN");
       if(onSettlement&&begin.command!=="BEGIN")throw new TenantTransactionError("BEGIN acknowledgment unavailable");
       const identity = await applyTenantContext(client, scope);
+      let fenceSnapshot: ReadyV2AuthorityFenceResult | undefined;
+      if (this.#options.readyV2Fence) {
+        if (!this.#options.installationId) {
+          throw new TenantTransactionError(
+            "installationId is required when readyV2Fence is configured",
+          );
+        }
+        fenceSnapshot = await this.#options.readyV2Fence.assertReadyV2({
+          principalId: scope.principal.id,
+          applicationId: scope.applicationId,
+          installationId: this.#options.installationId,
+          tenantId: scope.tenantId,
+        });
+      }
       const transaction = createScopedTransaction(
         client,
         scope,
@@ -392,6 +419,27 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
         throw new TenantRoleSwitchError(
           `database role changed during the transaction (expected ${identity.currentUser}/${identity.sessionUser}, received ${probe.currentUser}/${probe.sessionUser})`,
         );
+      }
+
+      if (this.#options.commitBoundaryValidator) {
+        try {
+          await this.#options.commitBoundaryValidator.assertAuthorizedBeforeCommit({
+            scope,
+            client,
+            ...(fenceSnapshot
+              ? {
+                  expectedAuthorityEpoch: fenceSnapshot.authorityEpoch,
+                  expectedMembershipVersion: fenceSnapshot.membershipVersion,
+                }
+              : {}),
+          });
+        } catch (error) {
+          const rolledBack = await safeRollback(client, !!onSettlement);
+          if (rolledBack && !commitAttempted) acknowledged = "ROLLED_BACK";
+          settled = true;
+          destroy = true;
+          throw error;
+        }
       }
 
       commitAttempted = true;

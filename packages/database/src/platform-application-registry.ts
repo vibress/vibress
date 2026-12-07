@@ -827,6 +827,7 @@ interface MembershipRow {
   active: boolean;
   roles: string[];
   permissions: string[];
+  membership_version?: string | number;
 }
 
 /**
@@ -846,15 +847,33 @@ export class PlatformMembershipResolver implements ScopeResolver {
     applicationId: ApplicationId,
     tenantId: TenantId,
   ): Promise<MembershipRecord | null> {
-    const row = (
-      await this.#client.query<MembershipRow>(
-        `SELECT application_id, tenant_id, principal_id, active, roles, permissions
-           FROM platform_memberships
-          WHERE application_id = $1 AND tenant_id = $2 AND principal_id = $3`,
-        [applicationId, tenantId, principalId],
-      )
-    ).rows[0];
+    let row: MembershipRow | undefined;
+    try {
+      row = (
+        await this.#client.query<MembershipRow>(
+          `SELECT application_id, tenant_id, principal_id, active, roles, permissions, membership_version
+             FROM platform_memberships
+            WHERE application_id = $1 AND tenant_id = $2 AND principal_id = $3`,
+          [applicationId, tenantId, principalId],
+        )
+      ).rows[0];
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code !== "42703") {
+        throw error;
+      }
+      row = (
+        await this.#client.query<MembershipRow>(
+          `SELECT application_id, tenant_id, principal_id, active, roles, permissions
+             FROM platform_memberships
+            WHERE application_id = $1 AND tenant_id = $2 AND principal_id = $3`,
+          [applicationId, tenantId, principalId],
+        )
+      ).rows[0];
+    }
     if (!row) return null;
+    const membershipVersion =
+      row.membership_version !== undefined ? Number(row.membership_version) : 1;
 
     return Object.freeze({
       applicationId: asApplicationId(row.application_id),
@@ -863,6 +882,10 @@ export class PlatformMembershipResolver implements ScopeResolver {
       active: row.active,
       roles: Object.freeze([...row.roles]),
       permissions: Object.freeze([...row.permissions]),
+      membershipVersion:
+        Number.isFinite(membershipVersion) && membershipVersion >= 1
+          ? membershipVersion
+          : 1,
     });
   }
 }

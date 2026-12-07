@@ -3,6 +3,7 @@ import {
   asTenantId,
   InMemoryApplicationRegistry,
   type ApplicationDefinition,
+  type ApplicationId,
   type HttpMethod,
   type InstallationId,
   type TenantId,
@@ -10,6 +11,7 @@ import {
 import {
   RouteExecutor,
   type PolicyEngine,
+  type ReadyV2AuthorityFence,
   type TenantUnitOfWorkRunner,
 } from "@vibress/tenancy";
 import type { PlatformMembershipResolver } from "@vibress/database";
@@ -26,6 +28,14 @@ export interface ReferenceServerOptions {
   readonly policy: PolicyEngine;
   readonly policyVersion: string;
   readonly kernelVersion?: string;
+  readonly installationTenantAuthority?: {
+    isTenantBound(
+      installationId: InstallationId,
+      applicationId: ApplicationId,
+      tenantId: TenantId,
+    ): Promise<boolean>;
+  };
+  readonly readyV2Fence?: ReadyV2AuthorityFence;
   readonly onUnexpectedError?: (error: unknown) => void;
 }
 
@@ -64,6 +74,10 @@ export async function createReferenceServer(
     unitOfWork: options.unitOfWork,
     scopeResolver: options.membershipResolver,
     policyVersion: options.policyVersion,
+    ...(options.installationTenantAuthority
+      ? { installationTenantAuthority: options.installationTenantAuthority }
+      : {}),
+    ...(options.readyV2Fence ? { readyV2Fence: options.readyV2Fence } : {}),
     ...(options.onUnexpectedError
       ? { onUnexpectedError: options.onUnexpectedError }
       : {}),
