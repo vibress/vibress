@@ -56,6 +56,7 @@ const SEARCH_QUEUE_NAME = QUEUE_NAMES.SEARCH;
  */
 export class SearchIndexerWorker {
   private worker: Worker<SearchIndexJob | SearchRebuildJob> | null = null;
+  private ready = false;
   private searchService = new SearchService(new DrizzleSearchRepository());
   private postRepo = new DrizzlePostRepository();
   private pageRepo = new DrizzlePageRepository();
@@ -79,6 +80,18 @@ export class SearchIndexerWorker {
     this.worker.on("failed", (job, err) => {
       console.error(`[SearchIndexer] Job ${job?.id} failed:`, err.message);
     });
+    this.worker.on("ready", () => {
+      this.ready = true;
+    });
+    this.worker.on("error", () => {
+      this.ready = false;
+    });
+    await this.worker.waitUntilReady();
+    this.ready = true;
+  }
+
+  isReady(): boolean {
+    return this.ready;
   }
 
   private async process(
@@ -253,6 +266,7 @@ export class SearchIndexerWorker {
   }
 
   async stop(): Promise<void> {
+    this.ready = false;
     if (this.worker) {
       await this.worker.close();
       this.worker = null;

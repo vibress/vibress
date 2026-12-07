@@ -18,6 +18,10 @@ export interface OutboxRelay {
   deliver(row: OutboxEventRow): Promise<void>;
 }
 
+export interface OutboxRecoveryFence {
+  assertWritable(): Promise<void>;
+}
+
 const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_STALE_CLAIM_MS = 60_000;
 const CLAIM_BATCH_SIZE = 50;
@@ -25,6 +29,8 @@ const CLAIM_BATCH_SIZE = 50;
 export class OutboxDispatcherWorker {
   private timer: NodeJS.Timeout | null = null;
   private isRunning = false;
+  private stopRequested = false;
+  private activeCycle: Promise<void> | null = null;
   private failures: Array<{ eventType: string; error: string }> = [];
 
   constructor(
@@ -35,6 +41,7 @@ export class OutboxDispatcherWorker {
       staleClaimMs?: number;
       publishedRetentionDays?: number;
       failedRetentionDays?: number;
+      recoveryFence?: OutboxRecoveryFence;
     } = {},
   ) {}
 
@@ -49,6 +56,7 @@ export class OutboxDispatcherWorker {
   start(intervalMs = 5000): void {
     if (this.isRunning) return;
     this.isRunning = true;
+    this.stopRequested = false;
     this.runDispatchCycle().catch((err) =>
       console.error("[OutboxDispatcher] Initial sweep failed:", err),
     );
@@ -59,16 +67,41 @@ export class OutboxDispatcherWorker {
     }, intervalMs);
   }
 
-  stop(): void {
+  /**
+   * Stops periodic scheduling synchronously and awaits any in-flight dispatch
+   * cycle so callers can safely close shared DB/Redis connections afterward.
+   */
+  async stop(): Promise<void> {
+    this.stopRequested = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
     this.isRunning = false;
+    if (this.activeCycle) {
+      await this.activeCycle;
+    }
   }
 
   async runDispatchCycle(): Promise<void> {
+    if (this.activeCycle) {
+      return this.activeCycle;
+    }
+    if (this.stopRequested) {
+      return;
+    }
+    this.activeCycle = this.executeDispatchCycle().finally(() => {
+      this.activeCycle = null;
+    });
+    return this.activeCycle;
+  }
+
+  private async executeDispatchCycle(): Promise<void> {
+    if (this.options.recoveryFence) {
+      await this.options.recoveryFence.assertWritable();
+    }
     await this.purgeExpired();
+    if (this.stopRequested) return;
     await this.repository.reclaimStaleClaims({
       staleAfterMs: this.options.staleClaimMs ?? DEFAULT_STALE_CLAIM_MS,
     });
@@ -76,6 +109,7 @@ export class OutboxDispatcherWorker {
     const maxAttempts = this.options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
     // Loop until no more immediately dispatchable rows remain.
     for (;;) {
+      if (this.stopRequested) break;
       const claimed = await this.repository.claimReady({
         limit: CLAIM_BATCH_SIZE,
       });

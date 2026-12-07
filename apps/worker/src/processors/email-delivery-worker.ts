@@ -23,6 +23,7 @@ import {
   NewsletterSend,
 } from "@vibress/newsletters";
 import { getConfig } from "@vibress/config";
+import type { RecoveryFenceChecker } from "@vibress/security";
 
 const MAX_ATTEMPTS_PER_RECIPIENT = 3;
 
@@ -47,6 +48,7 @@ const appConfig = getConfig();
 
 export class EmailDeliveryWorker {
   private worker: Worker<EmailDeliveryJob> | null = null;
+  private ready = false;
   private recipientRepo = new DrizzleEmailRecipientRepository();
   private eventRepo = new DrizzleEmailEventRepository();
   private suppressionRepo = new DrizzleEmailSuppressionRepository();
@@ -63,6 +65,8 @@ export class EmailDeliveryWorker {
     portalUrl: appConfig.site.portalUrl,
   });
   private provider = getSmtpProvider();
+
+  constructor(private readonly recoveryFence?: RecoveryFenceChecker) {}
 
   async start(): Promise<void> {
     this.worker = new Worker<EmailDeliveryJob>(
@@ -88,9 +92,27 @@ export class EmailDeliveryWorker {
     this.worker.on("completed", (job) => {
       console.log(`[EmailWorker] Job ${job.id} completed`);
     });
+
+    this.worker.on("ready", () => {
+      this.ready = true;
+    });
+
+    this.worker.on("error", () => {
+      this.ready = false;
+    });
+
+    await this.worker.waitUntilReady();
+    this.ready = true;
+  }
+
+  isReady(): boolean {
+    return this.ready;
   }
 
   private async processJob(job: Job<EmailDeliveryJob>): Promise<void> {
+    if (this.recoveryFence) {
+      await this.recoveryFence.assertWritable();
+    }
     const scope = assertJobScope(job.data);
     const { sendId, recipientIds } = job.data;
     if (!sendId || !Array.isArray(recipientIds) || recipientIds.length === 0) {
@@ -210,6 +232,7 @@ export class EmailDeliveryWorker {
   }
 
   async stop(): Promise<void> {
+    this.ready = false;
     if (this.worker) {
       await this.worker.close();
       this.worker = null;

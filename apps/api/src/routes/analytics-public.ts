@@ -4,6 +4,7 @@ import {
   QUEUE_NAMES,
   enqueueTraced,
   getBullMqRedisConnection,
+  getQueueIsolationOptions,
   Queue,
 } from "@vibress/queue";
 import { getConfig } from "@vibress/config";
@@ -58,6 +59,7 @@ function getQueue(): Queue<AnalyticsQueueJob> {
   if (!analyticsQueue) {
     analyticsQueue = new Queue<AnalyticsQueueJob>(QUEUE_NAMES.ANALYTICS, {
       connection: getBullMqRedisConnection(),
+      ...getQueueIsolationOptions(),
       defaultJobOptions: {
         attempts: 3,
         removeOnComplete: 500,
@@ -68,8 +70,20 @@ function getQueue(): Queue<AnalyticsQueueJob> {
   return analyticsQueue;
 }
 
+/** Closes the cached public analytics collector queue if initialized. */
+export async function closePublicAnalyticsQueue(): Promise<void> {
+  if (analyticsQueue) {
+    await analyticsQueue.close();
+    analyticsQueue = null;
+  }
+}
+
 export async function analyticsCollectorRoutes(fastify: FastifyInstance) {
   const isProduction = getConfig().isProduction;
+
+  fastify.addHook("onClose", async () => {
+    await closePublicAnalyticsQueue();
+  });
 
   fastify.addHook("preHandler", async (req, reply) => {
     try {

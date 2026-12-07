@@ -315,19 +315,36 @@ import {
   QUEUE_NAMES,
   enqueueTraced,
   getBullMqRedisConnection,
+  getQueueIsolationOptions,
 } from "@vibress/queue";
 const webhookQueueName = QUEUE_NAMES.WEBHOOK_DELIVERY;
-const webhookQueue = new Queue(webhookQueueName, {
-  connection: getBullMqRedisConnection(),
-  defaultJobOptions: { attempts: 1, removeOnComplete: 500, removeOnFail: 1000 },
-});
+let webhookQueue: Queue | null = null;
+
+function getWebhookQueue(): Queue {
+  if (!webhookQueue) {
+    webhookQueue = new Queue(webhookQueueName, {
+      connection: getBullMqRedisConnection(),
+      ...getQueueIsolationOptions(),
+      defaultJobOptions: { attempts: 1, removeOnComplete: 500, removeOnFail: 1000 },
+    });
+  }
+  return webhookQueue;
+}
+
+export async function closeWebhookQueue(): Promise<void> {
+  if (webhookQueue) {
+    await webhookQueue.close();
+    webhookQueue = null;
+  }
+}
+
 export const webhooksService = new WebhooksService(
   new DrizzleWebhookRepository(),
   {
     enqueue: async (deliveryId: string, endpointId: string, publicationId?: string) => {
       const pubId = publicationId || "pub_default";
       await enqueueTraced(
-        webhookQueue,
+        getWebhookQueue(),
         "deliver",
         {
           scope: "publication",

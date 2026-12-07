@@ -119,7 +119,13 @@ echo "simulated checkpoint age at outage: $((outage - checkpoint)) s"
 # Restore an independent DB, S3 bucket, Redis RDB, and content/configuration.
 docker exec -i "$target-postgres-1" pg_restore -U vibress -d vibress --if-exists --clean --no-owner --exit-on-error --single-transaction < "$out/site.pgdump"
 docker exec "$target-s3-1" sh -c 'mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null; mc mb local/readiness-media --ignore-existing'
-docker exec "$source-s3-1" sh -c 'test -r /tmp/readiness-media-policy.json; exec tee /dev/null </tmp/readiness-media-policy.json' | docker exec -i "$target-s3-1" sh -c 'tee /tmp/readiness-media-policy.json >/dev/null'
+if docker exec "$source-s3-1" test -r /tmp/readiness-media-policy.json; then
+  docker exec "$source-s3-1" sh -c 'cat /tmp/readiness-media-policy.json' | docker exec -i "$target-s3-1" sh -c 'tee /tmp/readiness-media-policy.json >/dev/null'
+else
+  docker exec -i "$target-s3-1" sh -c 'tee /tmp/readiness-media-policy.json >/dev/null' <<'JSON'
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket"],"Resource":["arn:aws:s3:::readiness-media"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::readiness-media/*"]}]}
+JSON
+fi
 docker exec -i "$target-s3-1" sh -c 'read -r pass; mc admin user add local readiness-media-app "$pass" >/dev/null' < "$dir/s3-runtime-password"
 docker exec "$target-s3-1" mc admin policy create local readiness-media /tmp/readiness-media-policy.json
 docker exec "$target-s3-1" mc admin policy attach local readiness-media --user readiness-media-app

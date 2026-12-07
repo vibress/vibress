@@ -31,6 +31,7 @@ const ANALYTICS_QUEUE_NAME = QUEUE_NAMES.ANALYTICS;
  */
 export class AnalyticsWorker {
   private worker: Worker<AnalyticsJob> | null = null;
+  private ready = false;
   private analyticsService = new AnalyticsService(
     new DrizzleAnalyticsRepository(),
   );
@@ -48,6 +49,18 @@ export class AnalyticsWorker {
         err.message,
       );
     });
+    this.worker.on("ready", () => {
+      this.ready = true;
+    });
+    this.worker.on("error", () => {
+      this.ready = false;
+    });
+    await this.worker.waitUntilReady();
+    this.ready = true;
+  }
+
+  isReady(): boolean {
+    return this.ready;
   }
 
   private async process(job: Job<AnalyticsJob>): Promise<void> {
@@ -77,6 +90,7 @@ export class AnalyticsWorker {
   }
 
   async stop(): Promise<void> {
+    this.ready = false;
     if (this.worker) {
       await this.worker.close();
       this.worker = null;
