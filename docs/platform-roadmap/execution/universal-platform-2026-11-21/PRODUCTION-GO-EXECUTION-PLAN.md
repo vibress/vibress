@@ -94,8 +94,9 @@ The rows below are workstream summaries, not 54 individually accepted task recor
 | `A02-D01-01` | `M03-E11, M02-E08` | `A02` | `A02-D02-01, A05-D01-01` | `P0/Critical` | `IN_PROGRESS` |
 | `A02-D03-01` | `M03-E10` | `A02` | — | `P0/High` | `IN_PROGRESS` |
 | `A02-M02-PG01` | `M02-E04/05/09/10/12/13` | `A02` | — | `P1/High` | `IN_PROGRESS` |
-| `A03-BR-01..03, 05` | `M02-E01/06/07, M07-E01, M08-E01` | `A03` | — | `P0–P2` | `IN_PROGRESS` |
-| `A03-CSRF-01, BILLING-01, E2E-01` | `M02-E02/06, M08-E01/10` | `A03` | `A03-BR-*` | `P0–P1` | `IN_PROGRESS` |
+| `A03-BR-01..03, 05` | `M02-E01/06/07, M07-E01, M08-E01` | `A03` | — | `P0–P2` | `ACCEPTED` (`79e48943`, `@auditor-a06` #37) |
+| `A03-CSRF-01, BILLING-01` | `M02-E02/06, M08-E01` | `A03` | — | `P0–P1` | `ACCEPTED` (`79e48943`, `@auditor-a06` #37) |
+| `A03-E2E-01` | `M08-E01/10` | `A03` | `A03-BR-*` | `P1` | `IN_PROGRESS` (committed `79e48943`; live Playwright pending `@cms-ui-a08`) |
 | `A04-QUEUE-01, FENCE-01, DR-01, SKEW-01, READINESS-01` | `M02-E14, M03-E06/09/11, M05-E05/09, M06-E07/10, M08-E03/04/12` | `A04` | `A02-D02-01/02, A05-D01-01, A09-M05-01` | `P0–P1` | `IN_PROGRESS` |
 | `A05-OIDC-01, NONREWIND-01, APPROVAL-01, D01-01, M02-01` | `M01-E01..08, M02-E01/02/07/08/11/14, M03-E06/09/11` | `A05` | `0077` | `P0–P1` | `IN_PROGRESS` |
 | `A07-M04-01, M06-01, M06-02` | `M04-E01..10, M06-E01..10` | `A07` | `A04-FENCE-01, 0078` | `P0–P1` | `IN_PROGRESS` |
