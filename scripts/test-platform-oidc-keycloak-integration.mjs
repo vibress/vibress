@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -31,13 +31,23 @@ function docker(args, capture = false) {
   const result = execFileSync("docker", args, { encoding: "utf8", stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit" });
   return typeof result === "string" ? result.trim() : "";
 }
-async function waitFor(check, label, timeoutMs = 180_000) {
+async function waitFor(check, label, timeoutMs = 240_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try { if (await check()) return; } catch { /* service is still starting */ }
     await new Promise(resolve => setTimeout(resolve, 1_000));
   }
   throw new Error(`${label} did not become ready`);
+}
+function reportKeycloakStartupFailure() {
+  try {
+    const logs = docker(["logs", "--tail", "120", keycloakName], true);
+    const sanitized = [adminPassword, clientSecret, userPassword, postgresPassword]
+      .reduce((text, secret) => text.replaceAll(secret, "[REDACTED]"), logs);
+    if (sanitized) console.error(`Disposable Keycloak startup diagnostics:\n${sanitized}`);
+  } catch {
+    console.error("Disposable Keycloak container exited before startup diagnostics were available");
+  }
 }
 function mappedPort(name, target) {
   const mapping = docker(["port", name, target], true).split(/\r?\n/)[0];
@@ -67,19 +77,28 @@ try {
       firstName: "Disposable", lastName: "OIDC User", requiredActions: [],
       credentials: [{ type: "password", value: userPassword, temporary: false }] }],
   };
-  writeFileSync(join(directory, "vibress-test-realm.json"), JSON.stringify(realm), { mode: 0o600 });
+  const realmPath = join(directory, "vibress-test-realm.json");
+  writeFileSync(realmPath, JSON.stringify(realm), { mode: 0o600 });
+  // Keycloak runs under a different UID; the mode-0700 temp directory keeps
+  // this container-readable realm file inaccessible to other host users.
+  chmodSync(realmPath, 0o644);
 
-  docker(["run", "--rm", "-d", "--name", keycloakName,
+  docker(["run", "-d", "--name", keycloakName,
     "-e", `KC_BOOTSTRAP_ADMIN_USERNAME=${adminUser}`, "-e", `KC_BOOTSTRAP_ADMIN_PASSWORD=${adminPassword}`,
     "-p", "127.0.0.1::8080", "-v", `${join(directory, "vibress-test-realm.json")}:/opt/keycloak/data/import/vibress-test-realm.json:ro`,
-    keycloakImage, "start-dev", "--import-realm"]);
+    keycloakImage, "start-dev", "--import-realm", "--verbose"]);
   keycloakStarted = true;
   const keycloakPort = mappedPort(keycloakName, "8080/tcp");
   const issuer = `http://127.0.0.1:${keycloakPort}/realms/vibress-test`;
-  await waitFor(async () => (await fetch(`${issuer}/.well-known/openid-configuration`, { redirect: "error" })).ok,
-    "disposable Keycloak");
+  try {
+    await waitFor(async () => (await fetch(`${issuer}/.well-known/openid-configuration`, { redirect: "error" })).ok,
+      "disposable Keycloak");
+  } catch (error) {
+    reportKeycloakStartupFailure();
+    throw error;
+  }
 
-  docker(["run", "--rm", "-d", "--name", postgresName,
+  docker(["run", "-d", "--name", postgresName,
     "-e", "POSTGRES_PASSWORD=" + postgresPassword,
     "-p", "127.0.0.1::5432", postgresImage]);
   postgresStarted = true;
@@ -91,6 +110,7 @@ try {
     ...process.env,
     VIBRESS_DISPOSABLE_ONLY: "true",
     VIBRESS_DISPOSABLE_PG16_URL: `postgresql://postgres:${postgresPassword}@127.0.0.1:${postgresPort}/postgres`,
+    VIBRESS_DISPOSABLE_PG16_CONTAINER: postgresName,
     VIBRESS_OIDC_KEYCLOAK_ISSUER: issuer,
     VIBRESS_OIDC_KEYCLOAK_CONTAINER: keycloakName,
     VIBRESS_OIDC_KEYCLOAK_ADMIN_USER: adminUser,

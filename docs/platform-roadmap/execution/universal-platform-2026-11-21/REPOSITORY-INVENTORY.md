@@ -12,9 +12,9 @@
 ## Summary
 
 - Applications: 6
-- Packages: 71
-- Private packages: 71
-- Packages with a build script: 40
+- Packages: 72
+- Private packages: 72
+- Packages with a build script: 41
 - Migrations: 74 (journal 74, latest 0074_plugin_unified_module_release_ownership)
 - Migration digest: `0755b592b1fb987cf40361860ebacf6b53b954f8fa7abbd8795c89738d5efa76`
 - Boundary violations: 0

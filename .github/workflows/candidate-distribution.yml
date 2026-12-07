@@ -1,0 +1,113 @@
+name: Isolated Candidate Distribution
+
+# Acceptance-only candidate bundle builder.
+# Never pushes to GHCR, never creates GitHub Releases, and never uses production signing identities.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Candidate semver tag (e.g. v1.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-oci-and-sboms:
+    uses: ./.github/workflows/container-distribution-validation.yml
+
+  package-candidate-bundle:
+    needs: validate-oci-and-sboms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - name: Download validated promotion plan & supply-chain evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: promotion-plan-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/promotion
+          digest-mismatch: error
+      - name: Package & sign isolated acceptance candidate (ephemeral non-prod key)
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @vibress/cli build
+          python3 -B scripts/package-cli.py \
+            --core . \
+            --version "${RELEASE_TAG#v}" \
+            --revision "$GITHUB_SHA" \
+            --output "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+
+          mkdir -p "${{ runner.temp }}/release-dist/scripts" "${{ runner.temp }}/release-dist/infrastructure"
+          cp compose.dist.yml "${{ runner.temp }}/release-dist/"
+          cp scripts/install.sh scripts/backup.sh scripts/restore.sh scripts/backup-database.sh scripts/restore-database.sh "${{ runner.temp }}/release-dist/scripts/"
+          cp infrastructure/env.prod.example "${{ runner.temp }}/release-dist/infrastructure/"
+          tar -C "${{ runner.temp }}/release-dist" -czf "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" .
+
+          node scripts/release-descriptor.mjs build \
+            "${{ runner.temp }}/promotion/promotion-plan.json" \
+            "${{ runner.temp }}/promotion/supply-chain-evidence.json" \
+            compose.dist.yml \
+            "$RELEASE_TAG" \
+            "${{ runner.temp }}/vibress-release-descriptor.json" \
+            "" \
+            "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" \
+            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+
+          # Generate disposable ephemeral Cosign keypair for isolated acceptance rehearsal only.
+          KEY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$KEY_DIR"' EXIT
+          COSIGN_PASSWORD="" cosign generate-key-pair --output-key-prefix "${KEY_DIR}/candidate-rehearsal"
+          cp "${KEY_DIR}/candidate-rehearsal.pub" "${{ runner.temp }}/candidate-rehearsal-cosign.pub"
+
+          COSIGN_PASSWORD="" cosign sign-blob --yes \
+            --key "${KEY_DIR}/candidate-rehearsal.key" \
+            --output-signature "${{ runner.temp }}/vibress-release-descriptor.json.sig" \
+            "${{ runner.temp }}/vibress-release-descriptor.json"
+          COSIGN_PASSWORD="" cosign sign-blob --yes \
+            --key "${KEY_DIR}/candidate-rehearsal.key" \
+            --output-signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
+            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+
+          cosign verify-blob --key "${{ runner.temp }}/candidate-rehearsal-cosign.pub" \
+            --signature "${{ runner.temp }}/vibress-release-descriptor.json.sig" \
+            "${{ runner.temp }}/vibress-release-descriptor.json"
+          cosign verify-blob --key "${{ runner.temp }}/candidate-rehearsal-cosign.pub" \
+            --signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
+            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+
+          (cd "${{ runner.temp }}" && sha256sum "vibress-dist-${RELEASE_TAG}.tar.gz" "vibress-release-descriptor.json" > SHA256SUMS)
+          (cd "${{ runner.temp }}" && sha256sum "vibress-cli-${RELEASE_TAG}.zip" > "vibress-cli-${RELEASE_TAG}.zip.sha256")
+          rm -rf "$KEY_DIR"
+      - name: Upload isolated acceptance candidate artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vibress-candidate-acceptance-${{ inputs.release_tag }}-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/vibress-release-descriptor.json
+            ${{ runner.temp }}/vibress-release-descriptor.json.sig
+            ${{ runner.temp }}/vibress-dist-${{ inputs.release_tag }}.tar.gz
+            ${{ runner.temp }}/SHA256SUMS
+            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip
+            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.sig
+            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.sha256
+            ${{ runner.temp }}/candidate-rehearsal-cosign.pub
+            ${{ runner.temp }}/promotion/promotion-plan.json
+            ${{ runner.temp }}/promotion/supply-chain-evidence.json

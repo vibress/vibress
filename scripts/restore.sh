@@ -142,6 +142,16 @@ if [ -f "${ENV_FILE}" ]; then
   done < "${ENV_FILE}"
 fi
 
+# Fail closed before any destructive stop/drop/wipe if S3 restore is requested without source-checkout dependencies
+if [ "${WITH_S3}" -eq 1 ]; then
+  SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+  REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
+  if ! command -v pnpm >/dev/null 2>&1 || [ ! -f "${REPO_ROOT}/scripts/s3-restore.mjs" ] || [ ! -d "${REPO_ROOT}/packages/storage-s3/node_modules/@aws-sdk/client-s3" ]; then
+    echo "Error: S3 object-storage restore requires a full Core source checkout with pnpm and @aws-sdk/client-s3 installed. The binary distribution bundle supports local database and content restores only." >&2
+    exit 1
+  fi
+fi
+
 TARGET_DB="${TARGET_DB:-${POSTGRES_DB:-vibress}}"
 
 if [ "${CONFIRM_DESTRUCTIVE_RESTORE:-no}" = "yes" ] || [ "${CONFIRM_DESTRUCTIVE_RESTORE:-no}" = "true" ]; then
@@ -171,7 +181,7 @@ fi
 # Auto-locate content archive if --with-content was requested without explicit file
 if [ "${WITH_CONTENT}" -eq 1 ] && [ -z "${CONTENT_FILE}" ]; then
   if [ -n "${MANIFEST_FILE:-}" ] && [ -f "${MANIFEST_FILE}" ]; then
-    M_CONTENT=$(node -e "try { const m=JSON.parse(fs.readFileSync(process.argv[1])); console.log(m.content?.file || ''); } catch(e){}" "${MANIFEST_FILE}" 2>/dev/null || true)
+    M_CONTENT=$(node -e "const fs=require('node:fs'); const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(m.content?.file || '');" "${MANIFEST_FILE}")
     if [ -n "${M_CONTENT}" ] && [ "${M_CONTENT}" != "none" ] && [ -f "${BACKUP_DIR}/${M_CONTENT}" ]; then
       CONTENT_FILE="${BACKUP_DIR}/${M_CONTENT}"
     fi
@@ -196,7 +206,7 @@ fi
 # Auto-locate S3 archive if --with-s3 was requested without explicit file
 if [ "${WITH_S3}" -eq 1 ] && [ -z "${S3_FILE}" ]; then
   if [ -n "${MANIFEST_FILE:-}" ] && [ -f "${MANIFEST_FILE}" ]; then
-    M_S3=$(node -e "try { const m=JSON.parse(fs.readFileSync(process.argv[1])); console.log(m.s3?.file || ''); } catch(e){}" "${MANIFEST_FILE}" 2>/dev/null || true)
+    M_S3=$(node -e "const fs=require('node:fs'); const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(m.s3?.file || '');" "${MANIFEST_FILE}")
     if [ -n "${M_S3}" ] && [ "${M_S3}" != "none" ] && [ -f "${BACKUP_DIR}/${M_S3}" ]; then
       S3_FILE="${BACKUP_DIR}/${M_S3}"
     fi
@@ -253,7 +263,7 @@ IS_SIGNED_BACKUP=0
 M_SIG_ALG="none"
 
 if [ -n "${MANIFEST_FILE:-}" ] && [ -f "${MANIFEST_FILE}" ]; then
-  M_SIG_ALG=$(node -e "try { const m=JSON.parse(fs.readFileSync(process.argv[1])); console.log(m.signatureAlgorithm || 'none'); } catch(e){ console.log('none'); }" "${MANIFEST_FILE}" 2>/dev/null || true)
+  M_SIG_ALG=$(node -e "const fs=require('node:fs'); const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(m.signatureAlgorithm || 'none');" "${MANIFEST_FILE}")
   if [ "${M_SIG_ALG}" = "hmac-sha256" ] || [ -f "${MANIFEST_FILE}.sig" ]; then
     IS_SIGNED_BACKUP=1
   fi
@@ -342,7 +352,7 @@ if [ "${SKIP_CHECKSUM}" -eq 1 ]; then
 else
   # Correlate Database SHA-256 against manifest
   if [ -n "${MANIFEST_FILE:-}" ] && [ -f "${MANIFEST_FILE}" ]; then
-    M_DB_SHA=$(node -e "try { const m=JSON.parse(fs.readFileSync(process.argv[1])); console.log(m.database?.sha256 || ''); } catch(e){}" "${MANIFEST_FILE}" 2>/dev/null || true)
+    M_DB_SHA=$(node -e "const fs=require('node:fs'); const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(m.database?.sha256 || '');" "${MANIFEST_FILE}")
     if [ -n "${M_DB_SHA}" ] && [ "${M_DB_SHA}" != "none" ]; then
       ACTUAL_DB_SHA=""
       if command -v sha256sum >/dev/null 2>&1; then
@@ -361,7 +371,7 @@ else
 
     # Correlate Content SHA-256 against manifest if requested
     if [ "${WITH_CONTENT}" -eq 1 ] && [ -n "${CONTENT_FILE:-}" ] && [ -f "${CONTENT_FILE}" ]; then
-      M_C_SHA=$(node -e "try { const m=JSON.parse(fs.readFileSync(process.argv[1])); console.log(m.content?.sha256 || ''); } catch(e){}" "${MANIFEST_FILE}" 2>/dev/null || true)
+      M_C_SHA=$(node -e "const fs=require('node:fs'); const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(m.content?.sha256 || '');" "${MANIFEST_FILE}")
       if [ -n "${M_C_SHA}" ] && [ "${M_C_SHA}" != "none" ]; then
         ACTUAL_C_SHA=""
         if command -v sha256sum >/dev/null 2>&1; then
@@ -381,7 +391,7 @@ else
 
     # Correlate S3 SHA-256 against manifest if requested
     if [ "${WITH_S3}" -eq 1 ] && [ -n "${S3_FILE:-}" ] && [ -f "${S3_FILE}" ]; then
-      M_S3_SHA=$(node -e "try { const m=JSON.parse(fs.readFileSync(process.argv[1])); console.log(m.s3?.sha256 || ''); } catch(e){}" "${MANIFEST_FILE}" 2>/dev/null || true)
+      M_S3_SHA=$(node -e "const fs=require('node:fs'); const m=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(m.s3?.sha256 || '');" "${MANIFEST_FILE}")
       if [ -n "${M_S3_SHA}" ] && [ "${M_S3_SHA}" != "none" ]; then
         ACTUAL_S3_SHA=""
         if command -v sha256sum >/dev/null 2>&1; then
@@ -542,12 +552,18 @@ PG_PASSWORD="${POSTGRES_PASSWORD:-vibress}"
 RESOLVED_COMPOSE=""
 if [ -n "${COMPOSE_FILE:-}" ] && [ -f "${COMPOSE_FILE}" ]; then
   RESOLVED_COMPOSE="${COMPOSE_FILE}"
+elif [ -f "compose.dist.yml" ] && docker compose -f "compose.dist.yml" ps -q "${POSTGRES_SERVICE:-postgres}" 2>/dev/null | grep -q .; then
+  RESOLVED_COMPOSE="compose.dist.yml"
 elif [ -f "compose.prod.yml" ] && docker compose -f "compose.prod.yml" ps -q "${POSTGRES_SERVICE:-postgres}" 2>/dev/null | grep -q .; then
   RESOLVED_COMPOSE="compose.prod.yml"
 elif [ -f "compose.dev.yml" ] && docker compose -f "compose.dev.yml" ps -q "${POSTGRES_SERVICE:-postgres}" 2>/dev/null | grep -q .; then
   RESOLVED_COMPOSE="compose.dev.yml"
+elif [ -f "compose.dist.yml" ] && { [ ! -f "compose.prod.yml" ] || { [ -f ".env" ] && grep -q '^VIBRESS_API_DIGEST=' .env; }; }; then
+  RESOLVED_COMPOSE="compose.dist.yml"
 elif [ -f "compose.prod.yml" ]; then
   RESOLVED_COMPOSE="compose.prod.yml"
+elif [ -f "compose.dist.yml" ]; then
+  RESOLVED_COMPOSE="compose.dist.yml"
 elif [ -f "compose.dev.yml" ]; then
   RESOLVED_COMPOSE="compose.dev.yml"
 fi
@@ -665,6 +681,10 @@ if [ "${CONFIRMED}" -ne 1 ]; then
 fi
 
 # --- Step 6: Execute Database Restore ---
+if [[ ! "${TARGET_DB}" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || [[ ! "${PG_USER}" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
+  echo "Error: Invalid database or user identifier." >&2
+  exit 1
+fi
 echo "Ensuring target database '${TARGET_DB}' exists..."
 export PGPASSWORD="${PG_PASSWORD}"
 
@@ -729,7 +749,7 @@ if [ "${WITH_CONTENT}" -eq 1 ]; then
     docker run --rm \
       -v "${RESOLVED_CONTENT_VOL}:/volume" \
       -v "${CONTENT_DIR_ABS}:/backup:ro" \
-      alpine:latest sh -c "rm -rf /volume/* /volume/..?* /volume/.[!.]* 2>/dev/null || true; tar -xzf \"/backup/${CONTENT_BASENAME}\" -C /volume; if [ -d /volume/content ] && [ ! -d /volume/media ]; then cp -rn /volume/content/* /volume/ 2>/dev/null || true; rm -rf /volume/content; fi"
+      alpine:latest sh -c 'rm -rf /volume/* /volume/..?* /volume/.[!.]* 2>/dev/null || true; tar -xzf "/backup/$1" -C /volume; if [ -d /volume/content ] && [ ! -d /volume/media ]; then cp -rn /volume/content/* /volume/ 2>/dev/null || true; rm -rf /volume/content; fi' _ "${CONTENT_BASENAME}"
     echo "✓ Persistent content restored into Docker volume '${RESOLVED_CONTENT_VOL}'."
   elif [ -n "${RESOLVED_CONTENT_DIR}" ]; then
     echo "Restoring persistent content into host directory '${RESOLVED_CONTENT_DIR}'..."
@@ -745,6 +765,12 @@ fi
 
 # --- Step 8: Execute S3 Object Restore If Requested ---
 if [ "${WITH_S3}" -eq 1 ]; then
+  SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+  REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
+  if ! command -v pnpm >/dev/null 2>&1 || [ ! -f "${REPO_ROOT}/scripts/s3-restore.mjs" ] || [ ! -d "${REPO_ROOT}/packages/storage-s3/node_modules/@aws-sdk/client-s3" ]; then
+    echo "Error: S3 object-storage restore requires a full Core source checkout with pnpm and @aws-sdk/client-s3 installed. The binary distribution bundle supports local database and content restores only." >&2
+    exit 1
+  fi
   echo -e "\nRestoring S3 objects into '${TARGET_S3_BUCKET}'..."
   S3_RESTORE_CMD=(pnpm exec tsx scripts/s3-restore.mjs --archive "${S3_FILE}" --bucket "${TARGET_S3_BUCKET}" --confirm)
   if [ -n "${TARGET_S3_PREFIX}" ]; then

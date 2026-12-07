@@ -123,6 +123,26 @@ pnpm build
 pnpm verify:clean-tree
 ```
 
+Database-backed Vitest configurations fail closed before global setup unless
+`DATABASE_URL` explicitly identifies an approved disposable endpoint. Local test
+runs must also set `VIBRESS_TEST_DATABASE_URL` to the same URL and
+`VIBRESS_TEST_LOCAL_DISPOSABLE_CONFIRMATION=I_CONFIRM_DISPOSABLE_LOCAL_DATABASE`;
+use a fresh PostgreSQL fixture on `127.0.0.1:5434`. Do not point tests at the
+standard development port `5433`, any URL from `.env`, or a production database.
+GitHub Actions accepts only its verified workflow-owned Linux fixture endpoints.
+
+```bash
+TEST_DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5434/vibress
+# Start a fresh disposable PostgreSQL container bound only to loopback:5434 first.
+DATABASE_URL="$TEST_DATABASE_URL" \
+VIBRESS_TEST_DATABASE_URL="$TEST_DATABASE_URL" \
+VIBRESS_TEST_LOCAL_DISPOSABLE_CONFIRMATION=I_CONFIRM_DISPOSABLE_LOCAL_DATABASE \
+pnpm test:unit
+```
+
+Remove the disposable container after the run. The runner never starts or
+cleans up developer services automatically.
+
 ---
 
 ## 6. Security & Authorization Rules

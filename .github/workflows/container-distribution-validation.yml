@@ -1,0 +1,297 @@
+name: OCI supply chain evidence
+
+# Candidate-only validation. This workflow must never publish images or releases.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          cache: pnpm
+      - name: Verify source and audit production dependencies
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+          pnpm audit --prod --audit-level moderate
+          node --test scripts/test-server-bundle-inventory.mjs
+          node --test scripts/test-vite-bundle-inventory.mjs
+          node --test scripts/test-next-bundle-inventory.mjs
+          python3 -B scripts/test-reconcile-cyclonedx-sbom.py
+          python3 -B scripts/test-verify-oci-candidate.py
+          python3 -B scripts/test-prepare-oci-promotion.py
+          python3 -B scripts/test-collect-oci-sbom.py
+
+  build-and-scan:
+    needs: dependency-audit
+    name: ${{ matrix.component.name }} / ${{ matrix.target.arch }}
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target:
+          - { arch: amd64, runner: ubuntu-24.04, machine: x86_64 }
+          - { arch: arm64, runner: ubuntu-24.04-arm, machine: aarch64 }
+        component:
+          - { name: api, dockerfile: docker/api.Dockerfile }
+          - { name: worker, dockerfile: docker/worker.Dockerfile }
+          - { name: web, dockerfile: docker/web.Dockerfile }
+          - { name: admin, dockerfile: docker/spa.Dockerfile }
+          - { name: portal, dockerfile: docker/spa.Dockerfile }
+          - { name: gateway, dockerfile: docker/gateway.Dockerfile }
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify exact source and native runner
+        shell: bash
+        env:
+          EXPECTED_MACHINE: ${{ matrix.target.machine }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker-container
+      - name: Build candidate as single-platform OCI layout
+        shell: bash
+        env:
+          COMPONENT: ${{ matrix.component.name }}
+          DOCKERFILE: ${{ matrix.component.dockerfile }}
+          ARCH: ${{ matrix.target.arch }}
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          build_args=()
+          case "$COMPONENT" in
+            api|worker)
+              build_args+=(--build-arg "VIBRESS_VERSION=$version" --build-arg "GIT_SHA=$GITHUB_SHA")
+              ;;
+            admin|portal)
+              build_args+=(--build-arg "APP=$COMPONENT")
+              ;;
+            web|gateway) ;;
+            *) exit 1 ;;
+          esac
+          docker buildx build --platform "linux/$ARCH" --provenance=false --sbom=false \
+            --output "type=oci,tar=false,oci-mediatypes=true,dest=$RUNNER_TEMP/vibress-oci" \
+            --file "$DOCKERFILE" --tag "vibress-$COMPONENT:validation" \
+            --label "org.opencontainers.image.title=vibress-$COMPONENT" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" \
+            "${build_args[@]}" .
+      - name: Verify OCI descriptors and identity before scan
+        id: verify
+        shell: bash
+        env:
+          COMPONENT: ${{ matrix.component.name }}
+          ARCH: ${{ matrix.target.arch }}
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          python3 -B scripts/verify-oci-candidate.py "$RUNNER_TEMP/vibress-oci" "$COMPONENT" "$ARCH" "$GITHUB_SHA" "$version" > "$RUNNER_TEMP/oci-evidence.json"
+          digest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$RUNNER_TEMP/oci-evidence.json")
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+      - name: Scan exact OCI platform manifest
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          input: ${{ runner.temp }}/vibress-oci@${{ steps.verify.outputs.digest }}
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          scanners: vuln,secret
+      - name: Generate CycloneDX SBOM for the same scanned manifest
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          input: ${{ runner.temp }}/vibress-oci@${{ steps.verify.outputs.digest }}
+          format: cyclonedx
+          output: ${{ runner.temp }}/sbom.cdx.json
+          exit-code: '1'
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+      - uses: pnpm/action-setup@v6
+        if: matrix.component.name != 'gateway'
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v7
+        if: matrix.component.name != 'gateway'
+        with:
+          node-version: '24.22.3'
+          cache: pnpm
+      - name: Generate build-time JS bundle attribution inventory
+        if: matrix.component.name != 'gateway'
+        shell: bash
+        env:
+          COMPONENT: ${{ matrix.component.name }}
+        run: |
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile --prefer-offline
+          case "$COMPONENT" in
+            api|worker)
+              pnpm --filter @vibress/plugin-sdk build
+              node scripts/build-production-bundles.mjs --inventory "$RUNNER_TEMP/js-inventory.json"
+              ;;
+            admin|portal)
+              node scripts/build-spa-bundles.mjs --app "$COMPONENT" --inventory "$RUNNER_TEMP/js-inventory.json"
+              ;;
+            web)
+              pnpm --filter @vibress/web build
+              node scripts/next-bundle-inventory.mjs --output "$RUNNER_TEMP/js-inventory.json"
+              ;;
+            *) exit 1 ;;
+          esac
+      - name: Reverify scanned OCI layout and package candidate
+        shell: bash
+        env:
+          COMPONENT: ${{ matrix.component.name }}
+          ARCH: ${{ matrix.target.arch }}
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          python3 -B scripts/verify-oci-candidate.py "$RUNNER_TEMP/vibress-oci" "$COMPONENT" "$ARCH" "$GITHUB_SHA" "$version" > "$RUNNER_TEMP/oci-after-scan.json"
+          cmp "$RUNNER_TEMP/oci-evidence.json" "$RUNNER_TEMP/oci-after-scan.json"
+          mkdir "$RUNNER_TEMP/sbom-candidate"
+          if [ "$COMPONENT" = "gateway" ]; then
+            python3 -B scripts/reconcile-cyclonedx-sbom.py --base-sbom "$RUNNER_TEMP/sbom.cdx.json" --component "$COMPONENT" --output "$RUNNER_TEMP/sbom-candidate/sbom.cdx.json"
+          else
+            python3 -B scripts/reconcile-cyclonedx-sbom.py --base-sbom "$RUNNER_TEMP/sbom.cdx.json" --component "$COMPONENT" --inventory "$RUNNER_TEMP/js-inventory.json" --output "$RUNNER_TEMP/sbom-candidate/sbom.cdx.json"
+          fi
+          python3 -B scripts/collect-oci-sbom.py bind "$RUNNER_TEMP/oci-after-scan.json" "$RUNNER_TEMP/sbom-candidate/sbom.cdx.json" "$RUNNER_TEMP/sbom-candidate/binding.json"
+          mkdir "$RUNNER_TEMP/oci-candidate"
+          cp "$RUNNER_TEMP/oci-evidence.json" "$RUNNER_TEMP/oci-candidate/evidence.json"
+          tar -C "$RUNNER_TEMP/vibress-oci" -cf "$RUNNER_TEMP/oci-candidate/image.oci.tar" oci-layout index.json blobs
+          (cd "$RUNNER_TEMP/oci-candidate" && sha256sum image.oci.tar evidence.json > SHA256SUMS)
+          cat "$RUNNER_TEMP/oci-evidence.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain scanned candidate (not an authorized release)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: oci-${{ matrix.component.name }}-${{ matrix.target.arch }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/oci-candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Retain per-platform SBOM and manifest binding
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sbom-${{ matrix.component.name }}-${{ matrix.target.arch }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sbom-candidate/
+          if-no-files-found: error
+          retention-days: 1
+  promotion-rehearsal:
+    needs: build-and-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download only this run and attempt's scanned OCI candidates
+        uses: actions/download-artifact@v8
+        with:
+          pattern: oci-*-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scanned-oci
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Verify complete candidate set and assemble six indexes
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          python3 -B scripts/prepare-oci-promotion.py "$RUNNER_TEMP/scanned-oci" "$RUNNER_TEMP/promotion" "$GITHUB_SHA" "$version" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+      - name: Install registry copy client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+          skopeo --version
+      - name: Rehearse digest-preserving promotion to loopback registry only
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --pull=always --rm -d --name vibress-promotion-registry -p 127.0.0.1:5000:5000 registry:3
+          trap 'docker rm -f vibress-promotion-registry >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --noproxy '*' -fsS http://127.0.0.1:5000/v2/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --noproxy '*' -fsS http://127.0.0.1:5000/v2/ >/dev/null
+          for component in api worker web admin portal gateway; do
+            layout="$RUNNER_TEMP/promotion/$component"
+            skopeo copy --all --preserve-digests --dest-tls-verify=false "oci:$layout:candidate" "docker://127.0.0.1:5000/vibress/$component:candidate"
+            index=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$layout/index.json")
+            curl --noproxy '*' -fsS -H 'Accept: application/vnd.oci.image.index.v1+json' "http://127.0.0.1:5000/v2/vibress/$component/manifests/candidate" -o "$RUNNER_TEMP/registry-manifest"
+            cmp "$RUNNER_TEMP/registry-manifest" "$layout/blobs/sha256/${index#sha256:}"
+            children=$(python3 -c 'import json,sys; ms=json.load(open(sys.argv[1]))["manifests"]; assert len(ms)==2; print("\n".join(m["digest"] for m in ms))' "$layout/blobs/sha256/${index#sha256:}")
+            while IFS= read -r child; do
+              curl --noproxy '*' -fsS -H 'Accept: application/vnd.oci.image.manifest.v1+json' "http://127.0.0.1:5000/v2/vibress/$component/manifests/$child" -o "$RUNNER_TEMP/registry-manifest"
+              cmp "$RUNNER_TEMP/registry-manifest" "$layout/blobs/sha256/${child#sha256:}"
+            done <<< "$children"
+          done
+          printf 'Loopback promotion rehearsal passed for six indexes and twelve manifests.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Download SBOMs from this run and attempt
+        uses: actions/download-artifact@v8
+        with:
+          pattern: sbom-*-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scanned-sboms
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Bind complete SBOM set to verified promotion plan
+        shell: bash
+        run: |
+          version=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          python3 -B scripts/collect-oci-sbom.py collect "$RUNNER_TEMP/promotion/promotion-plan.json" "$RUNNER_TEMP/scanned-sboms" "$RUNNER_TEMP/promotion/supply-chain-evidence.json" "$GITHUB_SHA" "$version" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+      - name: Rehearse detached evidence signature with disposable key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -rf -- "$keys"' EXIT
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$keys/test-key.pem"
+          openssl pkey -in "$keys/test-key.pem" -pubout -out "$keys/test-public.pem"
+          evidence="$RUNNER_TEMP/promotion/supply-chain-evidence.json"
+          openssl dgst -sha256 -sign "$keys/test-key.pem" -out "$keys/test.sig" "$evidence"
+          openssl dgst -sha256 -verify "$keys/test-public.pem" -signature "$keys/test.sig" "$evidence"
+          cp "$evidence" "$keys/tampered.json"
+          printf 'x' >> "$keys/tampered.json"
+          if openssl dgst -sha256 -verify "$keys/test-public.pem" -signature "$keys/test.sig" "$keys/tampered.json"; then
+            echo 'Modified evidence unexpectedly verified' >&2
+            exit 1
+          fi
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$keys/wrong-key.pem"
+          openssl pkey -in "$keys/wrong-key.pem" -pubout -out "$keys/wrong-public.pem"
+          if openssl dgst -sha256 -verify "$keys/wrong-public.pem" -signature "$keys/test.sig" "$evidence"; then
+            echo 'Wrong key unexpectedly verified' >&2
+            exit 1
+          fi
+          printf 'Disposable-key signature rehearsal passed; NOT a trusted image signature or release attestation.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain unsigned promotion plan and SBOM evidence after rehearsal
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: promotion-plan-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/promotion/promotion-plan.json
+            ${{ runner.temp }}/promotion/supply-chain-evidence.json
+          if-no-files-found: error
+          retention-days: 1

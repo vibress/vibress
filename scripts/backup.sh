@@ -90,6 +90,17 @@ if [ -f "${ENV_FILE}" ]; then
   done < "${ENV_FILE}"
 fi
 
+# Fail closed before creating directories or running pg_dump if S3 is required but dependencies are absent
+S3_PRECHECK_BUCKET="${S3_BUCKET:-${AWS_S3_BUCKET:-}}"
+if [ "${STORAGE_PROVIDER:-local}" = "s3" ] || [ "${WITH_S3:-0}" -eq 1 ] || { [ "${WITH_CONTENT:-0}" -eq 1 ] && [ -n "${S3_PRECHECK_BUCKET}" ]; }; then
+  SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+  REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
+  if ! command -v pnpm >/dev/null 2>&1 || [ ! -f "${REPO_ROOT}/scripts/s3-backup.mjs" ] || [ ! -d "${REPO_ROOT}/packages/storage-s3/node_modules/@aws-sdk/client-s3" ]; then
+    echo "Error: S3 object-storage backup requires a full Core source checkout with pnpm and @aws-sdk/client-s3 installed. The binary distribution bundle supports local database and content backups only." >&2
+    exit 1
+  fi
+fi
+
 TIMESTAMP=$(date -u +"%Y%m%d_%H%M%S")
 FILENAME="vibress_backup_${TIMESTAMP}.sql.gz"
 TARGET_FILE="${BACKUP_DIR}/${FILENAME}"
@@ -97,10 +108,14 @@ TARGET_FILE_TMP="${TARGET_FILE}.tmp.$$"
 
 mkdir -p "${BACKUP_DIR}"
 
+PG_TMP_ENV=""
 # Ensure temporary files are cleaned up on error or interruption
 cleanup() {
   if [ -f "${TARGET_FILE_TMP}" ]; then
     rm -f "${TARGET_FILE_TMP}"
+  fi
+  if [ -n "${PG_TMP_ENV}" ] && [ -f "${PG_TMP_ENV}" ]; then
+    rm -f "${PG_TMP_ENV}"
   fi
 }
 trap cleanup EXIT ERR INT TERM
@@ -124,8 +139,12 @@ if [ -n "${COMPOSE_FILE:-}" ]; then
   RESOLVED_COMPOSE="${COMPOSE_FILE}"
 else
   # Default strictly to production compose file if present
-  if [ -f "compose.prod.yml" ]; then
+  if [ -f "compose.dist.yml" ] && { [ ! -f "compose.prod.yml" ] || { [ -f ".env" ] && grep -q '^VIBRESS_API_DIGEST=' .env; }; }; then
+    RESOLVED_COMPOSE="compose.dist.yml"
+  elif [ -f "compose.prod.yml" ]; then
     RESOLVED_COMPOSE="compose.prod.yml"
+  elif [ -f "compose.dist.yml" ]; then
+    RESOLVED_COMPOSE="compose.dist.yml"
   elif [ "${NODE_ENV:-}" = "development" ] && [ -f "compose.dev.yml" ]; then
     RESOLVED_COMPOSE="compose.dev.yml"
   fi
@@ -232,8 +251,9 @@ elif [ "${BACKUP_MODE}" = "host" ]; then
       | gzip -c > "${TARGET_FILE_TMP}"
   elif command -v docker >/dev/null 2>&1; then
     echo "Running pg_dump via ephemeral postgres container targeting ${POSTGRES_HOST}..."
-    PG_TMP_ENV="/tmp/.pg_env_$$.tmp"
-    (umask 077 && printf 'PGPASSWORD=%s\n' "${PG_PASSWORD}" > "${PG_TMP_ENV}")
+    PG_TMP_ENV="$(mktemp "${TMPDIR:-/tmp}/.pg_env.XXXXXX")"
+    chmod 600 "${PG_TMP_ENV}"
+    printf 'PGPASSWORD=%s\n' "${PG_PASSWORD}" > "${PG_TMP_ENV}"
     docker run --rm --network host \
       --env-file "${PG_TMP_ENV}" \
       postgres:16-alpine \
@@ -435,6 +455,12 @@ if [ "${S3_REQUIRED}" -eq 1 ] || { [ "${WITH_CONTENT}" -eq 1 ] && [ -n "${S3_BUC
       exit 1
     fi
   else
+    SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+    REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
+    if ! command -v pnpm >/dev/null 2>&1 || [ ! -f "${REPO_ROOT}/scripts/s3-backup.mjs" ] || [ ! -d "${REPO_ROOT}/packages/storage-s3/node_modules/@aws-sdk/client-s3" ]; then
+      echo "Error: S3 object-storage backup requires a full Core source checkout with pnpm and @aws-sdk/client-s3 installed. The binary distribution bundle supports local database and content backups only." >&2
+      exit 1
+    fi
     # CRITICAL SECURITY FIX (P1-3): Never pass credentials as CLI arguments!
     # Pass access key and secret key strictly through the subprocess environment.
     S3_FILENAME="vibress_s3_${TIMESTAMP}.tar.gz"

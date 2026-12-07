@@ -104,6 +104,20 @@ async function connect(database: string, role?: string): Promise<Client> {
   return client;
 }
 
+async function awaitNoDatabaseSessions(cluster: Client, database: string): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const result = await cluster.query<{ remaining: string }>(
+      "SELECT count(*)::text AS remaining FROM pg_stat_activity a " +
+      "JOIN pg_database d ON d.oid = a.datid " +
+      "WHERE d.datname = $1 AND a.pid <> pg_backend_pid()",
+      [database],
+    );
+    if (result.rows[0]?.remaining === "0") return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error("disposable database still has sessions after bounded close wait: " + database);
+}
+
 /**
  * The supervisor closes its dedicated PostgreSQL client without awaiting the
  * socket close (see schema-operator-experimental-supervisor.ts `void close()`).
@@ -295,8 +309,9 @@ async function contentChecksum(lab: Lab): Promise<string> {
 
 beforeAll(async () => {
   const url = new URL(BASE_URL);
+  const allowedPorts = process.env.GITHUB_ACTIONS === "true" ? ["5433"] : ["5433", "5434"];
   if (!["127.0.0.1", "localhost"].includes(url.hostname) ||
-    url.port !== "5433" || url.pathname !== "/vibress" ||
+    !allowedPorts.includes(url.port) || url.pathname !== "/vibress" ||
     url.username !== "vibress" || url.password !== "vibress" || url.search !== "") {
     throw new Error("Refusing migration integration tests outside disposable loopback fixture");
   }
@@ -4244,6 +4259,7 @@ it.each([["P06-E2E-47","cq",false],["P06-E2E-50","cu",true]] as const)("%s: actu
     }
     await cluster.query("ALTER DATABASE "+esc(lab.name)+" RENAME TO "+esc(retained));retainedExists=true;
     await cluster.query("ALTER DATABASE "+esc(retained)+" ALLOW_CONNECTIONS false");
+    await awaitNoDatabaseSessions(cluster,retained);
     const q=(await cluster.query<{oid:number;datallowconn:boolean;sessions:number;prepared:number}>(
       "SELECT d.oid,d.datallowconn,(SELECT count(*)::int FROM pg_stat_activity a WHERE a.datid=d.oid) AS sessions,(SELECT count(*)::int FROM pg_prepared_xacts p WHERE p.database=d.datname) AS prepared FROM pg_database d WHERE d.datname=$1",[retained])).rows[0]!;
     expect(q).toMatchObject({datallowconn:false,sessions:0,prepared:0});
@@ -4808,7 +4824,7 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
         const admissionPool=new Pool({connectionString:urlFor(lab.name,lab.runtimeRole),max:1});
         try{
           const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid:target.databaseOid,systemIdentifier:target.systemIdentifier,
-            timeline:target.timeline,manifestDigest:target.manifestDigest,runtimeRole:lab.runtimeRole,epoch:nextEpoch,tenantId:String(admissionTenant),principalId:String(admissionPrincipal),confirm:"DISPOSABLE_ONLY" as const};
+            timeline:target.timeline,manifestDigest:target.manifestDigest,runtimeRole:lab.runtimeRole,epoch:a.snapshot().epoch,tenantId:String(admissionTenant),principalId:String(admissionPrincipal),confirm:"DISPOSABLE_ONLY" as const};
           const initialSequence=a.snapshot().sequence;
           const runner=new TenantUnitOfWork(admissionPool);
           const observed=await runExperimentalRecoveryUnit(a,runner,expected,admissionScope,async tx=>(await tx.query<{application_id:string;tenant_id:string;principal_id:string}>(
@@ -4822,6 +4838,10 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
           expect(a.snapshot().businessScope).toBeUndefined();
           console.info("M03_READY_V2_SCOPED_ADMISSION=PASS");
         }finally{await admissionPool.end();}
+        // The experimental admission observer is SECURITY DEFINER and is never
+        // allowlisted by the production operator's effective-authority check.
+        // Revoke its temporary disposable grant before ordinary P06 execution.
+        await online.dbAdmin.query("REVOKE EXECUTE ON FUNCTION public.s03_p06_admission_observation_v1() FROM "+online.dbAdmin.escapeIdentifier(online.runtimeRole));
         await expect(executeP06Raw(online.operator,stale,new ExperimentalD1Budget(),a.proofAuthority(epochKeys.publicKey))).rejects.toMatchObject({code:"UNAUTHORIZED"});
         const scope={applicationId,installationId:lab.installationId};
         const next=compileResourceSchema([{...scope,id:"catalog",ownership:"application",fields:[
@@ -5262,7 +5282,22 @@ it.each(["wrong-app","wrong-installation","missing-epoch","missing-capability","
     }else if(mode==="ambiguous"){
       await admin.query("INSERT INTO public.platform_installations VALUES('other-installation',$1,'test')",[applicationId]);
     }else if(mode==="multiple-results"){
-      await admin.query("CREATE OR REPLACE FUNCTION public.s03_p06_admission_observation_v1() RETURNS TABLE(version integer,application_id text,installation_id text,epoch_id text,database_name text,database_oid text) LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $test$ SELECT 1,r.application_id,r.installation_id,e.epoch_id::text,current_database()::text,d.oid::text FROM public.platform_schema_registry r JOIN public.s03_p06_recovery_epochs e USING(installation_id) JOIN pg_catalog.pg_database d ON d.datname=current_database() CROSS JOIN generate_series(1,2) $test$");
+      await admin.query(`CREATE OR REPLACE FUNCTION public.s03_p06_admission_observation_v1()
+        RETURNS TABLE(version integer,application_id text,installation_id text,epoch_id text,database_name text,database_oid text,system_identifier text,timeline integer,manifest_digest text)
+        LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $test$
+        SELECT 1,r.application_id,r.installation_id,e.epoch_id::text,current_database()::text,d.oid::text,
+          (pg_control_system()).system_identifier::text,(pg_control_checkpoint()).timeline_id,r.manifest_digest
+        FROM public.platform_schema_registry r
+        JOIN public.platform_installations i ON i.id=r.installation_id AND i.application_id=r.application_id AND i.environment=r.environment
+        JOIN public.s03_p06_recovery_epochs e ON e.installation_id=r.installation_id
+        JOIN pg_catalog.pg_database d ON d.datname=current_database()
+        CROSS JOIN generate_series(1,2)
+        WHERE r.database_name=current_database() AND r.runtime_role=session_user
+          AND r.environment IN ('test','development')
+          AND (SELECT count(*) FROM public.platform_schema_registry)=1
+          AND (SELECT count(*) FROM public.platform_installations)=1
+          AND (SELECT count(*) FROM public.s03_p06_recovery_epochs)=1
+        $test$`);
     }else if(mode==="missing-epoch")await admin.query("DELETE FROM public.s03_p06_recovery_epochs");
     else if(mode==="missing-capability")await admin.query("REVOKE EXECUTE ON FUNCTION public.s03_p06_admission_observation_v1() FROM "+admin.escapeIdentifier(f.lab.runtimeRole));
     const invoke=mode==="wrong-pool"?runExperimentalRecoveryUnit(f.authority,f.uow,{...f.expected,databaseOid:"99999"},f.scope,async()=>{entered=true;}):f.run(async()=>{entered=true;});

@@ -1775,6 +1775,9 @@ it("J07: bounded signed business outcome, real commit/rollback and lost acknowle
     await f.pool.end();f.pool=new Pool({connectionString:dbUrl(f.name,f.runtime),max:1});
     await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
     try{
+      // The proxy has closed both sockets; let PostgreSQL finish releasing the
+      // dropped-ack backend before the fenced observer asserts zero peers.
+      await expect.poll(async()=>(await f.admin.query<{n:number}>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")).rows[0]!.n,{timeout:5000,interval:25}).toBe(0);
       const p=f.authority.authenticatedSnapshot().provisionedBusinessOperations!.at(-1)!;
       const observed=await collectExperimentalBusinessOutcome(f.admin,p,epochKeys.publicKey),message=JSON.stringify(observed);
       expect(observed.outcome).toBe(lost==="COMMIT"?"COMMITTED":"ROLLED_BACK");

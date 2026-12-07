@@ -250,6 +250,20 @@
       ]
     },
     {
+      "directory": "packages/cli",
+      "packageName": "@vibress/cli",
+      "version": "1.2.0",
+      "private": true,
+      "hasBuildScript": true,
+      "entryKind": "none",
+      "exportCount": 0,
+      "nxTags": [
+        "type:tool"
+      ],
+      "dependencies": [],
+      "dependents": []
+    },
+    {
       "directory": "packages/config",
       "packageName": "@vibress/config",
       "version": "1.2.0",
@@ -1803,10 +1817,10 @@
   ],
   "summary": {
     "applications": 6,
-    "packages": 71,
-    "privatePackages": 71,
+    "packages": 72,
+    "privatePackages": 72,
     "publicPackages": 0,
-    "builtPackages": 40
+    "builtPackages": 41
   },
   "dependencyBoundaries": {
     "violations": [],
