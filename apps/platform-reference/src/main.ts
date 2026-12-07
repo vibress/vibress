@@ -66,6 +66,7 @@ async function main(): Promise<void> {
     ...(process.env.PLATFORM_OIDC_ALLOWED_ENDPOINT_ORIGINS ? {
       allowedEndpointOrigins: process.env.PLATFORM_OIDC_ALLOWED_ENDPOINT_ORIGINS.split(",").map(origin => origin.trim()).filter(Boolean),
     } : {}),
+    allowInsecureLoopbackForTests: process.env.PLATFORM_OIDC_ALLOW_INSECURE_LOOPBACK === "true",
   }) : undefined;
 
   const readerPool = new Pool({ connectionString: readerUrl, max: 4 });

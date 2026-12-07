@@ -5,5 +5,8 @@ export * from "./encryption/secret-encryption";
 export * from "./encryption/plugin-secret-keyring";
 export * from "./recovery-authority";
 export * from "./recovery-fence";
+export * from "./non-rewindable-iam-authority";
+export * from "./oidc-operation-approval";
+export * from "./oidc";
 export * from "./external-backfill-ledger";
 export * from "./http/safe-fetch";
