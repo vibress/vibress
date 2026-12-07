@@ -1,7 +1,15 @@
 name: M03 integrated recovery, registry and security closure
 on:
   push:
-    branches: [experiment/m03-final-engineering-closure-20261118, experiment/m03-normative-schema-infrastructure-20261119, experiment/m03-remaining-functional-20261119, experiment/m03-remaining-functional-exec-20261119]
+    branches:
+      [
+        experiment/m03-final-engineering-closure-20261118,
+        experiment/m03-normative-schema-infrastructure-20261119,
+        experiment/m03-remaining-functional-20261119,
+        experiment/m03-remaining-functional-exec-20261119,
+        readiness/production-go,
+      ]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -47,6 +55,142 @@ jobs:
         if: always()
         run: bash tests/fixtures/m03-actual-physical-cluster.sh cleanup
 
+  process-death:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        window:
+          [
+            AFTER_BACKFILL_ADMISSION,
+            BEFORE_BACKFILL_COMMIT,
+            BEFORE_BACKFILL_OUTCOME_WRITE,
+            AFTER_BACKFILL_OUTCOME_FSYNC,
+          ]
+    env:
+      M03_BACKFILL_PROCESS_DEATH: "1"
+      M03_PHYSICAL_COMPONENT: "1"
+      M03_PHYSICAL_CONTAINER: vibress-m03-physical-ci
+      DATABASE_URL: postgresql://vibress:vibress@127.0.0.1:5433/vibress
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.22.3"
+      - name: Exact source and frozen install
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+      - name: Start dedicated physical PostgreSQL 16 fixture
+        run: bash tests/fixtures/m03-actual-physical-cluster.sh start
+      - name: SIGKILL process-death acceptance at ${{ matrix.window }}
+        run: >-
+          pnpm exec vitest run --no-file-parallelism tests/integration/m03-normative-infrastructure.test.ts -t "B04-CRASH: SIGKILL at ${{ matrix.window }}"
+      - name: Cleanup isolated physical cluster
+        if: always()
+        run: bash tests/fixtures/m03-actual-physical-cluster.sh cleanup
+
+  normative-backfill-physical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [retained, rewound, target-drift]
+    env:
+      M03_NORMATIVE_BACKFILL_PHYSICAL: ${{ matrix.scenario }}
+      M03_PHYSICAL_COMPONENT: "1"
+      M03_PHYSICAL_CONTAINER: vibress-m03-physical-ci
+      DATABASE_URL: postgresql://vibress:vibress@127.0.0.1:5433/vibress
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.22.3"
+      - name: Exact source and frozen install
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+      - name: Start dedicated physical PostgreSQL 16 fixture
+        run: bash tests/fixtures/m03-actual-physical-cluster.sh start
+      - name: Physical interrupted-backfill acceptance (${{ matrix.scenario }})
+        run: pnpm exec vitest run --no-file-parallelism tests/integration/m03-normative-infrastructure.test.ts -t NORM-PHY-BACKFILL
+      - name: Cleanup isolated physical cluster
+        if: always()
+        run: bash tests/fixtures/m03-actual-physical-cluster.sh cleanup
+
+  c01-logical-restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      M03_C01_LOGICAL_RESTORE: "1"
+      M03_PHYSICAL_COMPONENT: "1"
+      M03_PHYSICAL_CONTAINER: vibress-m03-physical-ci
+      DATABASE_URL: postgresql://vibress:vibress@127.0.0.1:5433/vibress
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.22.3"
+      - name: Exact source and frozen install
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+      - name: Start dedicated physical PostgreSQL 16 fixture
+        run: bash tests/fixtures/m03-actual-physical-cluster.sh start
+      - name: C01 logical PG16 restore and privilege acceptance
+        run: >-
+          pnpm exec vitest run --no-file-parallelism tests/integration/c01-legacy-cms-publication-identity.test.ts -t "C01: logical PG16 restore"
+      - name: Cleanup isolated physical cluster
+        if: always()
+        run: bash tests/fixtures/m03-actual-physical-cluster.sh cleanup
+
+  keycloak-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.22.3"
+      - name: Exact source and frozen install
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+      - name: Install isolated Chromium runtime
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run real disposable Keycloak and PostgreSQL 16 acceptance
+        run: node scripts/test-platform-oidc-keycloak-integration.mjs
+
   disposable:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -72,7 +216,7 @@ jobs:
           test "$(pnpm -v)" = 11.22.0
           pnpm install --frozen-lockfile
           pnpm typecheck
-          pnpm exec eslint tests/integration/platform-schema-migration-operator.test.ts packages/database/src/schema-operator-experimental-admission.ts packages/database/src/schema-operator-experimental-registry.ts packages/database/src/schema-operator-experimental-writer-contract.ts packages/schema-engine/src/physical-contract.ts
+          pnpm exec eslint tests/integration/platform-schema-migration-operator.test.ts tests/fixtures/m03-recovery-fixture.ts tests/global-setup.ts packages/database/src/schema-operator-experimental-admission.ts packages/database/src/schema-operator-experimental-registry.ts packages/database/src/schema-operator-experimental-writer-contract.ts packages/schema-engine/src/physical-contract.ts
           pnpm verify:explicit-any
       - name: Boot disposable pinned PG16 service
         run: |
@@ -100,7 +244,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: ["preserved", "rewound", "business-preserved", "business-rewound"]
+        scenario:
+          ["preserved", "rewound", "business-preserved", "business-rewound"]
     env:
       M03_PHYSICAL_COMPONENT: "1"
       M03_NORMATIVE_PHYSICAL: ${{ startsWith(matrix.scenario, 'business-') && '0' || '1' }}
