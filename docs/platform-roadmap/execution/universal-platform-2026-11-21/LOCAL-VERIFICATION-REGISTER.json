@@ -860,6 +860,18 @@
       "exitCode": 1,
       "counts": {"testsRun": 0},
       "notes": "Global setup failed PostgreSQL password authentication before migrations or test files ran. No successful DB connection or migration occurred; the bounded M05-E01 config passed separately."
+    },
+    {
+      "id": "CI-47741543481-5C327067",
+      "candidateSha": "5c3270672db0706201d3bfaac9509f72bdbf98fb",
+      "candidateTree": "1cbe211212cda0a2a9354ff964db7e17e9aa0280",
+      "environment": "GitHub Actions Linux; Node 24.22.3, pnpm 11.22.0; disposable PostgreSQL 16, Redis, and MinIO fixtures",
+      "command": "GitHub Actions CI run 47741543481: build, container-scan, e2e, platform-reference-e2e",
+      "result": "PASS_WITH_EXPLICIT_SKIPS",
+      "exitCode": 0,
+      "counts": {"jobsPassed": 4, "typecheckProjects": 76, "explicitAny": 193, "unitFilesPassed": 425, "unitTestsPassed": 3082, "unitFilesSkipped": 1, "unitTestsSkipped": 5, "integrationFilesPassed": 75, "integrationTestsPassed": 908, "integrationTestsSkipped": 12, "m05E01TestsPassed": 173, "m05E02TestsPassed": 189, "fullBrowserE2ETestsPassed": 225, "platformReferenceBrowserE2ETestsPassed": 9},
+      "evidence": "https://github.com/vibress/vibress/actions/runs/47741543481",
+      "notes": "Production dependency audit reported no known vulnerabilities; build and clean-tree checks passed. API/Worker High-Critical Trivy gate and Gate 5 startup/shutdown/cleanup smoke passed. Five Keycloak production-OIDC cases and 12 integration acceptance cases remain unverified and are not counted as passes. CI success is not independent certification, PITR forward-repair acceptance, Epic closure, or production authorization."
     }
   ],
   "independentSessions": [
