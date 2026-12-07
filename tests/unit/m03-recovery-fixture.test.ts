@@ -1,13 +1,22 @@
 import { spawnSync } from "node:child_process";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("node:child_process", () => ({
-  spawnSync: vi.fn(() => ({
+const mockedSpawnSync = vi.hoisted(() =>
+  vi.fn(() => ({
     status: 0,
     stdout: "",
     stderr: "",
   })),
-}));
+);
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    default: { ...actual, spawnSync: mockedSpawnSync },
+    spawnSync: mockedSpawnSync,
+  };
+});
 
 beforeEach(() => {
   vi.resetModules();

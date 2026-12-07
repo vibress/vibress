@@ -11,6 +11,9 @@ export default defineConfig({
       "apps/platform-reference/src/production-oidc-keycloak.integration.test.ts",
     ],
     environment: "node",
+    globalSetup: [
+      path.resolve(root, "./tests/oidc-disposable-database-preflight.ts"),
+    ],
     fileParallelism: false,
     passWithNoTests: false,
     testTimeout: 90_000,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -77,7 +77,11 @@ try {
       firstName: "Disposable", lastName: "OIDC User", requiredActions: [],
       credentials: [{ type: "password", value: userPassword, temporary: false }] }],
   };
-  writeFileSync(join(directory, "vibress-test-realm.json"), JSON.stringify(realm), { mode: 0o600 });
+  const realmPath = join(directory, "vibress-test-realm.json");
+  writeFileSync(realmPath, JSON.stringify(realm), { mode: 0o600 });
+  // Keycloak runs under a different UID; the mode-0700 temp directory keeps
+  // this container-readable realm file inaccessible to other host users.
+  chmodSync(realmPath, 0o644);
 
   docker(["run", "-d", "--name", keycloakName,
     "-e", `KC_BOOTSTRAP_ADMIN_USERNAME=${adminUser}`, "-e", `KC_BOOTSTRAP_ADMIN_PASSWORD=${adminPassword}`,
@@ -106,6 +110,7 @@ try {
     ...process.env,
     VIBRESS_DISPOSABLE_ONLY: "true",
     VIBRESS_DISPOSABLE_PG16_URL: `postgresql://postgres:${postgresPassword}@127.0.0.1:${postgresPort}/postgres`,
+    VIBRESS_DISPOSABLE_PG16_CONTAINER: postgresName,
     VIBRESS_OIDC_KEYCLOAK_ISSUER: issuer,
     VIBRESS_OIDC_KEYCLOAK_CONTAINER: keycloakName,
     VIBRESS_OIDC_KEYCLOAK_ADMIN_USER: adminUser,

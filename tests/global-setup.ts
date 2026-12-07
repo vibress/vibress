@@ -1,8 +1,11 @@
 import { runMigrations, seedDatabase, closeDbPool, getDb, publications } from "@vibress/database";
 
+import { assertDisposableTestDatabaseEndpoint } from "./disposable-database-preflight";
 import { isLocalM03Fixture, m03PhysicalCommand } from "./fixtures/m03-recovery-fixture";
 
 export async function setup() {
+  // Defense in depth for callers that invoke this setup outside the root config.
+  assertDisposableTestDatabaseEndpoint();
   const physical = process.env.M03_PHYSICAL_COMPONENT === "1";
   const normative = process.env.M03_NORMATIVE_PHYSICAL === "1" ||
     process.env.M03_NORMATIVE_BUSINESS_PHYSICAL === "1" ||
