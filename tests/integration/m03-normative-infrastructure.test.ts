@@ -1575,17 +1575,27 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
        const child=fork(file,[],{env,stdio:["ignore","ignore","ignore","ipc"]});processes.push(child);
      const result=await new Promise<{kind:string;version:number;port?:number;reasonCode?:string}>((resolve,reject)=>{
          const timeout=setTimeout(()=>reject(Error(`reference startup timed out waiting for ${expectedKind}`)),15000);
+         let received:{kind:string;version:number;port?:number;reasonCode?:string}|undefined;
+         const matchesExpected=(message:{kind:string;reasonCode?:string})=>message.kind===expectedKind&&(expectedReasonCode===undefined||message.reasonCode===expectedReasonCode);
          child.once("message",value=>{
-           clearTimeout(timeout);
            const message=value as {kind:string;version:number;port?:number;reasonCode?:string};
-           if(message.kind!==expectedKind||(expectedReasonCode!==undefined&&message.reasonCode!==expectedReasonCode)){
+           received=message;
+           clearTimeout(timeout);
+           if(!matchesExpected(message)){
              reject(Error(`reference expected ${expectedKind}${expectedReasonCode?" ("+expectedReasonCode+")":""}, got ${message.kind}${message.reasonCode?" ("+message.reasonCode+")":""}`));
              return;
            }
            resolve(message);
          });
          child.once("error",()=>{clearTimeout(timeout);reject(Error("reference spawn failed before readiness"));});
-         child.once("close",code=>{clearTimeout(timeout);reject(Error(`reference exited before readiness ${code}`));});
+         child.once("close",code=>{
+           clearTimeout(timeout);
+           // A refusing child exits immediately after sending; its message can
+           // be buffered here even if close is delivered first. Accept only a
+           // buffered message that fully matches the expected kind/reason.
+           if(received&&matchesExpected(received))resolve(received);
+           else reject(Error(`reference exited before readiness ${code}`));
+         });
      });
      if(expectedKind==="refused"){
        const exitCode=await waitForRefusalExit(child);

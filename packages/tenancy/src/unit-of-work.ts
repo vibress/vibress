@@ -13,6 +13,8 @@ import type {
 
 export interface TenantUnitOfWorkOptions {
   readonly installationId?: InstallationId;
+  /** Authenticated runtime role expected from the configured pool. */
+  readonly expectedDatabaseRole?: string;
   readonly readyV2Fence?: ReadyV2AuthorityFence;
   readonly commitBoundaryValidator?: CommitBoundaryAuthorityValidator;
 }
@@ -136,6 +138,9 @@ interface ActiveTransaction {
 interface TransactionIdentity {
   readonly currentUser: string;
   readonly sessionUser: string;
+  readonly currentUserIsSuperuser: boolean;
+  readonly currentUserBypassesRls: boolean;
+  readonly sessionUserHasPrivilegedRole: boolean;
 }
 
 const transactionStorage = new AsyncLocalStorage<ActiveTransaction>();
@@ -267,7 +272,13 @@ function tokenizeScopedSql(
       continue;
     }
     if (current === "-" && next === "-") {
-      while (index < sql.length && sql[index] !== "\n") index += 1;
+      while (
+        index < sql.length &&
+        sql[index] !== "\n" &&
+        sql[index] !== "\r"
+      ) {
+        index += 1;
+      }
       continue;
     }
     if (current === "/" && next === "*") {
@@ -344,9 +355,9 @@ function tokenizeScopedSql(
     }
 
     if (current === "$") {
-      const delimiter = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(
-        sql.slice(index),
-      )?.[0];
+      // PostgreSQL accepts high-bit characters in identifier and dollar-tag
+      // positions; keep this scanner aligned with its lexical boundaries.
+      const delimiter = /^\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*)?\$/.exec(sql.slice(index))?.[0];
       if (delimiter) {
         const start = index + delimiter.length;
         const end = sql.indexOf(delimiter, start);
@@ -360,10 +371,13 @@ function tokenizeScopedSql(
       }
     }
 
-    if (/[A-Za-z_]/.test(current)) {
+    if (isPostgresIdentifierStart(current)) {
       const start = index;
       index += 1;
-      while (index < sql.length && /[A-Za-z0-9_$]/.test(sql[index]!)) {
+      while (
+        index < sql.length &&
+        isPostgresIdentifierContinuation(sql[index]!)
+      ) {
         index += 1;
       }
       tokens.push({
@@ -401,6 +415,14 @@ function tokenizeScopedSql(
           unicodeEscaped: true,
         };
   });
+}
+
+function isPostgresIdentifierStart(character: string): boolean {
+  return /[A-Za-z_]/.test(character) || character.charCodeAt(0) >= 0x80;
+}
+
+function isPostgresIdentifierContinuation(character: string): boolean {
+  return /[A-Za-z0-9_$]/.test(character) || character.charCodeAt(0) >= 0x80;
 }
 
 function settingNameAt(
@@ -671,6 +693,17 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
   readonly #options: TenantUnitOfWorkOptions;
 
   constructor(pool: PoolLike, options: TenantUnitOfWorkOptions = {}) {
+    if (
+      process.env.NODE_ENV === "production" &&
+      !options.expectedDatabaseRole
+    ) {
+      throw new TenantTransactionError(
+        "expectedDatabaseRole is required for production scoped transactions",
+      );
+    }
+    if (options.expectedDatabaseRole?.trim() === "") {
+      throw new TenantTransactionError("expectedDatabaseRole must be non-empty");
+    }
     this.#pool = pool;
     this.#options = options;
   }
@@ -740,7 +773,12 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
     try {
       const begin=await client.query("BEGIN");
       if(onSettlement&&begin.command!=="BEGIN")throw new TenantTransactionError("BEGIN acknowledgment unavailable");
-      const identity = await applyTenantContext(client, scope);
+      const identity = await applyTenantContext(
+        client,
+        scope,
+        this.#options.expectedDatabaseRole,
+        this.#options.installationId,
+      );
       let fenceSnapshot: ReadyV2AuthorityFenceResult | undefined;
       if (this.#options.readyV2Fence) {
         if (!this.#options.installationId) {
@@ -795,12 +833,12 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
 
       // A callback can swallow a PostgreSQL error while the transaction is
       // already aborted. COMMIT would silently become ROLLBACK, so probe first.
-      // The probe also re-reads the role identity: a role change that evaded
-      // SQL inspection is rejected and the connection destroyed, because role
-      // changes survive ROLLBACK.
+      // Re-read scope, role and effective bypass attributes before COMMIT; any
+      // drift is rolled back and the connection destroyed.
       let probe: TransactionIdentity;
       let probeScope: {
         readonly applicationId: string | null;
+        readonly installationId: string | null;
         readonly tenantId: string | null;
         readonly principalId: string | null;
       };
@@ -808,24 +846,43 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
         const probed = await client.query<{
           current_user: string;
           session_user: string;
+          current_user_is_superuser: boolean;
+          current_user_bypasses_rls: boolean;
+          session_user_has_privileged_role: boolean;
           application_id: string | null;
+          installation_id: string | null;
           tenant_id: string | null;
           principal_id: string | null;
         }>(
           `SELECT
              current_setting('vibress.application_id', true) AS application_id,
+             current_setting('vibress.installation_id', true) AS installation_id,
              current_setting('vibress.tenant_id', true) AS tenant_id,
              current_setting('vibress.principal_id', true) AS principal_id,
              current_user AS current_user,
-             session_user AS session_user`,
+             session_user AS session_user,
+             COALESCE((SELECT rolsuper FROM pg_roles WHERE rolname = current_user), TRUE) AS current_user_is_superuser,
+             COALESCE((SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user), TRUE) AS current_user_bypasses_rls,
+             EXISTS (
+               SELECT 1 FROM pg_roles AS elevated
+               WHERE (elevated.rolsuper OR elevated.rolbypassrls)
+                 AND pg_has_role(session_user, elevated.rolname, 'MEMBER')
+             ) AS session_user_has_privileged_role`,
         );
         const row = probed.rows[0];
         if (!row) {
           throw new Error("commit probe returned no row");
         }
-        probe = { currentUser: row.current_user, sessionUser: row.session_user };
+        probe = {
+          currentUser: row.current_user,
+          sessionUser: row.session_user,
+          currentUserIsSuperuser: row.current_user_is_superuser,
+          currentUserBypassesRls: row.current_user_bypasses_rls,
+          sessionUserHasPrivilegedRole: row.session_user_has_privileged_role,
+        };
         probeScope = {
           applicationId: row.application_id,
+          installationId: row.installation_id,
           tenantId: row.tenant_id,
           principalId: row.principal_id,
         };
@@ -843,7 +900,10 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
 
       if (
         probe.currentUser !== identity.currentUser ||
-        probe.sessionUser !== identity.sessionUser
+        probe.sessionUser !== identity.sessionUser ||
+        probe.currentUserIsSuperuser !== identity.currentUserIsSuperuser ||
+        probe.currentUserBypassesRls !== identity.currentUserBypassesRls ||
+        probe.sessionUserHasPrivilegedRole !== identity.sessionUserHasPrivilegedRole
       ) {
         if(await safeRollback(client,!!onSettlement))acknowledged="ROLLED_BACK";
         settled = true;
@@ -855,6 +915,7 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
 
       if (
         probeScope.applicationId !== scope.applicationId ||
+        probeScope.installationId !== (this.#options.installationId ?? "") ||
         probeScope.tenantId !== scope.tenantId ||
         probeScope.principalId !== scope.principal.id
       ) {
@@ -899,6 +960,12 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
       settled = true;
       return result;
     } catch (error) {
+      if (
+        error instanceof TenantRoleSwitchError ||
+        error instanceof TenantContextMismatchError
+      ) {
+        destroy = true;
+      }
       // Never rely on the rollback flag to decide whether ROLLBACK ran: a
       // nested scope switch or caught inner failure sets that flag without
       // touching the connection.
@@ -930,42 +997,95 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
 async function applyTenantContext(
   client: Queryable,
   scope: VerifiedScope,
+  expectedDatabaseRole: string | undefined,
+  installationId: InstallationId | undefined,
 ): Promise<TransactionIdentity> {
-  await client.query(
-    `SELECT
-       set_config('vibress.application_id', $1, true),
-       set_config('vibress.tenant_id', $2, true),
-       set_config('vibress.principal_id', $3, true)`,
-    [scope.applicationId, scope.tenantId, scope.principal.id],
-  );
-
-  const applied = await client.query<{
+  const session = await client.query<{
     application_id: string | null;
+    installation_id: string | null;
     tenant_id: string | null;
     principal_id: string | null;
     current_user: string;
     session_user: string;
+    current_user_is_superuser: boolean;
+    current_user_bypasses_rls: boolean;
+    session_user_has_privileged_role: boolean;
   }>(
     `SELECT
        current_setting('vibress.application_id', true) AS application_id,
+       current_setting('vibress.installation_id', true) AS installation_id,
        current_setting('vibress.tenant_id', true) AS tenant_id,
        current_setting('vibress.principal_id', true) AS principal_id,
        current_user AS current_user,
-       session_user AS session_user`,
+       session_user AS session_user,
+       COALESCE((SELECT rolsuper FROM pg_roles WHERE rolname = current_user), TRUE) AS current_user_is_superuser,
+       COALESCE((SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user), TRUE) AS current_user_bypasses_rls,
+       EXISTS (
+         SELECT 1 FROM pg_roles AS elevated
+         WHERE (elevated.rolsuper OR elevated.rolbypassrls)
+           AND pg_has_role(session_user, elevated.rolname, 'MEMBER')
+        ) AS session_user_has_privileged_role`,
+  );
+  const sessionRow = session.rows[0];
+  if (
+    !sessionRow ||
+    (sessionRow.application_id !== null && sessionRow.application_id !== "") ||
+    (sessionRow.installation_id !== null && sessionRow.installation_id !== "") ||
+    (sessionRow.tenant_id !== null && sessionRow.tenant_id !== "") ||
+    (sessionRow.principal_id !== null && sessionRow.principal_id !== "")
+  ) {
+    throw new TenantContextMismatchError(
+      "empty pooled tenant context",
+      `${sessionRow?.application_id ?? "null"}/${sessionRow?.installation_id ?? "null"}/${sessionRow?.tenant_id ?? "null"}/${sessionRow?.principal_id ?? "null"}`,
+    );
+  }
+  if (
+    sessionRow.current_user !== sessionRow.session_user ||
+    (expectedDatabaseRole !== undefined &&
+      (sessionRow.current_user !== expectedDatabaseRole ||
+        sessionRow.session_user !== expectedDatabaseRole)) ||
+    sessionRow.current_user_is_superuser ||
+    sessionRow.current_user_bypasses_rls ||
+    sessionRow.session_user_has_privileged_role
+  ) {
+    throw new TenantRoleSwitchError(
+      "scoped runtime connection must use the expected non-privileged database role",
+    );
+  }
+
+  const applied = await client.query<{
+    application_id: string;
+    installation_id: string;
+    tenant_id: string;
+    principal_id: string;
+  }>(
+    `SELECT
+       set_config('vibress.application_id', $1, true) AS application_id,
+       set_config('vibress.installation_id', $2, true) AS installation_id,
+       set_config('vibress.tenant_id', $3, true) AS tenant_id,
+       set_config('vibress.principal_id', $4, true) AS principal_id`,
+    [scope.applicationId, installationId ?? "", scope.tenantId, scope.principal.id],
   );
   const row = applied.rows[0];
   if (
     !row ||
     row.application_id !== scope.applicationId ||
+    row.installation_id !== (installationId ?? "") ||
     row.tenant_id !== scope.tenantId ||
     row.principal_id !== scope.principal.id
   ) {
     throw new TenantContextMismatchError(
-      `${scope.applicationId}/${scope.tenantId}/${scope.principal.id}`,
-      `${row?.application_id ?? "null"}/${row?.tenant_id ?? "null"}/${row?.principal_id ?? "null"}`,
+      `${scope.applicationId}/${installationId ?? ""}/${scope.tenantId}/${scope.principal.id}`,
+      `${row?.application_id ?? "null"}/${row?.installation_id ?? "null"}/${row?.tenant_id ?? "null"}/${row?.principal_id ?? "null"}`,
     );
   }
-  return { currentUser: row.current_user, sessionUser: row.session_user };
+  return {
+    currentUser: sessionRow.current_user,
+    sessionUser: sessionRow.session_user,
+    currentUserIsSuperuser: sessionRow.current_user_is_superuser,
+    currentUserBypassesRls: sessionRow.current_user_bypasses_rls,
+    sessionUserHasPrivilegedRole: sessionRow.session_user_has_privileged_role,
+  };
 }
 
 async function safeRollback(client: Queryable,strict=false): Promise<boolean> {

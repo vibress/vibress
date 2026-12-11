@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   asApplicationId,
+  asInstallationId,
   asPrincipalId,
   asTenantId,
   type VerifiedPrincipal,
@@ -57,20 +58,39 @@ class FakeClient implements PoolClientLike {
   released = false;
   destroyed = false;
   probeFails = false;
+  setConfigCalls = 0;
   commitFails = false;
   rollbackFails = false;
   contextReads = 0;
   currentUser = "vibress_platform_runtime";
   sessionUser = "vibress_platform_runtime";
+  currentUserIsSuperuser = false;
+  currentUserBypassesRls = false;
+  sessionUserHasPrivilegedRole = false;
   heldQuery: Promise<void> | null = null;
-  private readonly settings: Record<string, string | null> = {
+  private readonly sessionSettings: Record<string, string | null> = {
     "vibress.application_id": null,
+    "vibress.installation_id": null,
+    "vibress.tenant_id": null,
+    "vibress.principal_id": null,
+  };
+  private readonly transactionSettings: Record<string, string | null> = {
+    "vibress.application_id": null,
+    "vibress.installation_id": null,
     "vibress.tenant_id": null,
     "vibress.principal_id": null,
   };
 
   tamperTenantId(tenantId: string): void {
-    this.settings["vibress.tenant_id"] = tenantId;
+    this.sessionSettings["vibress.tenant_id"] = tenantId;
+  }
+
+  tamperInstallationId(installationId: string): void {
+    this.sessionSettings["vibress.installation_id"] = installationId;
+  }
+
+  tamperScopedTenantId(tenantId: string): void {
+    this.transactionSettings["vibress.tenant_id"] = tenantId;
   }
 
   async query<TRow = unknown>(
@@ -78,11 +98,34 @@ class FakeClient implements PoolClientLike {
     parameters?: readonly unknown[],
   ): Promise<QueryResult<TRow>> {
     this.statements.push(sql.trim().split("\n")[0]!.trim());
+    if (sql.trim() === "BEGIN") {
+      return { rows: [], rowCount: 0, command: "BEGIN" };
+    }
     if (sql.includes("set_config(")) {
-      this.settings["vibress.application_id"] = String(parameters?.[0] ?? "");
-      this.settings["vibress.tenant_id"] = String(parameters?.[1] ?? "");
-      this.settings["vibress.principal_id"] = String(parameters?.[2] ?? "");
-      return { rows: [], rowCount: 0 };
+      this.setConfigCalls += 1;
+      this.transactionSettings["vibress.application_id"] = String(parameters?.[0] ?? "");
+      this.transactionSettings["vibress.installation_id"] = String(parameters?.[1] ?? "");
+      this.transactionSettings["vibress.tenant_id"] = String(parameters?.[2] ?? "");
+      this.transactionSettings["vibress.principal_id"] = String(parameters?.[3] ?? "");
+      return {
+        rows: [
+          {
+            application_id:
+              this.transactionSettings["vibress.application_id"] ??
+              this.sessionSettings["vibress.application_id"],
+            installation_id:
+              this.transactionSettings["vibress.installation_id"] ??
+              this.sessionSettings["vibress.installation_id"],
+            tenant_id:
+              this.transactionSettings["vibress.tenant_id"] ??
+              this.sessionSettings["vibress.tenant_id"],
+            principal_id:
+              this.transactionSettings["vibress.principal_id"] ??
+              this.sessionSettings["vibress.principal_id"],
+          } as TRow,
+        ],
+        rowCount: 1,
+      };
     }
     if (sql.includes("current_setting(")) {
       this.contextReads += 1;
@@ -92,11 +135,23 @@ class FakeClient implements PoolClientLike {
       return {
         rows: [
           {
-            application_id: this.settings["vibress.application_id"],
-            tenant_id: this.settings["vibress.tenant_id"],
-            principal_id: this.settings["vibress.principal_id"],
+            application_id:
+              this.transactionSettings["vibress.application_id"] ??
+              this.sessionSettings["vibress.application_id"],
+            installation_id:
+              this.transactionSettings["vibress.installation_id"] ??
+              this.sessionSettings["vibress.installation_id"],
+            tenant_id:
+              this.transactionSettings["vibress.tenant_id"] ??
+              this.sessionSettings["vibress.tenant_id"],
+            principal_id:
+              this.transactionSettings["vibress.principal_id"] ??
+              this.sessionSettings["vibress.principal_id"],
             current_user: this.currentUser,
             session_user: this.sessionUser,
+            current_user_is_superuser: this.currentUserIsSuperuser,
+            current_user_bypasses_rls: this.currentUserBypassesRls,
+            session_user_has_privileged_role: this.sessionUserHasPrivilegedRole,
           } as TRow,
         ],
         rowCount: 1,
@@ -123,13 +178,24 @@ class FakeClient implements PoolClientLike {
     if (sql.trim() === "ROLLBACK" && this.rollbackFails) {
       throw new Error("connection lost during rollback");
     }
+    if (sql.trim() === "ROLLBACK") {
+      this.clearTransactionSettings();
+      return { rows: [], rowCount: 0, command: "ROLLBACK" };
+    }
     if (sql.trim() === "COMMIT") {
       if (this.commitFails) {
         throw new Error("connection lost during commit");
       }
-      return { rows: [], rowCount: 0 };
+      this.clearTransactionSettings();
+      return { rows: [], rowCount: 0, command: "COMMIT" };
     }
     return { rows: [], rowCount: 0 };
+  }
+
+  private clearTransactionSettings(): void {
+    for (const key of Object.keys(this.transactionSettings)) {
+      this.transactionSettings[key] = null;
+    }
   }
 
   release(destroy = false): void {
@@ -310,6 +376,48 @@ describe("TenantUnitOfWork", () => {
     }
   });
 
+  it("recognizes Unicode dollar-quote tags before scanning active SQL", async () => {
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+    const sql =
+      "SELECT $π$ /* $π$; SELECT pg_catalog.set_config('vibress.tenant_id', 'tenant-b', true); /* ignored */";
+
+    await expect(
+      uow.run(scopeFor(), async (tx) => {
+        await tx.query(sql);
+      }),
+    ).rejects.toThrow(TenantScopeMutationError);
+    expect(pool.client.statements).not.toContain(sql);
+  });
+
+  it("ends PostgreSQL line comments on a bare carriage return", async () => {
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+    const sql =
+      "SELECT 1 -- comment\r; SELECT pg_catalog.set_config('vibress.tenant_id', 'tenant-b', true)";
+
+    await expect(
+      uow.run(scopeFor(), async (tx) => {
+        await tx.query(sql);
+      }),
+    ).rejects.toThrow(TenantScopeMutationError);
+    expect(pool.client.statements).not.toContain(sql);
+  });
+
+  it("does not treat dollar-tag suffixes inside Unicode identifiers as quote delimiters", async () => {
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+    const sql =
+      "SELECT 1 AS π$tag$; SELECT pg_catalog.set_config('vibress.tenant_id', 'tenant-b', true)";
+
+    await expect(
+      uow.run(scopeFor(), async (tx) => {
+        await tx.query(sql);
+      }),
+    ).rejects.toThrow(TenantScopeMutationError);
+    expect(pool.client.statements).not.toContain(sql);
+  });
+
   it("rejects parameterized set_config calls before they can change scoped context", async () => {
     for (const sql of [
       "SELECT pg_catalog.set_config($1, $2, true)",
@@ -419,7 +527,7 @@ describe("TenantUnitOfWork", () => {
 
     await expect(
       uow.run(scopeFor(), async () => {
-        pool.client.tamperTenantId("tenant-b");
+        pool.client.tamperScopedTenantId("tenant-b");
       }),
     ).rejects.toThrow(TenantContextMismatchError);
 
@@ -515,6 +623,94 @@ describe("TenantUnitOfWork", () => {
     expect(pool.client.statements).not.toContain("COMMIT");
     // Role changes survive ROLLBACK, so the connection must not be pooled.
     expect(pool.client.destroyed).toBe(true);
+  });
+
+  it("rejects pooled connections with an unexpected or privileged database role", async () => {
+    const invalidRoleStates = [
+      { currentUser: "vibress_other", sessionUser: "vibress_platform_runtime" },
+      { currentUser: "vibress_other", sessionUser: "vibress_other" },
+      { currentUserIsSuperuser: true },
+      { currentUserBypassesRls: true },
+      { sessionUserHasPrivilegedRole: true },
+    ];
+
+    for (const roleState of invalidRoleStates) {
+      const pool = new FakePool();
+      Object.assign(pool.client, roleState);
+      const uow = new TenantUnitOfWork(pool, {
+        expectedDatabaseRole: "vibress_platform_runtime",
+      });
+      await expect(
+        uow.run(scopeFor(), async () => "should not run"),
+      ).rejects.toThrow(TenantRoleSwitchError);
+      expect(pool.client.statements).not.toContain("COMMIT");
+      expect(pool.client.destroyed).toBe(true);
+    }
+  });
+
+  it("destroys a connection carrying a pre-existing session tenant context", async () => {
+    const pool = new FakePool();
+    pool.client.tamperTenantId("tenant-b");
+    const uow = new TenantUnitOfWork(pool, {
+      expectedDatabaseRole: "vibress_platform_runtime",
+    });
+
+    await expect(uow.run(scopeFor(), async () => "should not run")).rejects.toThrow(
+      TenantContextMismatchError,
+    );
+
+    expect(pool.client.setConfigCalls).toBe(0);
+    expect(pool.client.statements).not.toContain("COMMIT");
+    expect(pool.client.destroyed).toBe(true);
+  });
+
+  it("sets and verifies installation identity in transaction-local context", async () => {
+    const pool = new FakePool();
+    const installationId = asInstallationId("installation-a");
+    const uow = new TenantUnitOfWork(pool, {
+      expectedDatabaseRole: "vibress_platform_runtime",
+      installationId,
+    });
+
+    await expect(
+      uow.run(scopeFor(), async () => "committed"),
+    ).resolves.toBe("committed");
+    expect(pool.client.setConfigCalls).toBe(1);
+    expect(pool.client.statements).toContain("COMMIT");
+  });
+
+  it("rejects a pre-existing session installation context", async () => {
+    const pool = new FakePool();
+    pool.client.tamperInstallationId("installation-b");
+    const uow = new TenantUnitOfWork(pool, {
+      expectedDatabaseRole: "vibress_platform_runtime",
+      installationId: asInstallationId("installation-a"),
+    });
+
+    await expect(uow.run(scopeFor(), async () => "should not run")).rejects.toThrow(
+      TenantContextMismatchError,
+    );
+    expect(pool.client.setConfigCalls).toBe(0);
+    expect(pool.client.destroyed).toBe(true);
+  });
+
+  it("requires the expected runtime role option in production", () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      expect(() => new TenantUnitOfWork(new FakePool())).toThrow(
+        "expectedDatabaseRole is required for production scoped transactions",
+      );
+      expect(
+        () =>
+          new TenantUnitOfWork(new FakePool(), {
+            expectedDatabaseRole: "vibress_platform_runtime",
+          }),
+      ).not.toThrow();
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+    }
   });
 
   it("fails closed when unawaited work is still in flight at settlement", async () => {

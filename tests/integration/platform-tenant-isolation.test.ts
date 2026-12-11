@@ -5,6 +5,7 @@ import { Client, Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   asApplicationId,
+  asInstallationId,
   asPrincipalId,
   asTenantId,
   type VerifiedPrincipal,
@@ -456,6 +457,21 @@ describe("tenant unit of work against PostgreSQL", () => {
       return result.rows.map((row) => row.id);
     });
     expect(rows).toEqual(["cust-a", "cust-a2"]);
+  });
+
+  it("sets the authenticated installation identifier transaction-locally", async () => {
+    const installationId = asInstallationId("w1-installation-a");
+    const uow = new TenantUnitOfWork(runtimePool, {
+      expectedDatabaseRole: runtimeRole,
+      installationId,
+    });
+    const observed = await uow.run(scopeFor(tenantA), async (tx) => {
+      const result = await tx.query<{ installation_id: string }>(
+        "SELECT current_setting('vibress.installation_id', true) AS installation_id",
+      );
+      return result.rows[0]?.installation_id;
+    });
+    expect(observed).toBe(installationId);
   });
 
   it("rejects a nested tenant switch before it can query", async () => {

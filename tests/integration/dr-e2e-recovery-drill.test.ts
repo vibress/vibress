@@ -68,6 +68,7 @@ function runPgTool(
 
 describe("PHASE 10: Complete Disaster Recovery (DR) & Operational Drill", () => {
   beforeAll(async () => {
+    assertDisposableTestDatabaseEndpoint();
     await runMigrations();
   });
 
@@ -90,13 +91,16 @@ describe("PHASE 10: Complete Disaster Recovery (DR) & Operational Drill", () => 
     const sentinelId = crypto.randomUUID();
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibress-dr-test-"));
     const dumpPath = path.join(tmpDir, "source.pgdump");
+    let sentinelInserted = false;
     let targetDatabaseCreated = false;
 
+    try {
     await pool.query(
       `INSERT INTO outbox_events (id, event_type, payload, status, attempts, created_at, updated_at)
        VALUES ($1, 'dr.backup.sentinel', '{"ok":true}'::jsonb, 'published', 0, NOW(), NOW())`,
       [sentinelId],
     );
+    sentinelInserted = true;
 
     const sourceRoles = await pool.query(
       "SELECT id, name, key FROM roles ORDER BY key",
@@ -111,7 +115,6 @@ describe("PHASE 10: Complete Disaster Recovery (DR) & Operational Drill", () => 
     const port = dbUrl.port || "5432";
     const user = decodeURIComponent(dbUrl.username || "vibress");
 
-    try {
       const dumpBytes = runPgTool("pg_dump", dbUrl, [
         "-h",
         host,
@@ -169,11 +172,19 @@ describe("PHASE 10: Complete Disaster Recovery (DR) & Operational Drill", () => 
         await restoredPool.end();
       }
     } finally {
-      await pool.query("DELETE FROM outbox_events WHERE id = $1", [sentinelId]);
-      if (targetDatabaseCreated) {
-        await pool.query(`DROP DATABASE "${targetDb}" WITH (FORCE)`);
+      try {
+        if (sentinelInserted) {
+          await pool.query("DELETE FROM outbox_events WHERE id = $1", [sentinelId]);
+        }
+      } finally {
+        try {
+          if (targetDatabaseCreated) {
+            await pool.query(`DROP DATABASE "${targetDb}" WITH (FORCE)`);
+          }
+        } finally {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+        }
       }
-      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   }, 120_000);
 

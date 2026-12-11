@@ -8,6 +8,7 @@ import {
   contentTranslations,
   settings,
   themeConfigurations,
+  themeSettings,
   publicationLocales,
   seedDatabase,
   runMigrations,
@@ -202,7 +203,9 @@ async function compareScreenshotBuffers(
   };
 }
 
-test.describe.configure({ mode: "serial" });
+// Not serial: workers=1 already runs this file sequentially, and serial mode
+// would skip every remaining surface after the first mismatch, hiding the
+// other current screenshots needed to review and update all baselines.
 test.use({ timezoneId: "UTC" });
 
 test.describe("Multilingual & RTL Visual Regression Suite", () => {
@@ -300,6 +303,14 @@ test.describe("Multilingual & RTL Visual Regression Suite", () => {
     await db
       .delete(themeConfigurations)
       .where(eq(themeConfigurations.publicationId, "pub_default"));
+    await db
+      .delete(themeSettings)
+      .where(
+        and(
+          eq(themeSettings.publicationId, "pub_default"),
+          eq(themeSettings.themeId, "vibress-default"),
+        ),
+      );
     // `revisions` has no FK to `posts`, so truncate it explicitly: orphaned
     // rows would otherwise survive the post reset and poison later runs.
     await db.execute(
@@ -582,6 +593,9 @@ test.describe("Multilingual & RTL Visual Regression Suite", () => {
             throw new Error("Refusing to update visual baselines in CI");
           }
           fs.writeFileSync(baselinePath, currentScreenshot);
+          throw new Error(
+            `Updated visual baseline ${filename}; review it, then rerun without UPDATE_SNAPSHOTS=1.`,
+          );
         }
         expect(
           fs.existsSync(baselinePath),

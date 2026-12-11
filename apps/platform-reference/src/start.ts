@@ -102,7 +102,10 @@ export async function startReferenceApplication(
   const server = await createReferenceServer({
     application: options.application,
     membershipResolver: new PlatformMembershipResolver(options.readerPool),
-    unitOfWork: new TenantUnitOfWork(options.runtimePool),
+    unitOfWork: new TenantUnitOfWork(options.runtimePool, {
+      expectedDatabaseRole: runtimeRole.currentUser,
+      installationId: options.installationId,
+    }),
     ...(options.tokens ? { tokens: options.tokens } : {}),
     ...(options.oidc ? { oidc: options.oidc } : {}),
     installationId: options.installationId,
