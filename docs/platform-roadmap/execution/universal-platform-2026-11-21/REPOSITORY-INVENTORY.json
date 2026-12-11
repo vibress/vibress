@@ -17,7 +17,8 @@
         "preview",
         "typecheck"
       ],
-      "sourceFileCount": 1049,
+      "sourceFileCount": 190,
+      "sourceImportCount": 1049,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -47,7 +48,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 607,
+      "sourceFileCount": 92,
+      "sourceImportCount": 607,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -119,7 +121,8 @@
         "start",
         "typecheck"
       ],
-      "sourceFileCount": 72,
+      "sourceFileCount": 11,
+      "sourceImportCount": 44,
       "dependencies": [
         "@vibress/database",
         "@vibress/platform-kernel",
@@ -136,7 +139,8 @@
         "lint",
         "preview"
       ],
-      "sourceFileCount": 51,
+      "sourceFileCount": 17,
+      "sourceImportCount": 49,
       "dependencies": []
     },
     {
@@ -150,7 +154,8 @@
         "start",
         "typecheck"
       ],
-      "sourceFileCount": 351,
+      "sourceFileCount": 83,
+      "sourceImportCount": 341,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -172,7 +177,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 86,
+      "sourceFileCount": 17,
+      "sourceImportCount": 86,
       "dependencies": [
         "@vibress/analytics",
         "@vibress/api-contracts",

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import {
   getDb,
   posts,
@@ -33,22 +33,69 @@ const TEST_ARABIC_PAGE_SLUG = "qa-an-vibress";
  * Allowed pixel mismatch ratio: 30% (0.30) to accommodate cross-platform font rasterization,
  * antialiasing variances (e.g. Linux FreeType vs macOS CoreText), and dynamic timestamps.
  */
-function compareScreenshotBuffers(
+async function compareScreenshotBuffers(
+  page: Page,
   currentBuf: Buffer,
   baselineBuf: Buffer,
   maxDiffPixelRatio = 0.30,
-): { match: boolean; diffRatio: number } {
+): Promise<{ match: boolean; diffRatio: number }> {
   if (currentBuf.equals(baselineBuf)) {
     return { match: true, diffRatio: 0 };
   }
 
-  const lenDiff = Math.abs(currentBuf.length - baselineBuf.length);
-  const maxLen = Math.max(currentBuf.length, baselineBuf.length);
-  const byteDiffRatio = lenDiff / maxLen;
+  const diffRatio = await page.evaluate(
+    async ({ currentPng, baselinePng, maxChannelDelta }) => {
+      const decode = async (base64: string) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${base64}`;
+        await image.decode();
+        return image;
+      };
+      const [currentImage, baselineImage] = await Promise.all([
+        decode(currentPng),
+        decode(baselinePng),
+      ]);
+      if (
+        currentImage.width !== baselineImage.width ||
+        currentImage.height !== baselineImage.height
+      ) {
+        return 1;
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = currentImage.width;
+      canvas.height = currentImage.height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("Canvas 2D is unavailable for PNG comparison");
+      context.drawImage(currentImage, 0, 0);
+      const current = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(baselineImage, 0, 0);
+      const baseline = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let differentPixels = 0;
+      const pixelCount = canvas.width * canvas.height;
+      for (let offset = 0; offset < current.length; offset += 4) {
+        if (
+          Math.abs(current[offset] - baseline[offset]) > maxChannelDelta ||
+          Math.abs(current[offset + 1] - baseline[offset + 1]) > maxChannelDelta ||
+          Math.abs(current[offset + 2] - baseline[offset + 2]) > maxChannelDelta ||
+          Math.abs(current[offset + 3] - baseline[offset + 3]) > maxChannelDelta
+        ) {
+          differentPixels += 1;
+        }
+      }
+      return differentPixels / pixelCount;
+    },
+    {
+      currentPng: currentBuf.toString("base64"),
+      baselinePng: baselineBuf.toString("base64"),
+      maxChannelDelta: 16,
+    },
+  );
 
   return {
-    match: byteDiffRatio <= maxDiffPixelRatio,
-    diffRatio: byteDiffRatio,
+    match: diffRatio <= maxDiffPixelRatio,
+    diffRatio,
   };
 }
 
@@ -302,8 +349,15 @@ test.describe("Multilingual & RTL Visual Regression Suite", () => {
       test(`Visual Regression: ${surface.name} @ ${vp.name}`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: vp.width, height: vp.height });
-        await page.goto(surface.path, { waitUntil: "networkidle" });
-        await page.evaluate(() => document.fonts?.ready);
+        await page.goto(surface.path, { waitUntil: "load" });
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          const images = Array.from(document.images).filter(
+            (image) => image.currentSrc || image.src,
+          );
+          for (const image of images) image.loading = "eager";
+          await Promise.all(images.map((image) => image.decode()));
+        });
 
         const currentScreenshot = await page.screenshot({
           fullPage: true,
@@ -315,13 +369,20 @@ test.describe("Multilingual & RTL Visual Regression Suite", () => {
         // Always write current screenshot to screenshots dir
         fs.writeFileSync(screenshotPath, currentScreenshot);
 
-        // If baseline does not exist yet or UPDATE_SNAPSHOTS is set, write baseline
-        if (!fs.existsSync(baselinePath) || process.env.UPDATE_SNAPSHOTS === "1") {
+        if (process.env.UPDATE_SNAPSHOTS === "1") {
+          if (process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true") {
+            throw new Error("Refusing to update visual baselines in CI");
+          }
           fs.writeFileSync(baselinePath, currentScreenshot);
         }
+        expect(
+          fs.existsSync(baselinePath),
+          `Missing visual baseline ${filename}; update it explicitly outside CI.`,
+        ).toBe(true);
 
         const baselineBuffer = fs.readFileSync(baselinePath);
-        const { match, diffRatio } = compareScreenshotBuffers(
+        const { match, diffRatio } = await compareScreenshotBuffers(
+          page,
           currentScreenshot,
           baselineBuffer,
           0.30, // 30% calibrated threshold accommodating cross-platform Linux/macOS font rasterization and antialiasing
@@ -355,7 +416,12 @@ test.describe("Multilingual & RTL Visual Regression Suite", () => {
     });
 
     const modifiedShot = await page.screenshot({ fullPage: true });
-    const comparison = compareScreenshotBuffers(modifiedShot, originalShot, 0.05);
+    const comparison = await compareScreenshotBuffers(
+      page,
+      modifiedShot,
+      originalShot,
+      0.05,
+    );
     expect(comparison.match).toBe(false);
   });
 });

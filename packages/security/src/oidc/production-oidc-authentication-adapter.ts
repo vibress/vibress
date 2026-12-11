@@ -167,11 +167,6 @@ export class ProductionOidcAuthenticationAdapter {
     }
     const verified = await this.#verify(input.token);
     if (typeof claims.sub !== "string" || claims.sub.length === 0) throw new IdentityDeniedError("invalid_token_profile");
-    let linkedPrincipalId: string | null;
-    try { linkedPrincipalId = await this.#config.principalResolver.resolve(this.#config.issuer, claims.sub); }
-    catch { throw new IdentityDeniedError("identity_unavailable"); }
-    if (!linkedPrincipalId) throw new IdentityDeniedError("unlinked_identity");
-    const principal = Object.freeze({ ...verified, id: linkedPrincipalId });
     // Claims are checked only after signature, issuer and application/install verification.
     const tokenClient = claims.client_id ?? claims.azp;
     if (tokenClient !== this.#config.clientId ||
@@ -194,11 +189,16 @@ export class ProductionOidcAuthenticationAdapter {
         claims.exp - claims.iat > this.#maxLifetime) {
       throw new IdentityDeniedError("token_lifetime_exceeded");
     }
-    if (principal.kind !== "end_user" || principal.applicationId !== this.#application ||
-        principal.tenantIds.length !== 0 || principal.roles.length !== 0 ||
-        principal.permissions.length !== 0) {
+    if (verified.kind !== "end_user" || verified.applicationId !== this.#application ||
+        verified.tenantIds.length !== 0 || verified.roles.length !== 0 ||
+        verified.permissions.length !== 0) {
       throw new IdentityDeniedError("wrong_context");
     }
+    let linkedPrincipalId: string | null;
+    try { linkedPrincipalId = await this.#config.principalResolver.resolve(this.#config.issuer, claims.sub); }
+    catch { throw new IdentityDeniedError("identity_unavailable"); }
+    if (!linkedPrincipalId) throw new IdentityDeniedError("unlinked_identity");
+    const principal = Object.freeze({ ...verified, id: linkedPrincipalId });
     let active: boolean;
     try {
       active = await this.#config.revocation.isActive({

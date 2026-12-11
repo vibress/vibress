@@ -300,7 +300,11 @@ test.describe("Vibress Browser Security Regression Suite", () => {
 
     const readerCtx = await browser.newContext();
     const readerPage = await readerCtx.newPage();
-    await readerPage.goto(`${BASE_URL}/posts/${slug}`, { waitUntil: "networkidle" });
+    await readerPage.goto(`${BASE_URL}/posts/${slug}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(readerPage.locator(".vb-theme-toggle-btn")).toBeVisible();
+    await expect(readerPage.locator("h1")).toContainText("XSS Regression");
     const xssCheck = await readerPage.evaluate(() => ({
       titleXss: (window as unknown as Record<string, unknown>).__xssTitle ?? null,
       htmlXss: (window as unknown as Record<string, unknown>).__xssHtml ?? null,

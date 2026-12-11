@@ -494,12 +494,24 @@ test.describe("Vibress Full Settings System & Public Runtime Verification", () =
       await expect(previewFrame).toHaveCount(1);
       const previewPath = await previewFrame.getAttribute("src");
       expect(previewPath).toMatch(/^\/preview\//);
+      if (!previewPath) throw new Error("Theme preview route is unavailable");
       const previewPage = await page.context().newPage();
       try {
         await previewPage.setViewportSize({ width: 1200, height: 750 });
-        const result = await previewPage.goto(BASE_URL + previewPath, { waitUntil: "domcontentloaded" });
+        const result = await previewPage.goto(BASE_URL + previewPath, { waitUntil: "load" });
         expect(result?.ok()).toBe(true);
-        await previewPage.waitForLoadState("networkidle").catch(() => {});
+        expect(new URL(previewPage.url()).pathname).toBe(
+          new URL(previewPath, BASE_URL).pathname,
+        );
+        await expect(previewPage.locator("body")).toContainText(/\S/);
+        await previewPage.evaluate(async () => {
+          await document.fonts.ready;
+          const images = Array.from(document.images).filter(
+            (image) => image.currentSrc || image.src,
+          );
+          for (const image of images) image.loading = "eager";
+          await Promise.all(images.map((image) => image.decode()));
+        });
         await previewPage.addStyleTag({
           content: "nextjs-portal, [data-nextjs-toast], [data-next-badge] { display: none !important; }",
         });

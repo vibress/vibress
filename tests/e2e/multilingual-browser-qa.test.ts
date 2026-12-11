@@ -37,7 +37,7 @@ async function injectAxeAndAnalyze(page: Page) {
   const axeSource = fs.readFileSync(AXE_SCRIPT_PATH, "utf-8");
   await page.evaluate(axeSource);
   const results = await page.evaluate(async () => {
-    // @ts-ignore
+    // @ts-expect-error window.axe is injected dynamically
     return await window.axe.run({
       runOnly: {
         type: "tag",
@@ -352,7 +352,6 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
   }) => {
     // English Post
     await page.goto(`http://127.0.0.1:7777/posts/${TEST_POST_SLUG}`);
-    await page.waitForLoadState("networkidle");
     await expect(page.locator("h1")).toContainText("Welcome to Vibress Multilingual QA");
 
     const enCanonical = await page.locator('link[rel="canonical"]').getAttribute("href");
@@ -360,7 +359,6 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
 
     // Arabic Post
     await page.goto(`http://127.0.0.1:7777/ar/posts/${TEST_POST_SLUG}`);
-    await page.waitForLoadState("networkidle");
     await expect(page.locator("h1")).toContainText("أهلاً بكم في فايبرس");
     await expect(page.locator("body")).toContainText("منصة نشر فائقة الأداء");
 

@@ -14,8 +14,8 @@
     "schemaEngineVersion": "1.2.0",
     "schemaEnginePrivate": true,
     "composeVersionFallback": "${VIBRESS_VERSION:-1.0.0}",
-    "migrationJournalEntries": 66,
-    "latestMigrationTag": "0066_platform_visual_cloud_installation_scope",
+    "migrationJournalEntries": 75,
+    "latestMigrationTag": "0077_platform_non_rewindable_iam_authority",
     "supportMatrixDocumented": true,
     "externalConsumerPresent": true,
     "workspaceManifestPresent": true
@@ -48,7 +48,7 @@
     {
       "id": "MIGRATION-JOURNAL",
       "expected": ">=58",
-      "actual": 66,
+      "actual": 75,
       "pass": true
     },
     {

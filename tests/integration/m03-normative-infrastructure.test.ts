@@ -1564,12 +1564,21 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
     await build({entryPoints:[entry],outfile:file,bundle:true,platform:"node",format:"cjs",target:"node24",external:["pg","fastify","bullmq"],define:{M03_SCHEMA_VERSION:String(version)},logLevel:"silent"});
     artifacts[kind+version]=createHash("sha256").update(readFileSync(file)).digest("hex");return file;
   };
-  const start=async(file:string)=>{
-    const child=fork(file,[],{env,stdio:["ignore","ignore","ignore","ipc"]});processes.push(child);
-    const result=await new Promise<{kind:string;version:number;port?:number}>((resolve,reject)=>{
-      const timeout=setTimeout(()=>reject(Error("reference ready timeout")),15000);
-      child.once("message",value=>{clearTimeout(timeout);resolve(value as {kind:string;version:number;port?:number});});
-      child.once("exit",code=>{clearTimeout(timeout);reject(Error("reference exited before readiness "+code));});
+     const start=async(file:string,expectedKind:"ready"|"refused"="ready",expectedReasonCode?:string)=>{
+       const child=fork(file,[],{env,stdio:["ignore","ignore","ignore","ipc"]});processes.push(child);
+       const result=await new Promise<{kind:string;version:number;port?:number;reasonCode?:string}>((resolve,reject)=>{
+         const timeout=setTimeout(()=>reject(Error(`reference startup timed out waiting for ${expectedKind}`)),15000);
+         child.once("message",value=>{
+           clearTimeout(timeout);
+           const message=value as {kind:string;version:number;port?:number;reasonCode?:string};
+           if(message.kind!==expectedKind||(expectedReasonCode!==undefined&&message.reasonCode!==expectedReasonCode)){
+             reject(Error(`reference expected ${expectedKind}${expectedReasonCode?" ("+expectedReasonCode+")":""}, got ${message.kind}${message.reasonCode?" ("+message.reasonCode+")":""}`));
+             return;
+           }
+           resolve(message);
+         });
+         child.once("error",()=>{clearTimeout(timeout);reject(Error("reference spawn failed before readiness"));});
+         child.once("close",code=>{clearTimeout(timeout);reject(Error(`reference exited before readiness ${code}`));});
     });
     return {child,...result};
   };
@@ -1589,7 +1598,8 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
     const oldWorker=await start(w1);expect(oldWorker.kind).toBe("ready");
     expect(await (await list(oldApi.port!)).json()).toMatchObject({version:1,customers:[{name:"Existing"}]});
     expect((await list(oldApi.port!,"tenant-b")).status).toBe(403);
-    expect((await start(a2)).kind).toBe("refused");expect((await start(w2)).kind).toBe("refused");
+    expect((await start(a2,"refused","SCHEMA_VERSION_INCOMPATIBLE")).kind).toBe("refused");
+    expect((await start(w2,"refused","SCHEMA_VERSION_INCOMPATIBLE")).kind).toBe("refused");
     const firstId=randomUUID(),first=await queue.add("activity",jobData(1,firstId),{attempts:2});
     expect(await first.waitUntilFinished(events,15000)).toEqual({version:1,effect:"APPLIED"});
     await stop(oldWorker.child);

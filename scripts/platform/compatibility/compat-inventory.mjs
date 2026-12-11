@@ -6,10 +6,15 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 export const SCHEMA_VERSION = 1;
 export const OUTPUT_PATH =
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json";
+
+export function compatibilityInventoriesMatch(committed, generated) {
+  return isDeepStrictEqual(committed, generated);
+}
 
 function readJson(root, relative) {
   const file = path.join(root, relative);

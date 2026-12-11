@@ -20,15 +20,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-function hasHostBinary(name: string): boolean {
-  try {
-    execFileSync("which", [name], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function runPgTool(
   tool: "pg_dump" | "pg_restore",
   dbUrl: URL,
@@ -36,13 +27,8 @@ function runPgTool(
   input?: Buffer,
 ): Buffer {
   const password = decodeURIComponent(dbUrl.password || "");
-  if (hasHostBinary(tool)) {
-    return execFileSync(tool, args, {
-      env: { ...process.env, PGPASSWORD: password },
-      input,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-  }
+  // Keep the client at PG16; newer pg_restore emits PG17-only settings when
+  // restoring archives into the PG16 server this drill is required to cover.
   const dockerHost =
     dbUrl.hostname === "127.0.0.1" || dbUrl.hostname === "localhost"
       ? "host.docker.internal"
@@ -58,12 +44,16 @@ function runPgTool(
       "-i",
       "--add-host=host.docker.internal:host-gateway",
       "-e",
-      `PGPASSWORD=${password}`,
+      "PGPASSWORD",
       "postgres:16.16-alpine",
       tool,
       ...rewrittenArgs,
     ],
-    { input, maxBuffer: 64 * 1024 * 1024 },
+    {
+      input,
+      maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, PGPASSWORD: password },
+    },
   );
 }
 

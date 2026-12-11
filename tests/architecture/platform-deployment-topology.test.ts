@@ -95,9 +95,7 @@ describe("F-012 deployment topology gate", () => {
       expect((error as UnsupportedAuthenticationModeError).code).toBe(
         "unsupported_authentication_mode",
       );
-      expect((error as Error).message).toContain(
-        "owner and production IdP gates remain required",
-      );
+      expect((error as Error).message).toContain("approved OIDC is required");
     }
   });
 
@@ -148,9 +146,7 @@ describe("F-012 deployment topology gate", () => {
 
     expect(failure.code).toBe(1);
     expect(failure.stderr).toContain("UnsupportedAuthenticationModeError");
-    expect(failure.stderr).toContain(
-      "owner and production IdP gates remain required",
-    );
+    expect(failure.stderr).toContain("approved OIDC is required");
     expect(failure.stderr).not.toContain("PLATFORM_RUNTIME_DATABASE_URL is required");
   });
 });

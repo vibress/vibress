@@ -73,11 +73,11 @@ export async function aiRoutes(fastify: FastifyInstance) {
         return reply.send({
           data: result,
         });
-      } catch (err: unknown) {
+      } catch {
         return sendError(
           reply,
           "AI_GATEWAY_ERROR",
-          err instanceof Error ? err.message : "AI generation failed",
+          "AI generation failed",
           req.id,
           500,
         );
@@ -101,10 +101,13 @@ export async function aiRoutes(fastify: FastifyInstance) {
       try {
         const ai = await getAiGatewayService(req.publicationContext!.publicationId);
 
-        reply.raw.setHeader("Content-Type", "text/event-stream");
-        reply.raw.setHeader("Cache-Control", "no-cache");
-        reply.raw.setHeader("Connection", "keep-alive");
-        reply.raw.setHeader("X-Accel-Buffering", "no");
+        const startStream = () => {
+          reply.raw.setHeader("Content-Type", "text/event-stream");
+          reply.raw.setHeader("Cache-Control", "private, no-store");
+          reply.raw.setHeader("Connection", "keep-alive");
+          reply.raw.setHeader("X-Accel-Buffering", "no");
+        };
+        let streamStarted = false;
 
         for await (const chunk of ai.stream({
           task: task || "inline",
@@ -113,17 +116,22 @@ export async function aiRoutes(fastify: FastifyInstance) {
           model: model || undefined,
           userId: req.user?.id,
         })) {
+          if (!streamStarted) {
+            startStream();
+            streamStarted = true;
+          }
           reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
         }
 
+        if (!streamStarted) startStream();
         reply.raw.write(`data: [DONE]\n\n`);
         reply.raw.end();
-      } catch (err: unknown) {
+      } catch {
         if (!reply.raw.headersSent) {
           return sendError(
             reply,
             "AI_STREAM_ERROR",
-            err instanceof Error ? err.message : "AI streaming failed",
+            "AI streaming failed",
             req.id,
             500,
           );

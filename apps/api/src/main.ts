@@ -323,15 +323,13 @@ export const buildApp = (options: BuildAppOptions = {}) => {
     "/api/setup/",
   ];
 
-  // Prevent browser disk caches and shared proxies from caching authenticated
-  // or sensitive API responses unless a route explicitly set Cache-Control.
+  // Sensitive API prefixes are never cacheable, even if a route sets a weaker
+  // Cache-Control directive.
   fastify.addHook("onSend", async (request, reply, payload) => {
     const pathname = request.url.split("?")[0] || "/";
     if (
       NO_STORE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
-      !reply.hasHeader("Cache-Control") &&
-      !reply.raw.headersSent &&
-      !reply.raw.hasHeader("Cache-Control")
+      !reply.raw.headersSent
     ) {
       reply.header("Cache-Control", "private, no-store");
     }

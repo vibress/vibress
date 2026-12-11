@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   OUTPUT_PATH,
   buildCompatibilityInventory,
+  compatibilityInventoriesMatch,
   validateCompatibility,
 } from "./platform/compatibility/compat-inventory.mjs";
 import { repoRootFromModule } from "./platform/inventory/repository-inventory.mjs";
@@ -21,7 +22,13 @@ console.log(JSON.stringify({ observed: generated.observed, failedChecks: generat
 if (errors.length) process.exit(1);
 if (!process.argv.includes("--write")) {
   const file = path.join(root, OUTPUT_PATH);
-  if (!fs.existsSync(file) || JSON.parse(fs.readFileSync(file, "utf8")).observed.hostVersion !== generated.observed.hostVersion) {
+  if (
+    !fs.existsSync(file) ||
+    !compatibilityInventoriesMatch(
+      JSON.parse(fs.readFileSync(file, "utf8")),
+      generated,
+    )
+  ) {
     console.error("Committed compatibility inventory is stale; run --write.");
     process.exit(1);
   }

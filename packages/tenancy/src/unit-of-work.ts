@@ -156,32 +156,343 @@ function sameScope(left: VerifiedScope, right: VerifiedScope): boolean {
  * NOT a sandboxing mechanism for untrusted SQL or malicious third-party code.
  * Untrusted code must run in an isolated process/container sandbox.
  *
- * Any detected attempt to alter or reset `vibress.*` GUCs, or to assume a
- * different database role, immediately marks the transaction as rollback-only
- * so it can never be committed. The pre-commit identity probe is the authority:
- * a role change that evades inspection is still detected and destroys the
- * connection, because `SET ROLE` and `SET SESSION AUTHORIZATION` survive
- * ROLLBACK.
+ * Any detected attempt to call `set_config`, alter or reset `vibress.*` GUCs,
+ * or assume a different database role marks the transaction rollback-only.
+ * The pre-commit identity probe remains authoritative: a role change that
+ * evades inspection is still detected and destroys the connection, because
+ * `SET ROLE` and `SET SESSION AUTHORIZATION` survive ROLLBACK.
  */
-function stripSqlComments(sql: string): string {
-  return sql
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/--.*$/gm, " ");
+interface ScopedSqlToken {
+  readonly kind: "identifier" | "string" | "symbol" | "unsupportedIdentifier";
+  readonly value: string;
+  readonly unicodeRaw?: string;
+  readonly unicodeEscaped?: boolean;
 }
 
-const SCOPE_MUTATION_PATTERN =
-  /(?:(?:pg_catalog\.)?set_config\s*\(\s*['"]vibress\.|set\s+(?:(?:session|local)\s+)?['"]?vibress\.|reset\s+(?:all|['"]?vibress\.))/i;
+function readQuotedIdentifier(
+  sql: string,
+  start: number,
+): { readonly value: string; readonly nextIndex: number } {
+  let value = "";
+  let index = start + 1;
+  while (index < sql.length) {
+    if (sql[index] === '"' && sql[index + 1] === '"') {
+      value += '"';
+      index += 2;
+    } else if (sql[index] === '"') {
+      return { value, nextIndex: index + 1 };
+    } else {
+      value += sql[index];
+      index += 1;
+    }
+  }
+  return { value, nextIndex: index };
+}
 
-const ROLE_SWITCH_PATTERN =
-  /(?:(?:pg_catalog\.)?set_config\s*\(\s*['"](?:role|session_authorization)['"]|set\s+(?:(?:session|local)\s+)?role\b|set\s+(?:(?:session|local)\s+)?authorization\b|set\s+session_authorization\b|reset\s+(?:role|session_authorization)\b|reset\s+(?:(?:session|local)\s+)?authorization\b)/i;
+function decodeUnicodeIdentifier(
+  value: string,
+  escapeCharacter = "\\",
+): string | null {
+  let decoded = "";
+  for (let index = 0; index < value.length; ) {
+    if (!value.startsWith(escapeCharacter, index)) {
+      decoded += value[index];
+      index += 1;
+      continue;
+    }
+    const escapeIndex = index + escapeCharacter.length;
+    if (value.startsWith(escapeCharacter, escapeIndex)) {
+      decoded += escapeCharacter;
+      index = escapeIndex + escapeCharacter.length;
+      continue;
+    }
+    const wide = value[escapeIndex] === "+";
+    const hexStart = escapeIndex + (wide ? 1 : 0);
+    const hexLength = wide ? 6 : 4;
+    const hex = value.slice(hexStart, hexStart + hexLength);
+    if (hex.length !== hexLength || !/^[0-9a-f]+$/i.test(hex)) return null;
+    let codePoint = Number.parseInt(hex, 16);
+    if (
+      codePoint === 0 ||
+      codePoint > 0x10ffff ||
+      (wide && codePoint >= 0xd800 && codePoint <= 0xdfff)
+    ) {
+      return null;
+    }
+    index = hexStart + hexLength;
+    if (codePoint >= 0xd800 && codePoint <= 0xdbff) {
+      const lowEscapeStart = index;
+      if (!value.startsWith(escapeCharacter, lowEscapeStart)) return null;
+      const lowHexStart = lowEscapeStart + escapeCharacter.length;
+      const lowHex = value.slice(lowHexStart, lowHexStart + 4);
+      const lowSurrogate = Number.parseInt(lowHex, 16);
+      if (
+        lowHex.length !== 4 ||
+        !/^[0-9a-f]{4}$/i.test(lowHex) ||
+        lowSurrogate < 0xdc00 ||
+        lowSurrogate > 0xdfff
+      ) {
+        return null;
+      }
+      codePoint =
+        0x10000 +
+        ((codePoint - 0xd800) << 10) +
+        (lowSurrogate - 0xdc00);
+      index = lowHexStart + 4;
+    } else if (codePoint >= 0xdc00 && codePoint <= 0xdfff) {
+      return null;
+    }
+    decoded += String.fromCodePoint(codePoint);
+  }
+  return decoded;
+}
+
+function tokenizeScopedSql(
+  sql: string,
+  standardConformingStrings: boolean,
+): ScopedSqlToken[] {
+  const tokens: ScopedSqlToken[] = [];
+  let index = 0;
+
+  const pushSymbol = (value: string): void => {
+    tokens.push({ kind: "symbol", value });
+  };
+
+  while (index < sql.length) {
+    const current = sql[index]!;
+    const next = sql[index + 1];
+
+    if (/\s/.test(current)) {
+      index += 1;
+      continue;
+    }
+    if (current === "-" && next === "-") {
+      while (index < sql.length && sql[index] !== "\n") index += 1;
+      continue;
+    }
+    if (current === "/" && next === "*") {
+      index += 2;
+      let depth = 1;
+      while (index < sql.length && depth > 0) {
+        if (sql[index] === "/" && sql[index + 1] === "*") {
+          depth += 1;
+          index += 2;
+        } else if (sql[index] === "*" && sql[index + 1] === "/") {
+          depth -= 1;
+          index += 2;
+        } else {
+          index += 1;
+        }
+      }
+      continue;
+    }
+
+    if ((current === "u" || current === "U") && next === "&" && sql[index + 2] === '"') {
+      const quoted = readQuotedIdentifier(sql, index + 2);
+      tokens.push({ kind: "identifier", value: "", unicodeRaw: quoted.value });
+      index = quoted.nextIndex;
+      continue;
+    }
+
+    if (current === "'") {
+      const previous = sql[index - 1];
+      const beforePrevious = sql[index - 2];
+      const escapePrefix =
+        ((previous === "e" || previous === "E") &&
+          !/[\w$]/.test(beforePrevious ?? "")) ||
+        (previous === "&" &&
+          (beforePrevious === "u" || beforePrevious === "U") &&
+          !/[\w$]/.test(sql[index - 3] ?? ""));
+      const backslashEscapes = !standardConformingStrings || escapePrefix;
+      let value = "";
+      index += 1;
+      while (index < sql.length) {
+        if (sql[index] === "\\" && backslashEscapes) {
+          if (value.length < 64 && sql[index + 1] !== undefined) {
+            value += sql[index + 1];
+          }
+          index += Math.min(2, sql.length - index);
+        } else if (sql[index] === "'" && sql[index + 1] === "'") {
+          if (value.length < 64) value += "'";
+          index += 2;
+        } else if (sql[index] === "'") {
+          index += 1;
+          break;
+        } else {
+          if (value.length < 64) value += sql[index];
+          index += 1;
+        }
+      }
+      tokens.push({ kind: "string", value });
+      continue;
+    }
+
+    if (current === '"') {
+      const quoted = readQuotedIdentifier(sql, index);
+      tokens.push({
+        kind: "identifier",
+        value: quoted.value.slice(0, 64).toLowerCase(),
+      });
+      index = quoted.nextIndex;
+      continue;
+    }
+
+    if (current === "$") {
+      const delimiter = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(
+        sql.slice(index),
+      )?.[0];
+      if (delimiter) {
+        const start = index + delimiter.length;
+        const end = sql.indexOf(delimiter, start);
+        const body = end < 0 ? "" : sql.slice(start, end);
+        tokens.push({
+          kind: "string",
+          value: body.length <= 64 ? body.toLowerCase() : "",
+        });
+        index = end < 0 ? sql.length : end + delimiter.length;
+        continue;
+      }
+    }
+
+    if (/[A-Za-z_]/.test(current)) {
+      const start = index;
+      index += 1;
+      while (index < sql.length && /[A-Za-z0-9_$]/.test(sql[index]!)) {
+        index += 1;
+      }
+      tokens.push({
+        kind: "identifier",
+        value: sql.slice(start, index).toLowerCase(),
+      });
+      continue;
+    }
+
+    pushSymbol(current);
+    index += 1;
+  }
+
+  return tokens.map((token, index) => {
+    if (token.unicodeRaw === undefined) return token;
+    let escapeCharacter = "\\";
+    if (tokens[index + 1]?.value === "uescape") {
+      const escapeToken = tokens[index + 2];
+      if (
+        escapeToken?.kind !== "string" ||
+        Array.from(escapeToken.value).length !== 1 ||
+        /[0-9a-f+\s'"]/i.test(escapeToken.value)
+      ) {
+        return { kind: "unsupportedIdentifier", value: "" };
+      }
+      escapeCharacter = escapeToken.value;
+    }
+    const decoded = decodeUnicodeIdentifier(token.unicodeRaw, escapeCharacter);
+    return decoded === null
+      ? { kind: "unsupportedIdentifier", value: "" }
+      : {
+          kind: "identifier",
+          value: decoded.toLowerCase(),
+          unicodeEscaped: true,
+        };
+  });
+}
+
+function settingNameAt(
+  tokens: readonly ScopedSqlToken[],
+  index: number,
+): { readonly value: string; readonly nextIndex: number } | null {
+  const first = tokens[index];
+  if (!first || first.kind === "symbol") return null;
+  if (first.value.includes(".")) {
+    return { value: first.value, nextIndex: index + 1 };
+  }
+  if (tokens[index + 1]?.value === ".") {
+    const second = tokens[index + 2];
+    if (second && second.kind !== "symbol") {
+      return { value: `${first.value}.${second.value}`, nextIndex: index + 3 };
+    }
+  }
+  return { value: first.value, nextIndex: index + 1 };
+}
 
 function assertNoGuardedMutation(sql: string): void {
-  const stripped = stripSqlComments(sql);
-  if (ROLE_SWITCH_PATTERN.test(stripped)) {
-    throw new TenantRoleSwitchError();
-  }
-  if (SCOPE_MUTATION_PATTERN.test(stripped)) {
-    throw new TenantScopeMutationError();
+  for (const standardConformingStrings of [true, false]) {
+    const tokens = tokenizeScopedSql(sql, standardConformingStrings);
+
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index]!;
+      if (token.kind === "unsupportedIdentifier") {
+        throw new TenantScopeMutationError();
+      }
+    }
+
+    for (let index = 0; index < tokens.length; index += 1) {
+      const token = tokens[index]!;
+      const functionNameEnd =
+        token.unicodeEscaped && tokens[index + 1]?.value === "uescape"
+          ? index + 3
+          : index + 1;
+      if (
+        token.kind === "identifier" &&
+        token.value === "set_config" &&
+        tokens[functionNameEnd]?.kind === "symbol" &&
+        tokens[functionNameEnd]?.value === "("
+      ) {
+        const firstArgument = tokens[functionNameEnd + 1];
+        if (
+          firstArgument?.kind === "string" &&
+          ["role", "session_authorization", "authorization"].includes(
+            firstArgument.value,
+          )
+        ) {
+          throw new TenantRoleSwitchError();
+        }
+        throw new TenantScopeMutationError();
+      }
+    }
+
+    for (let start = 0; start < tokens.length; ) {
+      let statementEnd = start;
+      while (
+        statementEnd < tokens.length &&
+        !(
+          tokens[statementEnd]?.kind === "symbol" &&
+          tokens[statementEnd]?.value === ";"
+        )
+      ) {
+        statementEnd += 1;
+      }
+      const command = tokens[start];
+      if (command?.kind === "identifier" && (command.value === "set" || command.value === "reset")) {
+        let settingIndex = start + 1;
+        if (["session", "local"].includes(tokens[settingIndex]?.value ?? "")) {
+          settingIndex += 1;
+        }
+        if (
+          command.value === "set" &&
+          tokens[settingIndex]?.value === "session" &&
+          tokens[settingIndex + 1]?.value === "authorization"
+        ) {
+          throw new TenantRoleSwitchError();
+        }
+        if (command.value === "reset" && tokens[settingIndex]?.value === "session") {
+          settingIndex += 1;
+        }
+        const setting = settingNameAt(tokens, settingIndex);
+        const settingName = setting?.value.toLowerCase();
+        if (["role", "session_authorization", "authorization"].includes(settingName ?? "")) {
+          throw new TenantRoleSwitchError();
+        }
+        if (
+          settingName === "all" ||
+          settingName === "standard_conforming_strings" ||
+          settingName?.startsWith("vibress.")
+        ) {
+          throw new TenantScopeMutationError();
+        }
+      }
+      start =
+        statementEnd < tokens.length ? statementEnd + 1 : tokens.length;
+    }
   }
 }
 

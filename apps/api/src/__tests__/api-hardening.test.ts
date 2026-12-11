@@ -160,6 +160,23 @@ describe("API hardening", () => {
 
   it("emits Cache-Control: private, no-store on sensitive authenticated API prefixes (F-BR-01)", async () => {
     app = buildApp();
+    const cachePolicyPaths = [
+      "/api/admin/v1/cache-policy-test",
+      "/api/members/v1/cache-policy-test",
+      "/api/machine/v1/cache-policy-test",
+      "/api/platform/v1/cache-policy-test",
+      "/api/setup/v1/cache-policy-test",
+    ];
+    for (const [index, route] of cachePolicyPaths.entries()) {
+      app.get(route, async (_request, reply) =>
+        reply
+          .header(
+            "Cache-Control",
+            index % 2 === 0 ? "no-cache" : "public, max-age=600",
+          )
+          .send({ ok: true }),
+      );
+    }
     await app.ready();
 
     for (const url of [
@@ -167,7 +184,9 @@ describe("API hardening", () => {
       "/api/admin/v1/posts",
       "/api/members/v1/me",
       "/api/machine/v1/status",
+      "/api/platform/v1/status",
       "/api/setup/v1/status",
+      ...cachePolicyPaths,
     ]) {
       const res = await app.inject({ method: "GET", url });
       expect(res.headers["cache-control"]).toBe("private, no-store");

@@ -109,13 +109,24 @@ function declaredWorkspaceDependencies(unit, units) {
   );
 }
 
-function sourceImports(root, unit) {
-  const files = walkFiles(path.join(root, unit.directory, "src"), (name) =>
+function sourceFiles(root, unit) {
+  const sourceRoot = path.join(root, unit.directory, "src");
+  return walkFiles(sourceRoot, (name) =>
     /\.tsx?$/.test(name),
+  ).filter(
+    (file) => {
+      const relativePath = path.relative(sourceRoot, file);
+      return (
+        !/(?:^|[\\/])(?:__tests__|tests?)(?:[\\/]|$)/i.test(relativePath) &&
+        !/\.(?:test|spec|bench)\.tsx?$/i.test(relativePath)
+      );
+    },
   );
+}
+
+function sourceImports(root, files) {
   const result = [];
   for (const file of files) {
-    if (file.includes(`${path.sep}__tests__${path.sep}`)) continue;
     const content = fs.readFileSync(file, "utf8");
     let inTemplate = false;
     for (const line of content.split("\n")) {
@@ -276,8 +287,14 @@ function collectEvidence(root) {
 export function buildInventory(root) {
   const rootPkg = readJson(path.join(root, "package.json"));
   const units = collectUnits(root);
+  const sourceFilesByUnit = new Map(
+    [...units.values()].map((unit) => [unit.name, sourceFiles(root, unit)]),
+  );
   const importsByUnit = new Map(
-    [...units.values()].map((unit) => [unit.name, sourceImports(root, unit)]),
+    [...units.values()].map((unit) => [
+      unit.name,
+      sourceImports(root, sourceFilesByUnit.get(unit.name) ?? []),
+    ]),
   );
 
   const applications = [...units.values()]
@@ -287,7 +304,8 @@ export function buildInventory(root) {
       packageName: unit.name,
       version: unit.version,
       scripts: sorted(Object.keys(unit.pkg.scripts ?? {})),
-      sourceFileCount: importsByUnit.get(unit.name)?.length ?? 0,
+      sourceFileCount: sourceFilesByUnit.get(unit.name)?.length ?? 0,
+      sourceImportCount: importsByUnit.get(unit.name)?.length ?? 0,
       dependencies: declaredWorkspaceDependencies(unit, units),
     }));
 

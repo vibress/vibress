@@ -8,7 +8,9 @@ import {asApplicationId,asTenantId,asPrincipalId} from "../../../packages/platfo
 import {TenantUnitOfWork,verifyTenantScope,PolicyEngine} from "../../../packages/tenancy/src";
 declare const M03_SCHEMA_VERSION:1|2;
 const version=M03_SCHEMA_VERSION;
+let refusalReasonCode="STARTUP_FAILED";
 const need=(key:string)=>{const value=process.env[key];if(!value)throw Error("missing worker config");return value;};
+const isSchemaVersionError=(error:unknown)=>typeof error==="object"&&error!==null&&"code" in error&&["42703","42P01"].includes(String(error.code));
 const ident=(value:string)=>{if(!/^[a-z][a-z0-9_]{0,62}$/.test(value))throw Error("bad identifier");return '"'+value+'"';};
 async function main(){
   const url=new URL(need("M03_RUNTIME_URL")),ports=process.env.GITHUB_ACTIONS==="true"?["5433"]:["5433","5434"];
@@ -21,7 +23,8 @@ async function main(){
   try{
     const identity=(await pool.query<{database:string;oid:string;role:string}>("SELECT current_database() AS database,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_user AS role")).rows[0];
     if(!identity||identity.database!==need("M03_DATABASE")||identity.oid!==need("M03_OID")||identity.role!==need("M03_RUNTIME_ROLE"))throw Error("wrong worker identity");
-    await pool.query("SELECT "+(version===2?"website":"name")+" FROM "+customers+" LIMIT 0");
+    try{await pool.query("SELECT "+(version===2?"website":"name")+" FROM "+customers+" LIMIT 0");}
+    catch(error){if(!isSchemaVersionError(error))throw error;refusalReasonCode="SCHEMA_VERSION_INCOMPATIBLE";throw Error("worker schema version mismatch");}
     const uow=new TenantUnitOfWork(pool),resolver=new PlatformMembershipResolver(reader),policy=new PolicyEngine([{id:"reference-job",action:referenceAction,effect:"allow"}]),producerKey=createPublicKey({key:Buffer.from(need("M03_JOB_PRODUCER_KEY"),"base64"),format:"der",type:"spki"});
     const worker=new Worker(need("M03_QUEUE"),async job=>{
       if(job.name!=="activity")throw Error("unsupported job action");
@@ -53,4 +56,4 @@ async function main(){
     process.once("SIGTERM",()=>{void close();});process.once("disconnect",()=>{void close();});
   }catch(error){await pool.end().catch(()=>undefined);await reader.end().catch(()=>undefined);throw error;}
 }
-void main().catch(()=>{process.send?.({kind:"refused",version});process.exitCode=1;if(process.connected)process.disconnect?.();});
+void main().catch(()=>{process.send?.({kind:"refused",reasonCode:refusalReasonCode,version});process.exitCode=1;if(process.connected)process.disconnect?.();});

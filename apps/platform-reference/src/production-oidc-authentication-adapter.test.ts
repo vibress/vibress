@@ -10,7 +10,6 @@ import {
   IdentityDeniedError, ProductionOidcAuthenticationAdapter,
   type ProductionOidcConfig,
 } from "./production-oidc-authentication-adapter";
-import { deriveOidcPrincipalId } from "./oidc-principal-verifier";
 
 const NOW = 1_800_000_000;
 const issuer = "https://issuer.example.test/tenant";
@@ -39,6 +38,8 @@ function fixture(opts: {
   load?: () => Promise<{ keys: ReturnType<typeof jwk>[] }>;
 } = {}) {
   let loads = 0;
+  let principalResolutions = 0;
+  const linkedPrincipalId = asPrincipalId("linked-user-1");
   const membership: ScopeResolver = {
     async resolve(principalId, applicationId, tenantId) {
       if (opts.membershipDown) throw new Error("db-outage");
@@ -50,7 +51,8 @@ function fixture(opts: {
   const config: ProductionOidcConfig = {
     issuer, audience, clientId: client, applicationId: app, installationId: installation,
     principalResolver: { async resolve(linkIssuer, subject) {
-      return linkIssuer === issuer ? asPrincipalId(deriveOidcPrincipalId(issuer, subject)) : null;
+      principalResolutions++;
+      return linkIssuer === issuer && subject === "user-1" ? linkedPrincipalId : null;
     } },
     installationTenancy: { async isTenantBound() { return true; } },
     now: opts.now ?? (() => NOW),
@@ -64,7 +66,12 @@ function fixture(opts: {
     } },
     membership,
   };
-  return { adapter: new ProductionOidcAuthenticationAdapter(config), membership, loads: () => loads };
+  return {
+    adapter: new ProductionOidcAuthenticationAdapter(config),
+    membership,
+    loads: () => loads,
+    principalResolutions: () => principalResolutions,
+  };
 }
 function req(t: string, tenantId = "tenant-a") {
   return { token: t, tenantId, applicationId: app, installationId: installation };
@@ -79,6 +86,7 @@ describe("W1-T07 production OIDC candidate", () => {
     const principal = await adapter.authenticate(req(token({
       tenantIds: ["tenant-b"], roles: ["root"], permissions: ["*"],
     })));
+    expect(principal.id).toBe("linked-user-1");
     expect(principal.tenantIds).toEqual(["tenant-a"]);
     expect(principal.roles).toEqual([]);
     expect(principal.permissions).toEqual(["customers.read"]);
@@ -193,6 +201,12 @@ describe("W1-T07 production OIDC candidate", () => {
     await deny(fixture().adapter.authenticate(req(token({ azp: "intruder" }))), "wrong_client");
     await deny(fixture().adapter.authenticate(req(token({ aud: [audience, "second"] }))), "invalid_token_profile");
     await deny(fixture().adapter.authenticate(req(token({ exp: NOW + 5000 }))), "token_lifetime_exceeded");
+  });
+  it("validates client and audience before resolving linked principals", async () => {
+    const { adapter, principalResolutions } = fixture();
+    await deny(adapter.authenticate(req(token({ client_id: "intruder" }))), "wrong_client");
+    await deny(adapter.authenticate(req(token({ aud: [audience, "second"] }))), "invalid_token_profile");
+    expect(principalResolutions()).toBe(0);
   });
   it("rejects signature, kid, alg, issuer, audience, time, app and install changes", async () => {
     const tokens = [

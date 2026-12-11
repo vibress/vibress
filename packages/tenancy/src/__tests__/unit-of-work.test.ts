@@ -279,6 +279,57 @@ describe("TenantUnitOfWork", () => {
     expect(pool.client.statements).toContain("ROLLBACK");
   });
 
+  it("does not let comment markers inside strings hide a later scope mutation", async () => {
+    const statements = [
+      "SELECT '--'; SELECT pg_catalog.set_config('vibress.tenant_id', 'tenant-b', true)",
+      "SELECT '/*'; SELECT pg_catalog.set_config('vibress.tenant_id', 'tenant-b', true)",
+      'SET LOCAL U&"vibress"."tenant_id" = \'tenant-b\'',
+    ];
+
+    for (const sql of statements) {
+      const pool = new FakePool();
+      const uow = new TenantUnitOfWork(pool);
+      await expect(
+        uow.run(scopeFor(), async (tx) => {
+          await tx.query(sql);
+        }),
+      ).rejects.toThrow(TenantScopeMutationError);
+      expect(pool.client.statements).not.toContain(sql);
+    }
+  });
+
+  it("rejects parameterized set_config calls before they can change scoped context", async () => {
+    for (const sql of [
+      "SELECT pg_catalog.set_config($1, $2, true)",
+      'SELECT "pg_catalog" . "set_config"($1, $2, true)',
+      'SELECT pg_catalog.U&"set\\005fconfig"($1, $2, true)',
+      'SELECT pg_catalog.U&"set!005fconfig" UESCAPE \'!\'($1, $2, true)',
+      'SET LOCAL U&"vibress!002e!0074enant_id" UESCAPE \'!\' = \'tenant-b\'',
+    ]) {
+      const pool = new FakePool();
+      const uow = new TenantUnitOfWork(pool);
+      await expect(
+        uow.run(scopeFor(), async (tx) => {
+          await tx.query(sql, ["vibress.tenant_id", "tenant-b"]);
+        }),
+      ).rejects.toThrow(TenantScopeMutationError);
+      expect(pool.client.statements).not.toContain(sql);
+    }
+  });
+
+  it("accepts safe Unicode escaped identifiers including supplementary code points", async () => {
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+
+    await uow.run(scopeFor(), async (tx) => {
+      await tx.query('SELECT U&"safe\\D83D\\DE00"');
+      await tx.query('SELECT U&"safe!005fname" UESCAPE \'!\'');
+    });
+
+    expect(pool.client.statements).toContain('SELECT U&"safe\\D83D\\DE00"');
+    expect(pool.client.statements).toContain('SELECT U&"safe!005fname" UESCAPE \'!\'');
+  });
+
   it("always releases the connection", async () => {
     const pool = new FakePool();
     const uow = new TenantUnitOfWork(pool);
@@ -297,6 +348,12 @@ describe("TenantUnitOfWork", () => {
       "SET ROLE platform_admin",
       "SET LOCAL ROLE platform_admin",
       "SET SESSION AUTHORIZATION platform_admin",
+      "SET LOCAL SESSION AUTHORIZATION platform_admin",
+      "SET SESSION SESSION AUTHORIZATION platform_admin",
+      'SET LOCAL "role" = \'platform_admin\'',
+      'SET LOCAL U&"r\\006fle" = \'platform_admin\'',
+      'RESET "role"',
+      'SET LOCAL "session_authorization" = \'platform_admin\'',
       "RESET ROLE",
       "RESET SESSION AUTHORIZATION",
       "SELECT set_config('role', 'platform_admin', false)",
@@ -315,6 +372,21 @@ describe("TenantUnitOfWork", () => {
       expect(pool.client.statements).toContain("ROLLBACK");
       expect(pool.client.statements).not.toContain("COMMIT");
     }
+
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+    await expect(
+      uow.run(scopeFor(), async (tx) => {
+        try {
+          await tx.query('SET LOCAL "role" = \'platform_admin\'');
+        } catch {
+          // A caller cannot hide a rejected authority mutation.
+        }
+      }),
+    ).rejects.toThrow(TenantTransactionRollbackOnlyError);
+    expect(pool.client.statements).not.toContain(
+      'SET LOCAL "role" = \'platform_admin\'',
+    );
   });
 
   it("detects a role change that evaded SQL inspection and destroys the connection", async () => {

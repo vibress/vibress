@@ -2,6 +2,7 @@
 /** M00-E10 — source-backed v1 capability matrix and compatibility boundaries. */
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 export const SCHEMA_VERSION = 1;
 export const OUTPUT_PATH =
@@ -54,6 +55,10 @@ export function buildCapabilityMatrix(root) {
       generallyAvailable: false,
     })),
   };
+}
+
+export function capabilityMatricesMatch(committed, generated) {
+  return isDeepStrictEqual(committed, generated);
 }
 
 export function validateCapabilityMatrix(matrix) {

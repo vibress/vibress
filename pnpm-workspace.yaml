@@ -28,6 +28,8 @@ overrides:
   seroval-plugins: 1.6.11
   systeminformation: 5.33.16
   source-map-js: 1.2.2
+  # GHSA-vr58-973w-rrxh: patch unbounded protobufjs Any.fromObject recursion.
+  protobufjs: 7.6.6
   # Nx 23.3.2 pins undici 7.29.0; later 7.x patches the reported advisories.
   undici: 7.30.1
   # The gaxios -> rimraf@5 -> glob chain carries advisories.

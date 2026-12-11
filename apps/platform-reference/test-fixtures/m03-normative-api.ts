@@ -8,7 +8,9 @@ import {createReferenceServer} from "../src/server";
 import {ReferenceTokenDirectory} from "../src/token-directory";
 declare const M03_SCHEMA_VERSION:1|2;
 const version=M03_SCHEMA_VERSION;
+let refusalReasonCode="STARTUP_FAILED";
 const need=(key:string)=>{const value=process.env[key];if(!value)throw Error("missing reference config");return value;};
+const isSchemaVersionError=(error:unknown)=>typeof error==="object"&&error!==null&&"code" in error&&["42703","42P01"].includes(String(error.code));
 const ident=(value:string)=>{if(!/^[a-z][a-z0-9_]{0,62}$/.test(value))throw Error("bad reference identifier");return '"'+value+'"';};
 const local=(value:string)=>{const u=new URL(value);const ports=process.env.GITHUB_ACTIONS==="true"?["5433"]:["5433","5434"];if(process.env.NODE_ENV!=="test"||process.env.M03_NORMATIVE_REFERENCE!=="1"||u.hostname!=="127.0.0.1"||!ports.includes(u.port)||!/^\/vibress_s03_norm_[a-z0-9_]+$/.test(u.pathname))throw Error("isolated reference only");return value;};
 async function main(){
@@ -19,7 +21,8 @@ async function main(){
     const identity=(await runtime.query<{database:string;oid:string;role:string}>("SELECT current_database() AS database,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_user AS role")).rows[0];
     if(!identity||identity.database!==need("M03_DATABASE")||identity.oid!==need("M03_OID")||identity.role!==need("M03_RUNTIME_ROLE"))throw Error("reference identity mismatch");
     const projection=version===2?"id,name,website":"id,name";
-    await runtime.query("SELECT "+projection+" FROM "+table+" LIMIT 0");
+    try{await runtime.query("SELECT "+projection+" FROM "+table+" LIMIT 0");}
+    catch(error){if(!isSchemaVersionError(error))throw error;refusalReasonCode="SCHEMA_VERSION_INCOMPATIBLE";throw Error("reference schema version mismatch");}
     const permission="crm.customers.read",write="crm.customers.create";
     const application=defineApplication({id:applicationId,name:"Experimental generated CRM",version:version===1?"1.0.0":"2.0.0",
       actions:{
@@ -44,4 +47,4 @@ async function main(){
     process.once("SIGTERM",()=>{void close();});process.once("disconnect",()=>{void close();});
   }catch(error){await runtime.end().catch(()=>undefined);await reader.end().catch(()=>undefined);throw error;}
 }
-void main().catch(()=>{process.send?.({kind:"refused",version});process.exitCode=1;process.disconnect?.();});
+void main().catch(()=>{process.send?.({kind:"refused",reasonCode:refusalReasonCode,version});process.exitCode=1;process.disconnect?.();});
