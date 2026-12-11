@@ -366,24 +366,40 @@ test.describe("Vibress Full Settings System & Public Runtime Verification", () =
     const headerMarker = `<meta name="e2e-custom-meta" content="vibress-header-code-${Date.now()}" />`;
     const footerMarker = `<div id="e2e-footer-injected-marker-${Date.now()}">Injected Content</div>`;
 
-    await request.put(`${BASE_URL}/api/admin/v1/settings/code/headerCode`, {
-      headers: { Origin: BASE_URL },
-      data: { value: headerMarker },
-    });
+    try {
+      await request.put(`${BASE_URL}/api/admin/v1/settings/code/headerCode`, {
+        headers: { Origin: BASE_URL },
+        data: { value: headerMarker },
+      });
 
-    await request.put(`${BASE_URL}/api/admin/v1/settings/code/footerCode`, {
-      headers: { Origin: BASE_URL },
-      data: { value: footerMarker },
-    });
+      await request.put(`${BASE_URL}/api/admin/v1/settings/code/footerCode`, {
+        headers: { Origin: BASE_URL },
+        data: { value: footerMarker },
+      });
 
-    // Both markers must reach public SSR after its bounded settings cache TTL.
-    await expect.poll(async () => {
-      const response = await page.goto(`${BASE_URL}/`);
-      if (response?.status() !== 200) return false;
-      const content = await page.content();
-      return content.includes("e2e-custom-meta") &&
-        content.includes("e2e-footer-injected-marker");
-    }, { timeout: 35000, intervals: [1000, 2000, 3000] }).toBe(true);
+      // Both markers must reach public SSR after its bounded settings cache TTL.
+      await expect.poll(async () => {
+        const response = await page.goto(`${BASE_URL}/`);
+        if (response?.status() !== 200) return false;
+        const content = await page.content();
+        return content.includes("e2e-custom-meta") &&
+          content.includes("e2e-footer-injected-marker");
+      }, { timeout: 35000, intervals: [1000, 2000, 3000] }).toBe(true);
+    } finally {
+      const cleanupResponses = await Promise.all([
+        request.put(`${BASE_URL}/api/admin/v1/settings/code/headerCode`, {
+          headers: { Origin: BASE_URL },
+          data: { value: "" },
+        }),
+        request.put(`${BASE_URL}/api/admin/v1/settings/code/footerCode`, {
+          headers: { Origin: BASE_URL },
+          data: { value: "" },
+        }),
+      ]);
+      for (const response of cleanupResponses) {
+        expect(response.status()).toBe(200);
+      }
+    }
   });
 
   test("7. Advanced Settings: Maintenance operation & Integrity checks", async ({

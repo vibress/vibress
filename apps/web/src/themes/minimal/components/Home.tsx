@@ -69,6 +69,7 @@ export async function Home(props: ThemeHomeProps) {
                                   year: "numeric",
                                   month: "short",
                                   day: "numeric",
+                                  timeZone: props.site.timezone || "UTC",
                                 },
                               )}
                             </time>

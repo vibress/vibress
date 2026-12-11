@@ -102,6 +102,9 @@ describe("SettingsService", () => {
     await expect(
       service.updateSetting("email", "fromEmail", "not-an-email", null),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(
+      service.updateSetting("site", "timezone", "Not/A_Time_Zone", null),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 
   it("coerces numbers and booleans", async () => {

@@ -19,6 +19,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertDisposableTestDatabaseEndpoint } from "../disposable-database-preflight";
 
 function runPgTool(
   tool: "pg_dump" | "pg_restore",
@@ -27,12 +28,20 @@ function runPgTool(
   input?: Buffer,
 ): Buffer {
   const password = decodeURIComponent(dbUrl.password || "");
+  const useHostNetwork = process.platform === "linux";
   // Keep the client at PG16; newer pg_restore emits PG17-only settings when
   // restoring archives into the PG16 server this drill is required to cover.
-  const dockerHost =
-    dbUrl.hostname === "127.0.0.1" || dbUrl.hostname === "localhost"
+  const isLoopback = dbUrl.hostname === "127.0.0.1" || dbUrl.hostname === "localhost";
+  const dockerHost = useHostNetwork
+    ? isLoopback
+      ? "127.0.0.1"
+      : dbUrl.hostname
+    : isLoopback
       ? "host.docker.internal"
       : dbUrl.hostname;
+  const dockerNetworkArgs = useHostNetwork
+    ? ["--network", "host"]
+    : ["--add-host=host.docker.internal:host-gateway"];
   const rewrittenArgs = args.map((arg, idx) =>
     idx > 0 && args[idx - 1] === "-h" ? dockerHost : arg,
   );
@@ -42,7 +51,7 @@ function runPgTool(
       "run",
       "--rm",
       "-i",
-      "--add-host=host.docker.internal:host-gateway",
+      ...dockerNetworkArgs,
       "-e",
       "PGPASSWORD",
       "postgres:16.16-alpine",
@@ -68,16 +77,20 @@ describe("PHASE 10: Complete Disaster Recovery (DR) & Operational Drill", () => 
   });
 
   it("executes real pg_dump and pg_restore into a separate database, validating schema, rows, and checksums", async () => {
+    const dbUrl = assertDisposableTestDatabaseEndpoint();
+    const dbUrlStr = dbUrl.toString();
+    if (dbUrl.hostname !== "127.0.0.1" && dbUrl.hostname !== "localhost") {
+      throw new Error(
+        "DR recovery drill requires a disposable database published on loopback for the pinned PG16 client container",
+      );
+    }
     const pool = getDbPool();
-    const dbUrlStr =
-      process.env.DATABASE_URL ||
-      "postgresql://vibress:vibress@127.0.0.1:5432/vibress";
-    const dbUrl = new URL(dbUrlStr);
     const sourceDb = dbUrl.pathname.replace(/^\//, "");
     const targetDb = `vibress_dr_${crypto.randomBytes(6).toString("hex")}`;
     const sentinelId = crypto.randomUUID();
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibress-dr-test-"));
     const dumpPath = path.join(tmpDir, "source.pgdump");
+    let targetDatabaseCreated = false;
 
     await pool.query(
       `INSERT INTO outbox_events (id, event_type, payload, status, attempts, created_at, updated_at)
@@ -113,6 +126,7 @@ describe("PHASE 10: Complete Disaster Recovery (DR) & Operational Drill", () => 
       fs.writeFileSync(dumpPath, dumpBytes);
 
       await pool.query(`CREATE DATABASE "${targetDb}"`);
+      targetDatabaseCreated = true;
       runPgTool(
         "pg_restore",
         dbUrl,
@@ -156,7 +170,9 @@ describe("PHASE 10: Complete Disaster Recovery (DR) & Operational Drill", () => 
       }
     } finally {
       await pool.query("DELETE FROM outbox_events WHERE id = $1", [sentinelId]);
-      await pool.query(`DROP DATABASE IF EXISTS "${targetDb}" WITH (FORCE)`);
+      if (targetDatabaseCreated) {
+        await pool.query(`DROP DATABASE "${targetDb}" WITH (FORCE)`);
+      }
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   }, 120_000);

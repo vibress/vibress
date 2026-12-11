@@ -23,6 +23,7 @@ export async function Post(props: ThemePostProps) {
       day: "2-digit",
       month: "short",
       year: "numeric",
+      timeZone: site.timezone || "UTC",
     })
     .toUpperCase();
 

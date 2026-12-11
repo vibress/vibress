@@ -169,6 +169,7 @@ export const buildApp = (options: BuildAppOptions = {}) => {
       return (req.headers["x-request-id"] as string) || crypto.randomUUID();
     },
   });
+  const privateSiteCookieRequests = new WeakSet<object>();
 
   fastify.register(cookie);
 
@@ -249,6 +250,10 @@ export const buildApp = (options: BuildAppOptions = {}) => {
       return;
     }
 
+    if (request.cookies?.[SITE_AUTH_COOKIE_NAME]) {
+      privateSiteCookieRequests.add(request);
+    }
+
     const host = request.hostname || (request.headers["host"] as string | undefined) || null;
     const isDevFallbackAllowed =
       !getConfig().isProduction && request.headers["x-dev-fallback"] !== "false";
@@ -296,6 +301,7 @@ export const buildApp = (options: BuildAppOptions = {}) => {
       (id) => settingsService.getPublicSettings(id),
     );
     if (privacy === "unavailable") {
+      reply.header("Cache-Control", "private, no-store");
       return reply.status(503).send({
         errors: [{
           code: "PRIVACY_STATE_UNAVAILABLE",
@@ -305,6 +311,7 @@ export const buildApp = (options: BuildAppOptions = {}) => {
       });
     }
     if (privacy === "denied") {
+      reply.header("Cache-Control", "private, no-store");
       return reply.status(403).send({
         errors: [{
           code: "PRIVATE_SITE_AUTH_REQUIRED",
@@ -321,14 +328,20 @@ export const buildApp = (options: BuildAppOptions = {}) => {
     "/api/machine/",
     "/api/platform/",
     "/api/setup/",
+    "/api/operations/",
   ];
 
-  // Sensitive API prefixes are never cacheable, even if a route sets a weaker
-  // Cache-Control directive.
+  // Sensitive prefixes and private-site responses are never cacheable, even
+  // if a route sets a weaker Cache-Control directive.
   fastify.addHook("onSend", async (request, reply, payload) => {
     const pathname = request.url.split("?")[0] || "/";
+    const passwordVerification =
+      request.method === "POST" &&
+      normalizePublicContentRoutePath(request.url) === "/verify-site-password";
     if (
-      NO_STORE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
+      (NO_STORE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+        privateSiteCookieRequests.has(request) ||
+        passwordVerification) &&
       !reply.raw.headersSent
     ) {
       reply.header("Cache-Control", "private, no-store");

@@ -30,6 +30,7 @@ export async function AuthorArchive(props: ThemeAuthorArchiveProps) {
                       year: "numeric",
                       month: "short",
                       day: "numeric",
+                      timeZone: props.site.timezone || "UTC",
                     })}
                   </time>
                 )}

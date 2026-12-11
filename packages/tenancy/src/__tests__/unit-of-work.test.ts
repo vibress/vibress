@@ -8,9 +8,11 @@ import {
 import { verifyTenantScope, type MembershipRecord, type VerifiedScope } from "../scope";
 import {
   TenantAsyncEscapeError,
+  TenantContextMismatchError,
   TenantRoleSwitchError,
   TenantScopeMutationError,
   TenantScopeSwitchError,
+  TenantTransactionError,
   TenantTransactionRollbackOnlyError,
   TenantUnitOfWork,
   type PoolClientLike,
@@ -57,6 +59,7 @@ class FakeClient implements PoolClientLike {
   probeFails = false;
   commitFails = false;
   rollbackFails = false;
+  contextReads = 0;
   currentUser = "vibress_platform_runtime";
   sessionUser = "vibress_platform_runtime";
   heldQuery: Promise<void> | null = null;
@@ -65,6 +68,10 @@ class FakeClient implements PoolClientLike {
     "vibress.tenant_id": null,
     "vibress.principal_id": null,
   };
+
+  tamperTenantId(tenantId: string): void {
+    this.settings["vibress.tenant_id"] = tenantId;
+  }
 
   async query<TRow = unknown>(
     sql: string,
@@ -78,6 +85,10 @@ class FakeClient implements PoolClientLike {
       return { rows: [], rowCount: 0 };
     }
     if (sql.includes("current_setting(")) {
+      this.contextReads += 1;
+      if (this.probeFails && this.contextReads > 1) {
+        throw new Error("current transaction is aborted");
+      }
       return {
         rows: [
           {
@@ -234,6 +245,7 @@ describe("TenantUnitOfWork", () => {
 
     expect(pool.client.statements).toContain("ROLLBACK");
     expect(pool.client.statements).not.toContain("COMMIT");
+    expect(pool.client.destroyed).toBe(true);
   });
 
   it("rejects scoped attempts to mutate the database tenant context", async () => {
@@ -315,6 +327,105 @@ describe("TenantUnitOfWork", () => {
       ).rejects.toThrow(TenantScopeMutationError);
       expect(pool.client.statements).not.toContain(sql);
     }
+  });
+
+  it("rejects transaction control and procedural SQL before execution", async () => {
+    const statements = [
+      "COMMIT",
+      "ROLLBACK TO SAVEPOINT caller",
+      "SAVEPOINT caller",
+      "START TRANSACTION",
+      "PREPARE caller AS SELECT 1",
+      "DO $$ BEGIN PERFORM pg_catalog.set_config('vibress.tenant_id', 'tenant-b', true); END $$",
+      "CALL public.change_tenant_context('tenant-b')",
+      "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
+      "SET default_transaction_read_only = on",
+      "SET default_transaction_isolation = 'repeatable read'",
+      "SET SESSION search_path = public",
+      "SET search_path = public",
+      "SET LOCAL search_path = public",
+      "RESET search_path",
+      "UPDATE pg_catalog.pg_settings SET setting = 'public' WHERE name = 'search_path'",
+      "UPDATE current_db.pg_catalog.pg_settings SET setting = 'public' WHERE name = 'search_path'",
+      'UPDATE "db.with.dot".pg_catalog.pg_settings SET setting = \'public\' WHERE name = \'search_path\'',
+      'UPDATE "pg_catalog"."pg_settings" SET setting = \'public\' WHERE name = \'search_path\'',
+      "INSERT INTO pg_catalog.pg_settings (name, setting) VALUES ('search_path', 'public')",
+      "DELETE FROM pg_catalog.pg_settings WHERE name = 'search_path'",
+      "MERGE INTO ONLY pg_catalog.pg_settings AS target USING (SELECT 'search_path' AS name) AS source ON target.name = source.name WHEN MATCHED THEN UPDATE SET setting = 'public'",
+      "WITH chosen AS (SELECT 1) UPDATE pg_catalog.pg_settings SET setting = 'public' WHERE name = 'search_path'",
+      "WITH chosen AS (SELECT 'search_path' AS name) INSERT INTO pg_catalog.pg_settings (name, setting) SELECT name, 'public' FROM chosen",
+      "WITH chosen AS (SELECT 'search_path' AS name) DELETE FROM pg_catalog.pg_settings USING chosen WHERE pg_settings.name = chosen.name",
+      "WITH chosen AS (SELECT 'search_path' AS name) MERGE INTO pg_catalog.pg_settings AS target USING chosen ON target.name = chosen.name WHEN MATCHED THEN UPDATE SET setting = 'public'",
+    ];
+
+    for (const sql of statements) {
+      const pool = new FakePool();
+      const uow = new TenantUnitOfWork(pool);
+      await expect(
+        uow.run(scopeFor(), async (tx) => {
+          await tx.query(sql);
+        }),
+      ).rejects.toThrow(TenantTransactionError);
+      expect(pool.client.statements).not.toContain(sql);
+      expect(pool.client.statements).not.toContain("COMMIT");
+    }
+  });
+
+  it("does not mistake a quoted table name suffix for pg_catalog.pg_settings", async () => {
+    const statements = [
+      'UPDATE some_schema."reports.pg_settings" SET name = \'unchanged\'',
+      'UPDATE "reports.pg_catalog".pg_settings SET name = \'unchanged\'',
+    ];
+    for (const sql of statements) {
+      const pool = new FakePool();
+      const uow = new TenantUnitOfWork(pool);
+      await uow.run(scopeFor(), async (tx) => {
+        await tx.query(sql);
+      });
+      expect(pool.client.statements).toContain(sql);
+      expect(pool.client.statements).toContain("COMMIT");
+    }
+  });
+
+  it("allows only transaction-local lock_timeout for scoped query work", async () => {
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+
+    await uow.run(scopeFor(), async (tx) => {
+      await tx.query("SET LOCAL lock_timeout = '250ms'");
+    });
+
+    expect(pool.client.statements).toContain("SET LOCAL lock_timeout = '250ms'");
+    expect(pool.client.statements).toContain("COMMIT");
+  });
+
+  it("does not mistake string contents for session-setting statements", async () => {
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+    const sql =
+      'SELECT \'update\' AS "update", \'pg_settings\' AS "pg_settings"';
+
+    await uow.run(scopeFor(), async (tx) => {
+      await tx.query(sql);
+    });
+
+    expect(pool.client.statements).toContain(sql);
+    expect(pool.client.statements).toContain("COMMIT");
+  });
+
+  it("rejects changed tenant GUCs at the commit boundary and destroys the connection", async () => {
+    const pool = new FakePool();
+    const uow = new TenantUnitOfWork(pool);
+
+    await expect(
+      uow.run(scopeFor(), async () => {
+        pool.client.tamperTenantId("tenant-b");
+      }),
+    ).rejects.toThrow(TenantContextMismatchError);
+
+    expect(pool.client.statements).not.toContain("COMMIT");
+    expect(pool.client.statements).toContain("ROLLBACK");
+    expect(pool.client.destroyed).toBe(true);
   });
 
   it("accepts safe Unicode escaped identifiers including supplementary code points", async () => {

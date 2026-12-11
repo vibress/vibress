@@ -156,15 +156,15 @@ function sameScope(left: VerifiedScope, right: VerifiedScope): boolean {
  * NOT a sandboxing mechanism for untrusted SQL or malicious third-party code.
  * Untrusted code must run in an isolated process/container sandbox.
  *
- * Any detected attempt to call `set_config`, alter or reset `vibress.*` GUCs,
- * or assume a different database role marks the transaction rollback-only.
- * The pre-commit identity probe remains authoritative: a role change that
- * evades inspection is still detected and destroys the connection, because
- * `SET ROLE` and `SET SESSION AUTHORIZATION` survive ROLLBACK.
+ * Direct GUC mutations, role changes, transaction control and server-side
+ * procedural entry points are rejected before execution. The pre-commit probe
+ * also verifies both role and tenant context, destroying a connection whose
+ * session state changed outside the guarded SQL surface.
  */
 interface ScopedSqlToken {
   readonly kind: "identifier" | "string" | "symbol" | "unsupportedIdentifier";
   readonly value: string;
+  readonly quoted?: boolean;
   readonly unicodeRaw?: string;
   readonly unicodeEscaped?: boolean;
 }
@@ -289,7 +289,12 @@ function tokenizeScopedSql(
 
     if ((current === "u" || current === "U") && next === "&" && sql[index + 2] === '"') {
       const quoted = readQuotedIdentifier(sql, index + 2);
-      tokens.push({ kind: "identifier", value: "", unicodeRaw: quoted.value });
+      tokens.push({
+        kind: "identifier",
+        value: "",
+        quoted: true,
+        unicodeRaw: quoted.value,
+      });
       index = quoted.nextIndex;
       continue;
     }
@@ -331,7 +336,8 @@ function tokenizeScopedSql(
       const quoted = readQuotedIdentifier(sql, index);
       tokens.push({
         kind: "identifier",
-        value: quoted.value.slice(0, 64).toLowerCase(),
+        value: quoted.value.slice(0, 64),
+        quoted: true,
       });
       index = quoted.nextIndex;
       continue;
@@ -390,7 +396,8 @@ function tokenizeScopedSql(
       ? { kind: "unsupportedIdentifier", value: "" }
       : {
           kind: "identifier",
-          value: decoded.toLowerCase(),
+          value: decoded,
+          quoted: true,
           unicodeEscaped: true,
         };
   });
@@ -399,19 +406,63 @@ function tokenizeScopedSql(
 function settingNameAt(
   tokens: readonly ScopedSqlToken[],
   index: number,
-): { readonly value: string; readonly nextIndex: number } | null {
+): {
+  readonly value: string;
+  readonly nextIndex: number;
+  readonly qualified: boolean;
+  readonly components: readonly string[];
+} | null {
   const first = tokens[index];
-  if (!first || first.kind === "symbol") return null;
-  if (first.value.includes(".")) {
-    return { value: first.value, nextIndex: index + 1 };
+  if (!first || first.kind !== "identifier") return null;
+  const components = [first.value];
+  let nextIndex = index + 1;
+  while (
+    tokens[nextIndex]?.kind === "symbol" &&
+    tokens[nextIndex]?.value === "." &&
+    tokens[nextIndex + 1]?.kind === "identifier"
+  ) {
+    components.push(tokens[nextIndex + 1]!.value);
+    nextIndex += 2;
   }
-  if (tokens[index + 1]?.value === ".") {
-    const second = tokens[index + 2];
-    if (second && second.kind !== "symbol") {
-      return { value: `${first.value}.${second.value}`, nextIndex: index + 3 };
+  return {
+    value: components.join("."),
+    nextIndex,
+    qualified: components.length > 1,
+    components,
+  };
+}
+
+function updatesPgSettings(tokens: readonly ScopedSqlToken[]): boolean {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const commandToken = tokens[index];
+    if (commandToken?.kind !== "identifier" || commandToken.quoted) continue;
+    const command = commandToken.value;
+    let targetIndex = index + 1;
+    if (command === "update" && tokens[targetIndex]?.value === "only") {
+      targetIndex += 1;
+    } else if (command === "delete") {
+      if (tokens[targetIndex]?.value !== "from") continue;
+      targetIndex += 1;
+      if (tokens[targetIndex]?.value === "only") targetIndex += 1;
+    } else if (command === "insert" || command === "merge") {
+      if (tokens[targetIndex]?.value !== "into") continue;
+      targetIndex += 1;
+    } else if (command !== "update") {
+      continue;
+    }
+    if (tokens[targetIndex]?.value === "only") targetIndex += 1;
+    const target = settingNameAt(tokens, targetIndex);
+    const components = target?.components ?? [];
+    if (
+      (components.length === 1 && components[0] === "pg_settings") ||
+      (components.length >= 2 &&
+        components[components.length - 2] === "pg_catalog" &&
+        components[components.length - 1] === "pg_settings")
+    ) {
+      return true;
     }
   }
-  return { value: first.value, nextIndex: index + 1 };
+  return false;
 }
 
 function assertNoGuardedMutation(sql: string): void {
@@ -425,6 +476,12 @@ function assertNoGuardedMutation(sql: string): void {
       }
     }
 
+    if (updatesPgSettings(tokens)) {
+      throw new TenantTransactionError(
+        "scoped SQL cannot modify PostgreSQL session settings",
+      );
+    }
+
     for (let index = 0; index < tokens.length; index += 1) {
       const token = tokens[index]!;
       const functionNameEnd =
@@ -433,7 +490,7 @@ function assertNoGuardedMutation(sql: string): void {
           : index + 1;
       if (
         token.kind === "identifier" &&
-        token.value === "set_config" &&
+        token.value.toLowerCase() === "set_config" &&
         tokens[functionNameEnd]?.kind === "symbol" &&
         tokens[functionNameEnd]?.value === "("
       ) {
@@ -462,7 +519,32 @@ function assertNoGuardedMutation(sql: string): void {
         statementEnd += 1;
       }
       const command = tokens[start];
-      if (command?.kind === "identifier" && (command.value === "set" || command.value === "reset")) {
+      if (
+        command?.kind === "identifier" &&
+        !command.quoted &&
+        [
+          "abort",
+          "begin",
+          "call",
+          "commit",
+          "do",
+          "end",
+          "prepare",
+          "release",
+          "rollback",
+          "savepoint",
+          "start",
+        ].includes(command.value)
+      ) {
+        throw new TenantTransactionError(
+          "scoped SQL cannot control transaction boundaries or execute procedural code",
+        );
+      }
+      if (
+        command?.kind === "identifier" &&
+        !command.quoted &&
+        (command.value === "set" || command.value === "reset")
+      ) {
         let settingIndex = start + 1;
         if (["session", "local"].includes(tokens[settingIndex]?.value ?? "")) {
           settingIndex += 1;
@@ -479,6 +561,11 @@ function assertNoGuardedMutation(sql: string): void {
         }
         const setting = settingNameAt(tokens, settingIndex);
         const settingName = setting?.value.toLowerCase();
+        if (command.value === "set" && settingName === "transaction") {
+          throw new TenantTransactionError(
+            "scoped SQL cannot change transaction characteristics",
+          );
+        }
         if (["role", "session_authorization", "authorization"].includes(settingName ?? "")) {
           throw new TenantRoleSwitchError();
         }
@@ -488,6 +575,19 @@ function assertNoGuardedMutation(sql: string): void {
           settingName?.startsWith("vibress.")
         ) {
           throw new TenantScopeMutationError();
+        }
+        if (command.value === "reset") {
+          throw new TenantTransactionError(
+            "scoped SQL cannot reset PostgreSQL session settings",
+          );
+        }
+        if (
+          tokens[start + 1]?.value !== "local" ||
+          settingName !== "lock_timeout"
+        ) {
+          throw new TenantTransactionError(
+            "scoped SQL can set only transaction-local lock_timeout",
+          );
         }
       }
       start =
@@ -528,7 +628,9 @@ function createScopedTransaction(
         markRollbackOnly(
           error instanceof TenantRoleSwitchError
             ? "role switch attempt detected"
-            : "scope mutation attempt detected",
+            : error instanceof TenantScopeMutationError
+              ? "scope mutation attempt detected"
+              : "transaction control attempt detected",
         );
         throw error;
       }
@@ -557,8 +659,10 @@ function createScopedTransaction(
  * - an aborted PostgreSQL transaction can never COMMIT successfully;
  * - work that escapes the awaited callback is rejected and cannot use the
  *   connection after settlement;
- * - role changes (`SET ROLE`, `SET SESSION AUTHORIZATION`) are rejected and
- *   re-verified before COMMIT;
+ * - direct scope/role mutations, transaction control, and procedural entry
+ *   points are rejected through the scoped SQL surface;
+ * - application, tenant, principal and role context is re-verified before
+ *   COMMIT;
  * - connections are always released, and destroyed whenever their session
  *   state is unknown, so pooled reuse cannot leak context or a raised role.
  */
@@ -695,12 +799,23 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
       // SQL inspection is rejected and the connection destroyed, because role
       // changes survive ROLLBACK.
       let probe: TransactionIdentity;
+      let probeScope: {
+        readonly applicationId: string | null;
+        readonly tenantId: string | null;
+        readonly principalId: string | null;
+      };
       try {
         const probed = await client.query<{
           current_user: string;
           session_user: string;
+          application_id: string | null;
+          tenant_id: string | null;
+          principal_id: string | null;
         }>(
           `SELECT
+             current_setting('vibress.application_id', true) AS application_id,
+             current_setting('vibress.tenant_id', true) AS tenant_id,
+             current_setting('vibress.principal_id', true) AS principal_id,
              current_user AS current_user,
              session_user AS session_user`,
         );
@@ -709,6 +824,11 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
           throw new Error("commit probe returned no row");
         }
         probe = { currentUser: row.current_user, sessionUser: row.session_user };
+        probeScope = {
+          applicationId: row.application_id,
+          tenantId: row.tenant_id,
+          principalId: row.principal_id,
+        };
       } catch (error) {
         rollback.value = true;
         rollback.reason =
@@ -716,7 +836,8 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
         const rolledBack = await safeRollback(client,!!onSettlement);
         if(rolledBack&&!commitAttempted)acknowledged="ROLLED_BACK";
         settled = true;
-        destroy = !rolledBack;
+        // A failed scope/role probe cannot establish pooled session safety.
+        destroy = true;
         throw new TenantTransactionRollbackOnlyError(rollback.reason);
       }
 
@@ -729,6 +850,21 @@ export class TenantUnitOfWork implements TenantUnitOfWorkRunner {
         destroy = true;
         throw new TenantRoleSwitchError(
           `database role changed during the transaction (expected ${identity.currentUser}/${identity.sessionUser}, received ${probe.currentUser}/${probe.sessionUser})`,
+        );
+      }
+
+      if (
+        probeScope.applicationId !== scope.applicationId ||
+        probeScope.tenantId !== scope.tenantId ||
+        probeScope.principalId !== scope.principal.id
+      ) {
+        const rolledBack = await safeRollback(client, !!onSettlement);
+        if (rolledBack && !commitAttempted) acknowledged = "ROLLED_BACK";
+        settled = true;
+        destroy = true;
+        throw new TenantContextMismatchError(
+          `${scope.applicationId}/${scope.tenantId}/${scope.principal.id}`,
+          `${probeScope.applicationId ?? "null"}/${probeScope.tenantId ?? "null"}/${probeScope.principalId ?? "null"}`,
         );
       }
 

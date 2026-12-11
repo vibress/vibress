@@ -56,4 +56,10 @@ async function main(){
     process.once("SIGTERM",()=>{void close();});process.once("disconnect",()=>{void close();});
   }catch(error){await pool.end().catch(()=>undefined);await reader.end().catch(()=>undefined);throw error;}
 }
-void main().catch(()=>{process.send?.({kind:"refused",reasonCode:refusalReasonCode,version});process.exitCode=1;if(process.connected)process.disconnect?.();});
+void main().catch(()=>{
+  process.exitCode=1;
+  if(!process.connected||!process.send)return;
+  process.send({kind:"refused",reasonCode:refusalReasonCode,version},()=>{
+    if(process.connected)process.disconnect?.();
+  });
+});

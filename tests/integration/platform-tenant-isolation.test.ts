@@ -14,6 +14,7 @@ import {
   TenantRoleSwitchError,
   TenantScopeMutationError,
   TenantScopeSwitchError,
+  TenantTransactionError,
   TenantUnitOfWork,
   verifyTenantScope,
   type MembershipRecord,
@@ -475,6 +476,95 @@ describe("tenant unit of work against PostgreSQL", () => {
         );
       }),
     ).rejects.toThrow(TenantScopeMutationError);
+  });
+
+  it("rejects procedural and transaction-control SQL before it reaches PostgreSQL", async () => {
+    const uow = new TenantUnitOfWork(runtimePool);
+    const prohibited = [
+      `DO $$ BEGIN PERFORM pg_catalog.set_config('vibress.tenant_id', '${tenantBId}', true); END $$`,
+      `CALL public.change_tenant_context('${tenantBId}')`,
+      "COMMIT",
+    ];
+
+    for (const sql of prohibited) {
+      await expect(
+        uow.run(scopeFor(tenantA), async (tx) => {
+          await tx.query(sql);
+        }),
+      ).rejects.toMatchObject({
+        name: "TenantTransactionError",
+        message:
+          "scoped SQL cannot control transaction boundaries or execute procedural code",
+      });
+    }
+
+    await expect(
+      uow.run(scopeFor(tenantA), async (tx) => {
+        const result = await tx.query<{ id: string }>(
+          "SELECT id FROM platform_crm_customers ORDER BY id",
+        );
+        return result.rows.map((row) => row.id);
+      }),
+    ).resolves.toEqual(["cust-a", "cust-a2"]);
+  });
+
+  it("blocks session-level scope mutation and preserves a clean pooled connection", async () => {
+    const uow = new TenantUnitOfWork(runtimePool);
+    await expect(
+      uow.run(scopeFor(tenantA), async (tx) => {
+        await tx.query(
+          "SELECT pg_catalog.set_config('vibress.tenant_id', 'w1-tenant-b', false)",
+        );
+      }),
+    ).rejects.toThrow(TenantScopeMutationError);
+
+    const observed = await uow.run(scopeFor(tenantA), async (tx) => {
+      const result = await tx.query<{ id: string }>(
+        "SELECT id FROM platform_crm_customers ORDER BY id",
+      );
+      return result.rows.map((row) => row.id);
+    });
+    expect(observed).toEqual(["cust-a", "cust-a2"]);
+  });
+
+  it("rejects persistent session settings and pg_settings updates", async () => {
+    const uow = new TenantUnitOfWork(runtimePool);
+    const databaseName = (
+      await owner.query<{ name: string }>("SELECT current_database() AS name")
+    ).rows[0]?.name;
+    if (!databaseName) throw new Error("test database identity is unavailable");
+    const quotedDatabase = `"${databaseName.replaceAll('"', '""')}"`;
+    const prohibited = [
+      "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
+      "SET default_transaction_read_only = on",
+      "SET default_transaction_isolation = 'repeatable read'",
+      "SET SESSION search_path = public",
+      "SET search_path = public",
+      "SET LOCAL search_path = public",
+      "RESET search_path",
+      "UPDATE pg_catalog.pg_settings SET setting = 'public' WHERE name = 'search_path'",
+      `UPDATE ${quotedDatabase}.pg_catalog.pg_settings SET setting = 'public' WHERE name = 'search_path'`,
+      "WITH chosen AS (SELECT 1) UPDATE pg_catalog.pg_settings SET setting = 'public' WHERE name = 'search_path'",
+    ];
+
+    for (const sql of prohibited) {
+      await expect(
+        uow.run(scopeFor(tenantA), async (tx) => {
+          await tx.query(sql);
+        }),
+      ).rejects.toMatchObject({ name: "TenantTransactionError" });
+    }
+
+    await expect(
+      uow.run(scopeFor(tenantA), async (tx) => {
+        await tx.query("SET LOCAL lock_timeout = '250ms'");
+        return (
+          await tx.query<{ id: string }>(
+            "SELECT id FROM platform_crm_customers ORDER BY id",
+          )
+        ).rows.map((row) => row.id);
+      }),
+    ).resolves.toEqual(["cust-a", "cust-a2"]);
   });
 
   it("rejects database role switching inside the scoped transaction", async () => {

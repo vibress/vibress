@@ -47,6 +47,7 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
                           year: "numeric",
                           month: "long",
                           day: "numeric",
+                          timeZone: props.site.timezone || "UTC",
                         },
                       )}
                     </span>

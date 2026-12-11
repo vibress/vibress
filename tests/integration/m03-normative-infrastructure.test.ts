@@ -1564,9 +1564,16 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
     await build({entryPoints:[entry],outfile:file,bundle:true,platform:"node",format:"cjs",target:"node24",external:["pg","fastify","bullmq"],define:{M03_SCHEMA_VERSION:String(version)},logLevel:"silent"});
     artifacts[kind+version]=createHash("sha256").update(readFileSync(file)).digest("hex");return file;
   };
+  const waitForRefusalExit=async(child:ChildProcess,timeoutMs=5000):Promise<number|null>=>{
+    if(child.exitCode!==null)return child.exitCode;
+    return new Promise(resolve=>{
+      const timeout=setTimeout(()=>resolve(null),timeoutMs);
+      child.once("close",code=>{clearTimeout(timeout);resolve(code);});
+    });
+  };
      const start=async(file:string,expectedKind:"ready"|"refused"="ready",expectedReasonCode?:string)=>{
        const child=fork(file,[],{env,stdio:["ignore","ignore","ignore","ipc"]});processes.push(child);
-       const result=await new Promise<{kind:string;version:number;port?:number;reasonCode?:string}>((resolve,reject)=>{
+     const result=await new Promise<{kind:string;version:number;port?:number;reasonCode?:string}>((resolve,reject)=>{
          const timeout=setTimeout(()=>reject(Error(`reference startup timed out waiting for ${expectedKind}`)),15000);
          child.once("message",value=>{
            clearTimeout(timeout);
@@ -1579,8 +1586,12 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
          });
          child.once("error",()=>{clearTimeout(timeout);reject(Error("reference spawn failed before readiness"));});
          child.once("close",code=>{clearTimeout(timeout);reject(Error(`reference exited before readiness ${code}`));});
-    });
-    return {child,...result};
+     });
+     if(expectedKind==="refused"){
+       const exitCode=await waitForRefusalExit(child);
+       if(exitCode!==1)throw Error(`reference refusal did not exit with code 1 (got ${exitCode??"still running"})`);
+     }
+     return {child,...result};
   };
   const stop=async(child:ChildProcess)=>{if(child.exitCode!==null||child.signalCode!==null)return;await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>{child.kill("SIGKILL");reject(Error("reference shutdown timeout"));},10000);child.once("exit",()=>{clearTimeout(timer);resolve();});child.kill("SIGTERM");});};
   const headers={authorization:"Bearer "+token,"x-tenant-id":"tenant-a","content-type":"application/json"};

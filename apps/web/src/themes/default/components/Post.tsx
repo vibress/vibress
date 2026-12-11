@@ -118,6 +118,7 @@ export async function Post(props: ThemePostProps) {
                           year: "numeric",
                           month: "short",
                           day: "numeric",
+                          timeZone: props.site.timezone || "UTC",
                         },
                       )}
                     </time>

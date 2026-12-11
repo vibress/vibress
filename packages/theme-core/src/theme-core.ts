@@ -117,6 +117,7 @@ export interface ThemeSiteSettings {
   description: string;
   url: string;
   locale: string;
+  timezone?: string | undefined;
   primaryLocale?: string | undefined;
   enabledLocales?: string[] | undefined;
   direction?: "ltr" | "rtl" | undefined;

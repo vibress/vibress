@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { FastifyInstance } from "fastify";
+import { SITE_AUTH_COOKIE_NAME } from "@vibress/security";
 import { buildApp } from "../main";
 
 const PROD_ENV = {
@@ -166,6 +167,7 @@ describe("API hardening", () => {
       "/api/machine/v1/cache-policy-test",
       "/api/platform/v1/cache-policy-test",
       "/api/setup/v1/cache-policy-test",
+      "/api/operations/v1/cache-policy-test",
     ];
     for (const [index, route] of cachePolicyPaths.entries()) {
       app.get(route, async (_request, reply) =>
@@ -191,6 +193,17 @@ describe("API hardening", () => {
       const res = await app.inject({ method: "GET", url });
       expect(res.headers["cache-control"]).toBe("private, no-store");
     }
+
+    const unknownPrivateHost = await app.inject({
+      method: "GET",
+      url: "/api/content/v1/posts",
+      headers: {
+        host: "unmapped.example.com",
+        cookie: `${SITE_AUTH_COOKIE_NAME}=invalid`,
+      },
+    });
+    expect(unknownPrivateHost.statusCode).toBe(404);
+    expect(unknownPrivateHost.headers["cache-control"]).toBe("private, no-store");
   });
 
   it("rejects arbitrary CORS origin reflection even in non-production (F-BR-02)", async () => {

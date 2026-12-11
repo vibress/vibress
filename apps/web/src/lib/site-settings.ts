@@ -5,6 +5,16 @@ import { getPublicSiteUrl } from "./seo-helpers";
 
 export const DEFAULT_THEME_ID = "vibress-default";
 
+function resolveTimeZone(value: unknown): string {
+  if (typeof value !== "string") return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return value;
+  } catch {
+    return "UTC";
+  }
+}
+
 export interface ThemeSiteSettings {
   publicationId?: string | undefined;
   legacyThemeStorage?: boolean | undefined;
@@ -83,6 +93,7 @@ export const getThemeSiteSettings = serverCache(async function getThemeSiteSetti
     description: process.env.SITE_DESCRIPTION || "Publishing Platform",
     url: getPublicSiteUrl(),
     locale: process.env.SITE_LOCALE || "en",
+    timezone: "UTC",
     primaryLocale: process.env.SITE_LOCALE || "en",
     enabledLocales: [process.env.SITE_LOCALE || "en"],
     accentColor: "#6366f1",
@@ -173,7 +184,7 @@ export const getThemeSiteSettings = serverCache(async function getThemeSiteSetti
       locale: activeLocale,
       primaryLocale,
       enabledLocales,
-      timezone: (site.timezone as string) || "UTC",
+      timezone: resolveTimeZone(site.timezone),
       accentColor: (site.accentColor as string) || fallback.accentColor,
       iconUrl: (site.iconUrl as string) || undefined,
       logoUrl: (site.logoUrl as string) || undefined,

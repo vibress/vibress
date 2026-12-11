@@ -622,6 +622,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Upload Core visual regression screenshots
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: core-visual-regression-${{ github.run_id }}
+          path: tests/e2e/visual/screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
       # Store screenshots independently; later Playwright suites clean test-results.
       - name: Upload admin design-review screenshots
         if: always()

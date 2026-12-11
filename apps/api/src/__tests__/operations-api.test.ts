@@ -4,7 +4,7 @@ import { FastifyInstance } from "fastify";
 import { getDb, settings } from "@vibress/database";
 import { eq } from "drizzle-orm";
 import crypto from "node:crypto";
-import { hashPassword } from "@vibress/security";
+import { hashPassword, SITE_AUTH_COOKIE_NAME } from "@vibress/security";
 
 async function loginStaff(app: FastifyInstance): Promise<string> {
   const res = await app.inject({
@@ -558,6 +558,20 @@ describe("Batch 14 — Operations Integration & Security", () => {
     }
 
     try {
+      const makePublic = await app.inject({
+        method: "PUT",
+        url: "/api/admin/v1/settings/security/isPrivate",
+        headers: { cookie: staffCookie, origin: "http://localhost:7777" },
+        payload: { value: false },
+      });
+      expect(makePublic.statusCode).toBe(200);
+      const publicContent = await app.inject({
+        method: "GET",
+        url: "/api/content/v1/posts",
+      });
+      expect(publicContent.statusCode).toBe(200);
+      expect(publicContent.headers["cache-control"]).not.toBe("private, no-store");
+
       const enablePrivate = await app.inject({
         method: "PUT",
         url: "/api/admin/v1/settings/security/isPrivate",
@@ -574,6 +588,7 @@ describe("Batch 14 — Operations Integration & Security", () => {
         payload: { password: "SecretSitePass123" },
       });
       expect(okRes.statusCode).toBe(200);
+      expect(okRes.headers["cache-control"]).toBe("private, no-store");
       expect(okRes.json()).toMatchObject({ valid: true, private: true });
 
       const cookieHeader = okRes.headers["set-cookie"];
@@ -590,6 +605,14 @@ describe("Batch 14 — Operations Integration & Security", () => {
         throw new Error("Expected vb_site_auth cookie token");
       }
       const token = match[1];
+
+      const privateContent = await app.inject({
+        method: "GET",
+        url: "/api/content/v1/posts",
+        headers: { cookie: `${SITE_AUTH_COOKIE_NAME}=${token}` },
+      });
+      expect(privateContent.statusCode).toBe(200);
+      expect(privateContent.headers["cache-control"]).toBe("private, no-store");
 
       const secret =
         process.env.VIBRESS_ENCRYPTION_KEY || "test-encryption-key-for-batch-14";
@@ -610,6 +633,7 @@ describe("Batch 14 — Operations Integration & Security", () => {
         payload: { password: "IncorrectPassword" },
       });
       expect(badRes.statusCode).toBe(401);
+      expect(badRes.headers["cache-control"]).toBe("private, no-store");
       expect(badRes.json().valid).toBe(false);
     } finally {
       const restore = await app.inject({
