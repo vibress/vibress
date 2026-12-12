@@ -502,16 +502,13 @@ export const seedDatabase = async (options?: SeedOptions): Promise<void> => {
 };
 
 const isCliExecution = () => {
-  try {
-    if (typeof require !== "undefined" && typeof module !== "undefined" && require.main === module) {
-      return true;
-    }
-  } catch {
-    // ESM scope
-  }
+  // Key only on the entrypoint path. `require.main === module` is true for
+  // every esbuild CJS bundle whose entry transitively imports this module
+  // (the bundle itself is main), which made bundled servers auto-seed and
+  // exit. Supported invocations are `tsx src/seed.ts` and `node seed.js`.
   if (process.argv[1]) {
     const script = process.argv[1];
-    if (script.endsWith("seed.ts") || script.endsWith("seed.js") || script.endsWith("seed.mjs")) {
+    if (script.endsWith("seed.ts") || script.endsWith("seed.js") || script.endsWith("seed.mjs") || script.endsWith("seed.cjs")) {
       return true;
     }
   }

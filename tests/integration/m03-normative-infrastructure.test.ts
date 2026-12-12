@@ -1561,7 +1561,10 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
   const artifacts:Record<string,string>={};
   const artifact=async(kind:"api"|"worker",version:1|2)=>{
     const file=path.join(kind==="api"?apiDir:workerDir,kind+"-"+version+".cjs"),entry=kind==="api"?"apps/platform-reference/test-fixtures/m03-normative-api.ts":"apps/worker/test-fixtures/m03-normative-worker.ts";
-    await build({entryPoints:[entry],outfile:file,bundle:true,platform:"node",format:"cjs",target:"node24",external:["pg","fastify","bullmq"],define:{M03_SCHEMA_VERSION:String(version)},logLevel:"silent"});
+    // argon2 stays external: bundling its JS loader breaks node-pre-gyp's
+    // native-build lookup (resolved relative to the bundle directory), which
+    // crashed every artifact at import time before any IPC message.
+    await build({entryPoints:[entry],outfile:file,bundle:true,platform:"node",format:"cjs",target:"node24",external:["pg","fastify","bullmq","argon2"],define:{M03_SCHEMA_VERSION:String(version)},logLevel:"silent"});
     artifacts[kind+version]=createHash("sha256").update(readFileSync(file)).digest("hex");return file;
   };
   const waitForRefusalExit=async(child:ChildProcess,timeoutMs=5000):Promise<number|null>=>{
