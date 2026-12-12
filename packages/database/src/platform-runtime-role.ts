@@ -743,6 +743,7 @@ export async function assertSafePlatformRuntimeRole(
       allowedSelectTables: [
         "platform_installations",
         "platform_application_registrations",
+        "platform_deployment_rollout_windows",
       ],
       missingRelationCode: "unexpected_relation_privilege",
       missingSelectCode: "unexpected_relation_privilege",

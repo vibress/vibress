@@ -123,6 +123,8 @@ beforeAll(async()=>{
   // privileges, so the outbox grant is added after its ACL verification.
   const outboxMigration=readFileSync("packages/database/migrations/0015_dizzy_magdalene.sql","utf8");
   for(const statement of outboxMigration.split("--> statement-breakpoint"))if(statement.includes("outbox_events"))await f.admin.query(statement);
+  const outboxDurabilityMigration=readFileSync("packages/database/migrations/0079_m04_m06_runtime_durability.sql","utf8");
+  for(const statement of outboxDurabilityMigration.split("--> statement-breakpoint"))if(statement.includes("outbox_events"))await f.admin.query(statement);
   await f.admin.query("CREATE TABLE public.m03_c03_receipts(event_id text PRIMARY KEY,tenant_id text NOT NULL,resource_id text NOT NULL,record_id text NOT NULL,version_token text NOT NULL,event_type text NOT NULL,deliveries int NOT NULL DEFAULT 1)");
   await f.admin.query("GRANT SELECT,INSERT,UPDATE,DELETE ON public.outbox_events,public.m03_c03_receipts TO "+qi(f.runtime));
   uow=new TenantUnitOfWork(f.pool);ta=scope(f,"tenant-a");tb=scope(f,"tenant-b");
