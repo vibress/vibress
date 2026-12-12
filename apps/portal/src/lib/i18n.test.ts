@@ -21,4 +21,30 @@ describe("Portal i18n", () => {
       }),
     ).toContain("test@example.com");
   });
+
+  it("preserves literal replacement text in English and Arabic", () => {
+    const title = "R&D $& $$";
+    expect(translatePortal("Sign in to {title}", "en", { title })).toBe(
+      "Sign in to R&D $& $$",
+    );
+    expect(translatePortal("Sign in to {title}", "ar", { title })).toBe(
+      "تسجيل الدخول إلى R&D $& $$",
+    );
+  });
+
+  it("substitutes once and preserves repeated or unknown placeholders", () => {
+    expect(
+      translatePortal("{first} / {second} / {first} / {missing}", "en", {
+        first: "{second}",
+        second: "done",
+      }),
+    ).toBe("{second} / done / {second} / {missing}");
+    expect(translatePortal("{seconds}", "en", { seconds: 0 })).toBe("0");
+  });
+
+  it("matches parameter names literally without inherited properties", () => {
+    expect(
+      translatePortal("{a.b} {axb} {toString}", "en", { "a.b": "value" }),
+    ).toBe("value {axb} {toString}");
+  });
 });

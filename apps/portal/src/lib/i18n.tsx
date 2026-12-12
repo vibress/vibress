@@ -30,13 +30,13 @@ export function translatePortal(
   locale: PortalLocale,
   params?: Record<string, string | number>,
 ): string {
-  let text = locale === "ar" ? (AR_TRANSLATIONS[key] ?? key) : key;
-  if (params) {
-    for (const [pKey, pVal] of Object.entries(params)) {
-      text = text.replace(new RegExp(`\\{${pKey}\\}`, "g"), String(pVal));
-    }
-  }
-  return text;
+  const text = locale === "ar" ? (AR_TRANSLATIONS[key] ?? key) : key;
+  if (!params) return text;
+  return text.replace(/\{([^{}]+)\}/g, (placeholder, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name)
+      ? String(params[name])
+      : placeholder,
+  );
 }
 
 const AR_TRANSLATIONS: Record<string, string> = {
