@@ -48,7 +48,12 @@ export interface OutboxRepository {
   /** Operator-initiated bounded replay of a quarantined outbox event. */
   requeueQuarantined(
     id: string,
-    opts: { actor: string; reason: string; scope?: OutboxQuarantineScope },
+    opts: {
+      actor: string;
+      reason: string;
+      scope?: OutboxQuarantineScope;
+      onRequeued?: (event: OutboxEventRow) => Promise<void>;
+    },
   ): Promise<OutboxEventRow | null>;
   /** Deletes rows whose fate was decided long ago (retention). */
   purge(opts: { publishedBefore: Date; failedBefore: Date }): Promise<void>;
@@ -160,7 +165,7 @@ export class DrizzleOutboxRepository implements OutboxRepository {
     const limit = Math.max(1, Math.min(100, Math.trunc(rawLimit)));
     const scope = opts.scope;
     const publicationFilter = scope
-      ? sql`AND ((payload->>'publicationId') IS NULL OR payload->>'publicationId' = ${scope.publicationId})`
+      ? sql`AND payload->>'publicationId' = ${scope.publicationId}`
       : sql``;
     const applicationFilter = scope?.applicationId
       ? sql`AND payload->>'applicationId' = ${scope.applicationId}`
@@ -182,7 +187,12 @@ export class DrizzleOutboxRepository implements OutboxRepository {
 
   async requeueQuarantined(
     id: string,
-    opts: { actor: string; reason: string; scope?: OutboxQuarantineScope },
+    opts: {
+      actor: string;
+      reason: string;
+      scope?: OutboxQuarantineScope;
+      onRequeued?: (event: OutboxEventRow) => Promise<void>;
+    },
   ): Promise<OutboxEventRow | null> {
     const actor = opts.actor?.trim();
     const reason = opts.reason?.trim();
@@ -194,7 +204,7 @@ export class DrizzleOutboxRepository implements OutboxRepository {
     }
     const scope = opts.scope;
     const publicationFilter = scope
-      ? sql`AND ((payload->>'publicationId') IS NULL OR payload->>'publicationId' = ${scope.publicationId})`
+      ? sql`AND payload->>'publicationId' = ${scope.publicationId}`
       : sql``;
     const applicationFilter = scope?.applicationId
       ? sql`AND payload->>'applicationId' = ${scope.applicationId}`
@@ -203,25 +213,31 @@ export class DrizzleOutboxRepository implements OutboxRepository {
       ? sql`AND payload->>'installationId' = ${scope.installationId}`
       : sql``;
     const db = this.db();
-    const result = await db.execute(sql`
-      UPDATE ${outboxEvents}
-      SET
-        status = 'pending',
-        attempts = 0,
-        last_error = NULL,
-        quarantined_at = NULL,
-        poison_reason = NULL,
-        lease_owner = NULL,
-        available_after = now(),
-        updated_at = now()
-      WHERE id = ${id}
-        AND (status = 'failed' OR quarantined_at IS NOT NULL)
-        ${publicationFilter}
-        ${applicationFilter}
-        ${installationFilter}
-      RETURNING *
-    `);
-    return mapRows(result.rows)[0] ?? null;
+    return db.transaction(async (tx) => {
+      const result = await tx.execute(sql`
+        UPDATE ${outboxEvents}
+        SET
+          status = 'pending',
+          attempts = 0,
+          last_error = NULL,
+          quarantined_at = NULL,
+          poison_reason = NULL,
+          lease_owner = NULL,
+          available_after = now(),
+          updated_at = now()
+        WHERE id = ${id}
+          AND (status = 'failed' OR quarantined_at IS NOT NULL)
+          ${publicationFilter}
+          ${applicationFilter}
+          ${installationFilter}
+        RETURNING *
+      `);
+      const requeued = mapRows(result.rows)[0] ?? null;
+      if (requeued && opts.onRequeued) {
+        await opts.onRequeued(requeued);
+      }
+      return requeued;
+    });
   }
 
   async reclaimStaleClaims(

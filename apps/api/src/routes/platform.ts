@@ -15,7 +15,11 @@ import {
   IntegrationStatus,
 } from "@vibress/integrations";
 import { WebhookDomainError } from "@vibress/webhooks";
-import { PluginDomainError } from "@vibress/plugins";
+import {
+  PluginDomainError,
+  reconcileInterruptedPluginLifecycle,
+} from "@vibress/plugins";
+import { z } from "zod";
 import { isPlatformPluginOperator } from "@vibress/security";
 import {
   PluginPublicationParamsSchema,
@@ -607,6 +611,48 @@ export async function adminIntegrationRoutes(fastify: FastifyInstance) {
             err.code.startsWith("PLUGIN_RECOVERY_") ||
             err.code === "PLUGIN_NOT_IN_TRANSITION" ? 409 : 400,
           );
+        }
+        throw err;
+      }
+    },
+  });
+
+  fastify.post("/plugins/:id/reconcile-lifecycle", {
+    preHandler: [
+      requireStaffSession,
+      requirePermission("plugins.manage"),
+      requirePlatformPluginOperator,
+      validateOrigin,
+    ],
+    handler: async (req, reply) => {
+      const params = PluginPublicationParamsSchema.safeParse(req.params);
+      const body = z
+        .object({ reason: z.string().trim().min(3).max(500) })
+        .safeParse(req.body);
+      if (!params.success || !body.success) {
+        return sendError(
+          reply,
+          "VALIDATION_ERROR",
+          "Valid plugin id and reconciliation reason (min 3 chars) are required",
+          req.id,
+          400,
+        );
+      }
+      try {
+        const report = await reconcileInterruptedPluginLifecycle({
+          pluginId: params.data.id,
+          actorId: req.user!.id,
+          reason: body.data.reason,
+          requestId: req.id,
+        });
+        return reply.status(200).send({ report });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.startsWith("PLUGIN_NOT_FOUND:")) {
+          return sendError(reply, "PLUGIN_NOT_FOUND", message, req.id, 404);
+        }
+        if (err instanceof PluginDomainError) {
+          return sendError(reply, err.code, err.message, req.id, 409);
         }
         throw err;
       }

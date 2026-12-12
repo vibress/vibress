@@ -56,12 +56,21 @@ const deploymentAppManifestPath = process.env.PLATFORM_APPLICATION_MANIFEST_PATH
 const deploymentInstallationId = process.env.PLATFORM_INSTALLATION_ID?.trim();
 const deploymentEnvironment = process.env.PLATFORM_ENVIRONMENT?.trim() || process.env.NODE_ENV || "production";
 const deploymentArtifactDigest = process.env.PLATFORM_ARTIFACT_DIGEST?.trim();
+const deploymentVerificationRequired =
+  process.env.NODE_ENV === "production" ||
+  process.env.PLATFORM_ROLLOUT_ENFORCE === "true" ||
+  Boolean(verifierDbUrl);
 
-const verifyDeployment = verifierDbUrl
+const verifyDeployment = deploymentVerificationRequired
   ? async () => {
-      if (!deploymentAppManifestPath || !deploymentInstallationId || !deploymentArtifactDigest) {
+      if (
+        !verifierDbUrl ||
+        !deploymentAppManifestPath ||
+        !deploymentInstallationId ||
+        !deploymentArtifactDigest
+      ) {
         throw new Error(
-          "PLATFORM_APPLICATION_MANIFEST_PATH, PLATFORM_INSTALLATION_ID, and PLATFORM_ARTIFACT_DIGEST are required when PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL is configured",
+          "ROLLING_UPGRADE_DEPLOYMENT_VERIFIER_REQUIRED: PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL, PLATFORM_APPLICATION_MANIFEST_PATH, PLATFORM_INSTALLATION_ID, and PLATFORM_ARTIFACT_DIGEST are mandatory",
         );
       }
       const application = JSON.parse(

@@ -334,3 +334,45 @@ export async function pruneExpiredWorkerReceipts(
   });
   return { deletedCount, cutoffIso };
 }
+
+export interface ProductionRetentionAuthorityConfig {
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly tenantId: string;
+  readonly authorizeRetention: () => Promise<void>;
+  readonly countPendingQueueJobs: () => Promise<number>;
+}
+
+/**
+ * Binds mandatory worker-receipt retention verification to trusted production
+ * authorities: operator/policy retention authorization, live queue depth, and
+ * transactional DB installation/legal-hold state.
+ */
+export function createProductionWorkerRetentionVerifiers(
+  config: ProductionRetentionAuthorityConfig,
+): Pick<
+  PruneWorkerReceiptsOptions,
+  "assertRetentionAuthorized" | "verifyQueueDrained" | "resolveAuthoritativeLegalHold"
+> {
+  return {
+    assertRetentionAuthorized: async () => {
+      await config.authorizeRetention();
+    },
+    verifyQueueDrained: async () => {
+      const pending = await config.countPendingQueueJobs();
+      return Number.isInteger(pending) && pending === 0;
+    },
+    resolveAuthoritativeLegalHold: async (tx) => {
+      const res = await tx.query<{ readonly id: string }>(
+        `SELECT id
+           FROM public.platform_installations
+          WHERE id = $1
+            AND application_id = $2
+          LIMIT 1`,
+        [config.installationId, config.applicationId],
+      );
+      // Fail closed if the installation record is missing.
+      return res.rows.length !== 1;
+    },
+  };
+}

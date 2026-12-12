@@ -68,6 +68,7 @@ export async function reconcileInterruptedPluginLifecycle(
         id: plugins.id,
         version: plugins.version,
         status: plugins.status,
+        capabilities: plugins.capabilities,
       })
       .from(plugins)
       .where(eq(plugins.id, input.pluginId))
@@ -134,21 +135,58 @@ export async function reconcileInterruptedPluginLifecycle(
       )
       .for("update");
 
+    const currentCaps = new Set(
+      Array.isArray(pluginRow.capabilities) ? pluginRow.capabilities : [],
+    );
+
     for (const plan of interruptedPlans) {
-      if (plan.status === "activated" || plan.status === "observed") {
-        if (pluginRow.version === plan.fromVersion) {
-          // Crash occurred after plan marked activated/observed or partial rollback
-          await tx
-            .update(pluginUpgradePlans)
-            .set({ status: "rolled_back", updatedAt: now })
-            .where(eq(pluginUpgradePlans.id, plan.id));
-          actions.push({
-            phase: "rollback",
-            targetId: plan.id,
-            action: "reconciled",
-            detail: `Reconciled interrupted plan ${plan.id} to rolled_back matching plugin version ${pluginRow.version}`,
-          });
-        } else if (pluginRow.version === plan.toVersion) {
+      const hasPreflightAndApproval = Boolean(
+        plan.preflightSha256 &&
+          plan.preflightedAt &&
+          plan.approvedAt &&
+          plan.approvedBy,
+      );
+      if (!hasPreflightAndApproval) {
+        actions.push({
+          phase: "upgrade",
+          targetId: plan.id,
+          action: "requires_operator_rollback",
+          detail: `Plan ${plan.id} lacks preflight or operator approval evidence`,
+        });
+        continue;
+      }
+
+      if (plan.status === "observed" || plan.status === "activated") {
+        const addedCaps = Array.isArray(plan.capabilitiesAdded)
+          ? plan.capabilitiesAdded
+          : [];
+        const removedCaps = Array.isArray(plan.capabilitiesRemoved)
+          ? plan.capabilitiesRemoved
+          : [];
+        const forwardCapsValid =
+          addedCaps.every((c) => currentCaps.has(c)) &&
+          removedCaps.every((c) => !currentCaps.has(c));
+        const rollbackCapsValid = addedCaps.every((c) => !currentCaps.has(c));
+
+        const forwardArtifactValid =
+          !releaseState ||
+          (releaseState.artifactSha256 === plan.toArtifactSha256 &&
+            releaseState.signedLockfileSha256 === plan.toLockfileSha256 &&
+            releaseState.signerSha256 === plan.toSignerSha256 &&
+            Boolean(releaseState.reconciliationSha256));
+        const rollbackArtifactValid =
+          !releaseState ||
+          (releaseState.artifactSha256 === plan.fromArtifactSha256 &&
+            releaseState.signedLockfileSha256 === plan.fromLockfileSha256 &&
+            releaseState.signerSha256 === plan.fromSignerSha256 &&
+            Boolean(releaseState.reconciliationSha256));
+
+        if (
+          plan.status === "observed" &&
+          pluginRow.version === plan.toVersion &&
+          forwardCapsValid &&
+          forwardArtifactValid
+        ) {
           await tx
             .update(pluginUpgradePlans)
             .set({ status: "completed", updatedAt: now })
@@ -157,28 +195,52 @@ export async function reconcileInterruptedPluginLifecycle(
             phase: "activation",
             targetId: plan.id,
             action: "reconciled",
-            detail: `Completed interrupted activation plan ${plan.id} matching plugin version ${pluginRow.version}`,
+            detail: `Completed observed activation plan ${plan.id} after verifying version, capabilities, and artifact/signer digests`,
+          });
+        } else if (
+          pluginRow.version === plan.fromVersion &&
+          rollbackCapsValid &&
+          rollbackArtifactValid
+        ) {
+          await tx
+            .update(pluginUpgradePlans)
+            .set({ status: "rolled_back", updatedAt: now })
+            .where(eq(pluginUpgradePlans.id, plan.id));
+          actions.push({
+            phase: "rollback",
+            targetId: plan.id,
+            action: "reconciled",
+            detail: `Reconciled interrupted plan ${plan.id} to rolled_back after verifying version, capabilities, and prior artifact/signer digests`,
           });
         } else {
+          actions.push({
+            phase: plan.status === "activated" ? "activation" : "upgrade",
+            targetId: plan.id,
+            action: "requires_operator_rollback",
+            detail: `Plan ${plan.id} (status=${plan.status}, version=${pluginRow.version}) cannot be auto-completed or rolled back without operator observation/migration verification`,
+          });
+        }
+      } else {
+        // quiesced or migrated interrupted before activation: require operator rollback if migrated
+        if (plan.status === "migrated") {
           actions.push({
             phase: "upgrade",
             targetId: plan.id,
             action: "requires_operator_rollback",
-            detail: `Plugin version ${pluginRow.version} diverges from plan ${plan.fromVersion} -> ${plan.toVersion}`,
+            detail: `Migrated upgrade plan ${plan.id} interrupted before activation requires explicit down-migration or operator rollback`,
+          });
+        } else {
+          await tx
+            .update(pluginUpgradePlans)
+            .set({ status: "aborted", updatedAt: now })
+            .where(eq(pluginUpgradePlans.id, plan.id));
+          actions.push({
+            phase: "upgrade",
+            targetId: plan.id,
+            action: "reconciled",
+            detail: `Aborted pre-migration interrupted upgrade plan ${plan.id} (was ${plan.status})`,
           });
         }
-      } else {
-        // quiesced or migrated interrupted before activation: abort safely
-        await tx
-          .update(pluginUpgradePlans)
-          .set({ status: "aborted", updatedAt: now })
-          .where(eq(pluginUpgradePlans.id, plan.id));
-        actions.push({
-          phase: "upgrade",
-          targetId: plan.id,
-          action: "reconciled",
-          detail: `Aborted pre-activation interrupted upgrade plan ${plan.id} (was ${plan.status})`,
-        });
       }
     }
 

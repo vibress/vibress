@@ -1,8 +1,11 @@
 import type { FastifyInstance } from "fastify";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { getDb, platformInstallations } from "@vibress/database";
 import { defaultOutboxRepository, type OutboxQuarantineScope } from "@vibress/events";
 import {
   requirePermission,
+  requirePlatformPluginOperator,
   requireStaffSession,
   validateOrigin,
 } from "../middleware/auth";
@@ -19,6 +22,29 @@ const ReplayBodySchema = z.object({
   applicationId: z.string().trim().min(1).max(128).optional(),
   installationId: z.string().trim().min(1).max(128).optional(),
 });
+
+async function validateInstallationScope(
+  applicationId?: string,
+  installationId?: string,
+): Promise<boolean> {
+  if (!applicationId && !installationId) {
+    return true;
+  }
+  if (!applicationId || !installationId) {
+    return false;
+  }
+  const rows = await getDb()
+    .select({ id: platformInstallations.id })
+    .from(platformInstallations)
+    .where(
+      and(
+        eq(platformInstallations.id, installationId),
+        eq(platformInstallations.applicationId, applicationId),
+      ),
+    )
+    .limit(1);
+  return rows.length === 1;
+}
 
 function buildOutboxScope(
   publicationId: string,
@@ -37,7 +63,11 @@ function buildOutboxScope(
  */
 export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get("/system/outbox/quarantined", {
-    preHandler: [requireStaffSession, requirePermission("system.read")],
+    preHandler: [
+      requireStaffSession,
+      requirePermission("system.read"),
+      requirePlatformPluginOperator,
+    ],
     handler: async (req, reply) => {
       reply.header("Cache-Control", "private, no-store");
       const publicationId = req.publicationContext?.publicationId?.trim();
@@ -64,6 +94,21 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
           ],
         });
       }
+      const installAllowed = await validateInstallationScope(
+        query.data.applicationId,
+        query.data.installationId,
+      );
+      if (!installAllowed) {
+        return reply.code(403).send({
+          errors: [
+            {
+              code: "OUTBOX_SCOPE_FORBIDDEN",
+              message: "Application and installation scope could not be verified",
+              requestId: req.id,
+            },
+          ],
+        });
+      }
       const scope = buildOutboxScope(
         publicationId,
         query.data.applicationId,
@@ -81,6 +126,7 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
     preHandler: [
       requireStaffSession,
       requirePermission("system.manage"),
+      requirePlatformPluginOperator,
       validateOrigin,
     ],
     handler: async (req, reply) => {
@@ -122,6 +168,21 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
           ],
         });
       }
+      const installAllowed = await validateInstallationScope(
+        body.data.applicationId,
+        body.data.installationId,
+      );
+      if (!installAllowed) {
+        return reply.code(403).send({
+          errors: [
+            {
+              code: "OUTBOX_SCOPE_FORBIDDEN",
+              message: "Application and installation scope could not be verified",
+              requestId: req.id,
+            },
+          ],
+        });
+      }
       const scope = buildOutboxScope(
         publicationId,
         body.data.applicationId,
@@ -129,7 +190,27 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
       );
       const requeued = await defaultOutboxRepository.requeueQuarantined(
         params.id,
-        { actor, reason: body.data.reason, scope },
+        {
+          actor,
+          reason: body.data.reason,
+          scope,
+          onRequeued: async (requeuedEvent) => {
+            await auditService.record({
+              actorUserId: actor,
+              action: "outbox.quarantined.replayed",
+              targetType: "outbox_event",
+              targetId: requeuedEvent.id,
+              metadata: {
+                publicationId,
+                eventType: requeuedEvent.eventType,
+                attempts: requeuedEvent.attempts,
+                reason: body.data.reason,
+                ...(body.data.applicationId ? { applicationId: body.data.applicationId } : {}),
+                ...(body.data.installationId ? { installationId: body.data.installationId } : {}),
+              },
+            });
+          },
+        },
       );
       if (!requeued) {
         return reply.code(404).send({
@@ -142,20 +223,6 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
           ],
         });
       }
-      await auditService.record({
-        actorUserId: actor,
-        action: "outbox.quarantined.replayed",
-        targetType: "outbox_event",
-        targetId: requeued.id,
-        metadata: {
-          publicationId,
-          eventType: requeued.eventType,
-          attempts: requeued.attempts,
-          reason: body.data.reason,
-          ...(body.data.applicationId ? { applicationId: body.data.applicationId } : {}),
-          ...(body.data.installationId ? { installationId: body.data.installationId } : {}),
-        },
-      });
       return reply.status(200).send({ event: requeued });
     },
   });
