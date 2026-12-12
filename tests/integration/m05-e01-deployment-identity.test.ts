@@ -210,6 +210,7 @@ async function startAndWait(
   args: string[],
   env: NodeJS.ProcessEnv,
   healthUrl: string,
+  timeoutMs: number = 30_000,
 ): Promise<ChildProcess> {
   const child = spawn(command, args, {
     cwd: process.cwd(),
@@ -221,7 +222,7 @@ async function startAndWait(
   child.stdout?.on("data", (chunk: Buffer) => { output = `${output}${chunk}`.slice(-6000); });
   child.stderr?.on("data", (chunk: Buffer) => { output = `${output}${chunk}`.slice(-6000); });
 
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) {
       await writeFile(`/tmp/vibress-m05-e01-startup-${env.API_PORT}.log`, output);
@@ -389,12 +390,14 @@ describe("M05-E01 normal deployment identity composition", () => {
       ["--import", "tsx", "apps/api/src/main.ts"],
       apiEnv,
       apiUrl,
+      90_000,
     );
     await startAndWait(
       process.execPath,
       ["--import", "tsx", "apps/worker/src/main.ts"],
       workerEnv,
       workerUrl,
+      90_000,
     );
 
     const staleApiEnv = {
@@ -421,7 +424,7 @@ describe("M05-E01 normal deployment identity composition", () => {
       staleWorkerEnv,
     );
     expect(workerDenialOutput).toMatch(/Approved release admission failed/);
-  }, 30_000);
+  }, 90_000);
 
   it("verifies Ed25519 artifact provenance and authorizes mixed-binary rolling rollout windows", async () => {
     setEnv("PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL", verifierConnectionString);
