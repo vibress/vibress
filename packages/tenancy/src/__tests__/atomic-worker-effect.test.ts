@@ -310,6 +310,32 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
       }),
     ).rejects.toThrow(/retention not authorized/);
 
+    await expect(
+      pruneExpiredWorkerReceipts({
+        scope,
+        installationId: "install-a",
+        unitOfWork: uow,
+        retentionDays: 30,
+        legalHold: false,
+        requireQueueDrained: true,
+        queueDrainedConfirmed: true,
+        verifyQueueDrained: async () => false,
+      }),
+    ).rejects.toThrow(/queue drain/);
+
+    await expect(
+      pruneExpiredWorkerReceipts({
+        scope,
+        installationId: "install-a",
+        unitOfWork: uow,
+        retentionDays: 30,
+        legalHold: false,
+        requireQueueDrained: true,
+        queueDrainedConfirmed: true,
+        resolveAuthoritativeLegalHold: async () => true,
+      }),
+    ).rejects.toThrow(/legal hold/);
+
     const ok = await pruneExpiredWorkerReceipts({
       scope,
       installationId: "install-a",
@@ -318,6 +344,8 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
       legalHold: false,
       requireQueueDrained: true,
       queueDrainedConfirmed: true,
+      verifyQueueDrained: async () => true,
+      resolveAuthoritativeLegalHold: async () => false,
       assertRetentionAuthorized: async () => undefined,
     });
     expect(ok.deletedCount).toBe(1);

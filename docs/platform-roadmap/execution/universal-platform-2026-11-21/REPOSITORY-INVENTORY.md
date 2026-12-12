@@ -14,7 +14,7 @@
 - Applications: 6
 - Packages: 72
 - Private packages: 72
-- Packages with a build script: 41
+- Packages with a build script: 42
 - Migrations: 78 (journal 78, latest 0080_plugin_deployment_rollout_windows)
 - Migration digest: `82a442a8043936d3dfd31c47bba7c90bb76c654157f1e819a6675a1ea07f7fa8`
 - Boundary violations: 0
@@ -40,11 +40,11 @@
 | @vibress/events | typescript-source | 10 |
 | @vibress/i18n | typescript-source | 12 |
 | @vibress/observability | typescript-source | 19 |
-| @vibress/platform-kernel | typescript-source | 13 |
+| @vibress/platform-kernel | declared-entry | 13 |
 | @vibress/plugin-core | typescript-source | 12 |
 | @vibress/plugin-sdk | declared-entry | 42 |
 | @vibress/queue | typescript-source | 16 |
-| @vibress/schema-engine | typescript-source | 10 |
+| @vibress/schema-engine | declared-entry | 10 |
 | @vibress/security | typescript-source | 12 |
 | @vibress/storage-core | typescript-source | 6 |
 | @vibress/storage-s3 | typescript-source | 3 |

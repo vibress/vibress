@@ -225,6 +225,12 @@ export interface PruneWorkerReceiptsOptions {
   readonly queueDrainedConfirmed?: boolean;
   /** Optional authorization hook checked fail-closed before issuing any DELETE. */
   readonly assertRetentionAuthorized?: () => Promise<void>;
+  /** Authoritative legal-hold resolver executed inside the scoped DB transaction. */
+  readonly resolveAuthoritativeLegalHold?: (
+    tx: ScopedTransaction,
+  ) => Promise<boolean>;
+  /** Authoritative queue-drain verifier executed before issuing any DELETE. */
+  readonly verifyQueueDrained?: () => Promise<boolean>;
 }
 
 /**
@@ -274,10 +280,28 @@ export async function pruneExpiredWorkerReceipts(
   if (options.assertRetentionAuthorized) {
     await options.assertRetentionAuthorized();
   }
+  if (options.verifyQueueDrained) {
+    const drained = await options.verifyQueueDrained();
+    if (!drained) {
+      throw new AtomicWorkerEffectError(
+        "INVALID_EFFECT",
+        "authoritative queue drain check failed before receipt pruning",
+      );
+    }
+  }
   const now = options.now ?? new Date();
   const cutoff = new Date(now.getTime() - options.retentionDays * 86_400_000);
   const cutoffIso = cutoff.toISOString();
   const deletedCount = await options.unitOfWork.run(options.scope, async (tx) => {
+    if (options.resolveAuthoritativeLegalHold) {
+      const held = await options.resolveAuthoritativeLegalHold(tx);
+      if (held) {
+        throw new AtomicWorkerEffectError(
+          "INVALID_EFFECT",
+          "cannot prune worker effect receipts while authoritative legal hold is active",
+        );
+      }
+    }
     const result = await tx.query<{ readonly nonce: string }>(
       [
         "DELETE FROM platform_worker_effect_receipts",

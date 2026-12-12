@@ -1030,11 +1030,17 @@ export async function reconcileUncertainBackfillCommit(
   } | undefined;
   let observed: TargetRowObservation;
   let observedLsn: string;
+  let xactStatus: string | null;
   try {
     await input.operatorClient.query(
       "SELECT set_config('vibress.application_id', $1, true), set_config('vibress.tenant_id', $2, true), set_config('vibress.installation_id', $3, true)",
       [input.applicationId, admission.tenantId, input.installationId],
     );
+    const xactRes = await input.operatorClient.query<{ xact_status: string | null }>(
+      "SELECT pg_catalog.pg_xact_status($1::xid8)::text AS xact_status",
+      [admission.transactionId],
+    );
+    xactStatus = xactRes.rows[0]?.xact_status ?? null;
     const opRes = await input.operatorClient.query<{
       operation_id: string;
       plan_digest: string;
@@ -1061,8 +1067,15 @@ export async function reconcileUncertainBackfillCommit(
     throw error;
   }
 
+  if (xactStatus === "in progress") {
+    throw new Error("M03_BACKFILL_COMMIT_STILL_IN_FLIGHT");
+  }
+
   const observedDigest = computeBackfillRowsDigest(observed.rows);
   if (receiptRow) {
+    if (xactStatus === "aborted") {
+      throw new Error("M03_BACKFILL_RECONCILE_DIVERGENCE:ABORTED_XACT_WITH_RECEIPT");
+    }
     if (
       receiptRow.plan_digest !== admission.planDigest ||
       receiptRow.transaction_id !== admission.transactionId ||
@@ -1090,6 +1103,9 @@ export async function reconcileUncertainBackfillCommit(
     };
   }
 
+  if (xactStatus === "committed") {
+    throw new Error("M03_BACKFILL_RECONCILE_DIVERGENCE:COMMITTED_XACT_WITHOUT_RECEIPT");
+  }
   if (
     observedDigest !== admission.beforeRowsDigest ||
     observed.unchangedDataDigest !== admission.unchangedDataDigest

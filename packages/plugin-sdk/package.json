@@ -5,6 +5,9 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": {
+    "vibress": "./dist/bin.js"
+  },
   "files": [
     "dist",
     "src"

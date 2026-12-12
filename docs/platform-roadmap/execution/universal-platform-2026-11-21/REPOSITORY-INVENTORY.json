@@ -49,7 +49,7 @@
         "typecheck"
       ],
       "sourceFileCount": 94,
-      "sourceImportCount": 617,
+      "sourceImportCount": 618,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -178,7 +178,7 @@
         "typecheck"
       ],
       "sourceFileCount": 18,
-      "sourceImportCount": 88,
+      "sourceImportCount": 89,
       "dependencies": [
         "@vibress/analytics",
         "@vibress/api-contracts",
@@ -461,8 +461,8 @@
       "packageName": "@vibress/platform-kernel",
       "version": "1.2.0",
       "private": true,
-      "hasBuildScript": false,
-      "entryKind": "typescript-source",
+      "hasBuildScript": true,
+      "entryKind": "declared-entry",
       "exportCount": 13,
       "nxTags": [
         "type:platform"
@@ -538,7 +538,7 @@
       "version": "1.2.0",
       "private": true,
       "hasBuildScript": true,
-      "entryKind": "typescript-source",
+      "entryKind": "declared-entry",
       "exportCount": 10,
       "nxTags": [
         "type:platform"
@@ -1826,7 +1826,7 @@
     "packages": 72,
     "privatePackages": 72,
     "publicPackages": 0,
-    "builtPackages": 41
+    "builtPackages": 42
   },
   "dependencyBoundaries": {
     "violations": [],
@@ -2314,7 +2314,7 @@
     },
     {
       "packageName": "@vibress/platform-kernel",
-      "entryKind": "typescript-source",
+      "entryKind": "declared-entry",
       "exportCount": 13
     },
     {
@@ -2334,7 +2334,7 @@
     },
     {
       "packageName": "@vibress/schema-engine",
-      "entryKind": "typescript-source",
+      "entryKind": "declared-entry",
       "exportCount": 10
     },
     {

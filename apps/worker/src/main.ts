@@ -18,6 +18,7 @@ import {
 import { startMediaUploadRecovery } from "./processors/media-upload-recovery";
 import { getConfig } from "@vibress/config";
 import { createRecoveryFenceFromEnv } from "@vibress/security";
+import { RollingUpgradeCompatibilityGuard } from "./processors/rolling-upgrade-guard";
 import {
   createLogger,
   exportMetricsText,
@@ -34,6 +35,21 @@ const appLogger = createLogger("worker", { minLevel: "info" });
 const outboxBroadcastEnabled = config.outbox.deliveryMode !== "direct";
 
 const recoveryFence = createRecoveryFenceFromEnv();
+const workerContractVersion = Math.max(
+  1,
+  Number.parseInt(process.env.PLATFORM_WORKER_CONTRACT_VERSION ?? "1", 10) || 1,
+);
+const minSupportedJobVersion = Math.max(
+  1,
+  Math.min(
+    workerContractVersion,
+    Number.parseInt(process.env.PLATFORM_MIN_SUPPORTED_JOB_VERSION ?? "1", 10) || 1,
+  ),
+);
+const rollingUpgradeGuard = new RollingUpgradeCompatibilityGuard({
+  workerContractVersion,
+  minSupportedJobVersion,
+});
 
 appLogger.info("Vibress Worker Initializing...");
 const observabilityMonitors = startEventLoopLagMonitor();
@@ -108,6 +124,12 @@ const server = http.createServer((req, res) => {
       const searchStatus = searchIndexerWorker.isReady() ? "ok" : "not_ready";
       const fence = await recoveryFence.check();
       const recoveryFenceStatus = fence.writable ? "active" : fence.reason;
+      let rollingUpgradeStatus = "ok";
+      try {
+        await rollingUpgradeGuard.assertDeploymentWindowValid();
+      } catch {
+        rollingUpgradeStatus = "failed";
+      }
       const isReady =
         dbStatus === "ok" &&
         redisStatus === "ok" &&
@@ -116,7 +138,8 @@ const server = http.createServer((req, res) => {
         webhookStatus === "ok" &&
         analyticsStatus === "ok" &&
         searchStatus === "ok" &&
-        fence.writable;
+        fence.writable &&
+        rollingUpgradeStatus === "ok";
 
       res.writeHead(isReady ? 200 : 503, { "Content-Type": "application/json" });
       res.end(
@@ -131,6 +154,7 @@ const server = http.createServer((req, res) => {
             analytics: analyticsStatus,
             search: searchStatus,
             recoveryFence: recoveryFenceStatus,
+            rollingUpgrade: rollingUpgradeStatus,
           },
         }),
       );

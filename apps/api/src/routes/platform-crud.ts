@@ -43,6 +43,8 @@ export interface PlatformCrudRouteOptions {
   readonly resolveScope: (request: FastifyRequest) => Promise<M04PrincipalScope | null>;
   readonly basePath?: "/api/platform/v1" | "/generated/v1";
   readonly queryTimeoutMs?: number;
+  readonly maxPayloadBytes?: number;
+  readonly maxInFlightPerInstallation?: number;
   readonly rateLimit?: { readonly max: number; readonly timeWindow: string };
   readonly validateOrigin?: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
   readonly validateFieldValues?: boolean;
@@ -135,8 +137,11 @@ export function registerPlatformCrudRoutes(
   const activation = options.runtimeActivation ?? "DISABLED";
   const basePath = options.basePath ?? "/api/platform/v1";
   const queryTimeoutMs = options.queryTimeoutMs ?? 10_000;
+  const maxPayloadBytes = options.maxPayloadBytes ?? 65_536;
+  const maxInFlightPerInstallation = options.maxInFlightPerInstallation ?? 32;
   const validateFields = options.validateFieldValues !== false;
   const routeRateLimit = options.rateLimit ?? { max: 120, timeWindow: "1 minute" };
+  const inFlightByInstallation = new Map<string, number>();
 
   const byKey = new Map<string, CrudOperationDescriptor>();
   for (const op of options.operations) {
@@ -158,6 +163,18 @@ export function registerPlatformCrudRoutes(
     if (activation !== "AUTHORIZED") {
       sendError(reply, 503, "RUNTIME_DISABLED", "M04 Batch 03 Runtime is disabled");
       return null;
+    }
+    if (request.body !== undefined) {
+      const payloadBytes = Buffer.byteLength(JSON.stringify(request.body), "utf8");
+      if (payloadBytes > maxPayloadBytes) {
+        sendError(
+          reply,
+          413,
+          "PAYLOAD_TOO_LARGE",
+          `payload size ${payloadBytes} exceeds limit of ${maxPayloadBytes} bytes`,
+        );
+        return null;
+      }
     }
     const op = byKey.get(`${resourceId}:${actionKey}`);
     if (!op) {
@@ -191,6 +208,16 @@ export function registerPlatformCrudRoutes(
     scope: M04PrincipalScope,
     fn: (query: ScopedQueryFn) => Promise<T>,
   ): Promise<T> => {
+    const activeCount = inFlightByInstallation.get(scope.installationId) ?? 0;
+    if (activeCount >= maxInFlightPerInstallation) {
+      const limitErr = new Error(
+        `installation ${scope.installationId} exceeded max concurrent operations (${maxInFlightPerInstallation})`,
+      ) as Error & { statusCode?: number; code?: string };
+      limitErr.statusCode = 429;
+      limitErr.code = "CONCURRENCY_LIMIT_EXCEEDED";
+      throw limitErr;
+    }
+    inFlightByInstallation.set(scope.installationId, activeCount + 1);
     const client = await options.pool.connect();
     let beginSucceeded = false;
     let commitAttempted = false;
@@ -240,6 +267,12 @@ export function registerPlatformCrudRoutes(
       throw err;
     } finally {
       client.release(destroy);
+      const remaining = (inFlightByInstallation.get(scope.installationId) ?? 1) - 1;
+      if (remaining <= 0) {
+        inFlightByInstallation.delete(scope.installationId);
+      } else {
+        inFlightByInstallation.set(scope.installationId, remaining);
+      }
     }
   };
 
