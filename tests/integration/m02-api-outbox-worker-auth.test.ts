@@ -481,6 +481,9 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
         unitOfWork,
         retentionDays: 30,
         legalHold: true,
+        assertRetentionAuthorized: async () => undefined,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => false,
       }),
     ).rejects.toThrow(AtomicWorkerEffectError);
 
@@ -525,6 +528,9 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
       unitOfWork,
       retentionDays: 30,
       legalHold: false,
+      assertRetentionAuthorized: async () => undefined,
+      verifyQueueDrained: async () => true,
+      resolveAuthoritativeLegalHold: async () => false,
     });
     expect(pruned.deletedCount).toBeGreaterThanOrEqual(1);
     const tenantBAfterPrune = await pool.query<{ count: number }>(

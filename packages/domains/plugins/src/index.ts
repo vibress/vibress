@@ -43,6 +43,13 @@ export type {
 export { listPluginActivity } from "./application/plugin-activity";
 export type { PluginActivityAction, PluginActivityRow, PluginActivityResult } from "./application/plugin-activity";
 export { preparePluginUpgradeStage, PluginUpgradePlanError } from "./application/plugin-upgrade-plan";
+export {
+  reconcileInterruptedPluginLifecycle,
+  type InterruptedLifecyclePhase,
+  type PluginLifecycleReconciliationAction,
+  type PluginLifecycleReconciliationInput,
+  type PluginLifecycleReconciliationReport,
+} from "./application/plugin-lifecycle-reconciliation";
 export type { OperatorUpgradeStageInput, PluginUpgradeStageDetails } from "./application/plugin-upgrade-plan";
 export { DrizzlePluginUpgradePlanRepository } from "./infrastructure/drizzle-plugin-upgrade-plans";
 export {

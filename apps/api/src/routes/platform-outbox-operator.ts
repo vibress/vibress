@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { defaultOutboxRepository, type OutboxEventRow } from "@vibress/events";
+import { defaultOutboxRepository, type OutboxQuarantineScope } from "@vibress/events";
 import {
   requirePermission,
   requireStaffSession,
@@ -20,33 +20,16 @@ const ReplayBodySchema = z.object({
   installationId: z.string().trim().min(1).max(128).optional(),
 });
 
-function readStringClaim(payload: Record<string, unknown>, key: string): string | undefined {
-  const value = payload[key];
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
-}
-
-function isEventVisibleToScope(
-  event: OutboxEventRow,
-  scope: {
-    publicationId: string;
-    applicationId?: string;
-    installationId?: string;
-  },
-): boolean {
-  const payload = (event.payload ?? {}) as Record<string, unknown>;
-  const eventPublicationId = readStringClaim(payload, "publicationId");
-  if (eventPublicationId && eventPublicationId !== scope.publicationId) {
-    return false;
-  }
-  const eventApplicationId = readStringClaim(payload, "applicationId");
-  if (scope.applicationId && eventApplicationId !== scope.applicationId) {
-    return false;
-  }
-  const eventInstallationId = readStringClaim(payload, "installationId");
-  if (scope.installationId && eventInstallationId !== scope.installationId) {
-    return false;
-  }
-  return true;
+function buildOutboxScope(
+  publicationId: string,
+  applicationId?: string,
+  installationId?: string,
+): OutboxQuarantineScope {
+  return {
+    publicationId,
+    ...(applicationId ? { applicationId } : {}),
+    ...(installationId ? { installationId } : {}),
+  };
 }
 
 /**
@@ -81,16 +64,15 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
           ],
         });
       }
-      const rawEvents = await defaultOutboxRepository.listQuarantined(
-        query.data.limit !== undefined ? { limit: query.data.limit } : {},
+      const scope = buildOutboxScope(
+        publicationId,
+        query.data.applicationId,
+        query.data.installationId,
       );
-      const events = rawEvents.filter((event) =>
-        isEventVisibleToScope(event, {
-          publicationId,
-          ...(query.data.applicationId ? { applicationId: query.data.applicationId } : {}),
-          ...(query.data.installationId ? { installationId: query.data.installationId } : {}),
-        }),
-      );
+      const events = await defaultOutboxRepository.listQuarantined({
+        ...(query.data.limit !== undefined ? { limit: query.data.limit } : {}),
+        scope,
+      });
       return reply.status(200).send({ events });
     },
   });
@@ -140,36 +122,21 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
           ],
         });
       }
-      const candidates = await defaultOutboxRepository.listQuarantined({ limit: 100 });
-      const target = candidates.find((event) => event.id === params.id);
-      if (
-        target &&
-        !isEventVisibleToScope(target, {
-          publicationId,
-          ...(body.data.applicationId ? { applicationId: body.data.applicationId } : {}),
-          ...(body.data.installationId ? { installationId: body.data.installationId } : {}),
-        })
-      ) {
-        return reply.code(403).send({
-          errors: [
-            {
-              code: "OUTBOX_SCOPE_FORBIDDEN",
-              message: "Quarantined outbox event is outside the authoritative publication/application/installation scope",
-              requestId: req.id,
-            },
-          ],
-        });
-      }
+      const scope = buildOutboxScope(
+        publicationId,
+        body.data.applicationId,
+        body.data.installationId,
+      );
       const requeued = await defaultOutboxRepository.requeueQuarantined(
         params.id,
-        { actor, reason: body.data.reason },
+        { actor, reason: body.data.reason, scope },
       );
       if (!requeued) {
         return reply.code(404).send({
           errors: [
             {
               code: "OUTBOX_EVENT_NOT_QUARANTINED",
-              message: "Quarantined outbox event not found",
+              message: "Quarantined outbox event not found in authoritative scope",
               requestId: req.id,
             },
           ],

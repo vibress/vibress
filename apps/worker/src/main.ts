@@ -1,6 +1,11 @@
 import "./tracing-init.js";
 import { getRedisClient, closeRedisClient } from "@vibress/cache";
-import { closeDbPool, getDbPool } from "@vibress/database";
+import { readFileSync } from "node:fs";
+import {
+  closeDbPool,
+  getDbPool,
+  verifyRuntimeDeploymentIdentity,
+} from "@vibress/database";
 import { ContentSchedulerWorker } from "./scheduler";
 import { EmailDeliveryWorker } from "./processors/email-delivery-worker";
 import { WebhookDeliveryWorker } from "./processors/webhook-delivery-worker";
@@ -46,31 +51,85 @@ const minSupportedJobVersion = Math.max(
     Number.parseInt(process.env.PLATFORM_MIN_SUPPORTED_JOB_VERSION ?? "1", 10) || 1,
   ),
 );
+const verifierDbUrl = process.env.PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL?.trim();
+const deploymentAppManifestPath = process.env.PLATFORM_APPLICATION_MANIFEST_PATH?.trim();
+const deploymentInstallationId = process.env.PLATFORM_INSTALLATION_ID?.trim();
+const deploymentEnvironment = process.env.PLATFORM_ENVIRONMENT?.trim() || process.env.NODE_ENV || "production";
+const deploymentArtifactDigest = process.env.PLATFORM_ARTIFACT_DIGEST?.trim();
+
+const verifyDeployment = verifierDbUrl
+  ? async () => {
+      if (!deploymentAppManifestPath || !deploymentInstallationId || !deploymentArtifactDigest) {
+        throw new Error(
+          "PLATFORM_APPLICATION_MANIFEST_PATH, PLATFORM_INSTALLATION_ID, and PLATFORM_ARTIFACT_DIGEST are required when PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL is configured",
+        );
+      }
+      const application = JSON.parse(
+        readFileSync(deploymentAppManifestPath, "utf8"),
+      ) as Parameters<typeof verifyRuntimeDeploymentIdentity>[0]["application"];
+      return verifyRuntimeDeploymentIdentity({
+        verifierConnectionString: verifierDbUrl,
+        runtimeClient: getDbPool(),
+        application,
+        installationId: deploymentInstallationId as never,
+        environment: deploymentEnvironment,
+        artifactDigest: deploymentArtifactDigest,
+      });
+    }
+  : undefined;
+
 const rollingUpgradeGuard = new RollingUpgradeCompatibilityGuard({
   workerContractVersion,
   minSupportedJobVersion,
+  ...(verifyDeployment ? { verifyDeployment } : {}),
 });
+
+const guardedRecoveryFence = {
+  async check() {
+    const fence = await recoveryFence.check();
+    if (!fence.writable) {
+      return fence;
+    }
+    try {
+      await rollingUpgradeGuard.assertDeploymentWindowValid();
+      return fence;
+    } catch (err) {
+      return {
+        writable: false,
+        reason: err instanceof Error ? err.message : "rolling_upgrade_guard_failed",
+        checkedAt: Date.now(),
+      };
+    }
+  },
+  async assertWritable() {
+    await recoveryFence.assertWritable();
+    await rollingUpgradeGuard.assertDeploymentWindowValid();
+  },
+};
 
 appLogger.info("Vibress Worker Initializing...");
 const observabilityMonitors = startEventLoopLagMonitor();
-const scheduler = new ContentSchedulerWorker(recoveryFence);
+const scheduler = new ContentSchedulerWorker(guardedRecoveryFence);
 scheduler.start(5000); // 5s sweep interval
 
-const sendScheduler = new NewsletterSendSchedulerWorker(recoveryFence);
+const sendScheduler = new NewsletterSendSchedulerWorker(guardedRecoveryFence);
 sendScheduler.start(5000); // 5s sweep for due scheduled sends
 
 const outboxDispatcher = outboxBroadcastEnabled
-  ? createDefaultOutboxDispatcher(recoveryFence)
+  ? createDefaultOutboxDispatcher({
+      recoveryFence: guardedRecoveryFence,
+      assertWorkerFence: () => guardedRecoveryFence.assertWritable(),
+    })
   : null;
 outboxDispatcher?.start(5000);
 const mediaUploadRecovery = startMediaUploadRecovery(config.system.storageLocalRoot, appLogger);
 
-const emailDeliveryWorker = new EmailDeliveryWorker(recoveryFence);
+const emailDeliveryWorker = new EmailDeliveryWorker(guardedRecoveryFence);
 emailDeliveryWorker.start().catch((err) => {
   appLogger.error("[EmailWorker] Failed to start", {}, err as Error);
 });
 
-const pluginEventWorker = new PluginEventWorker(undefined, recoveryFence);
+const pluginEventWorker = new PluginEventWorker(undefined, guardedRecoveryFence);
 pluginEventWorker.start().catch((_error: unknown) => {
   // Operator-approved worker admission is mandatory when configured.
   // Never expose a green readiness endpoint while trusted event delivery
@@ -79,7 +138,7 @@ pluginEventWorker.start().catch((_error: unknown) => {
   process.exit(1);
 });
 
-const webhookDeliveryWorker = new WebhookDeliveryWorker(recoveryFence);
+const webhookDeliveryWorker = new WebhookDeliveryWorker(guardedRecoveryFence);
 webhookDeliveryWorker.start().catch((err) => {
   appLogger.error("[WebhookWorker] Failed to start", {}, err as Error);
 });

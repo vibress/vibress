@@ -10,6 +10,12 @@ export type { OutboxEventRow, NewOutboxEventRow };
 
 export const OUTBOX_CLAIM_BATCH_SIZE = 100;
 
+export interface OutboxQuarantineScope {
+  readonly publicationId: string;
+  readonly applicationId?: string;
+  readonly installationId?: string;
+}
+
 export interface OutboxRepository {
   insert(row: NewOutboxEventRow): Promise<void>;
   /**
@@ -35,11 +41,14 @@ export interface OutboxRepository {
     now?: Date;
   }): Promise<number>;
   /** Lists quarantined/failed outbox events ordered newest first (limit clamped 1..100). */
-  listQuarantined(opts?: { limit?: number }): Promise<OutboxEventRow[]>;
+  listQuarantined(opts?: {
+    limit?: number;
+    scope?: OutboxQuarantineScope;
+  }): Promise<OutboxEventRow[]>;
   /** Operator-initiated bounded replay of a quarantined outbox event. */
   requeueQuarantined(
     id: string,
-    opts: { actor: string; reason: string },
+    opts: { actor: string; reason: string; scope?: OutboxQuarantineScope },
   ): Promise<OutboxEventRow | null>;
   /** Deletes rows whose fate was decided long ago (retention). */
   purge(opts: { publishedBefore: Date; failedBefore: Date }): Promise<void>;
@@ -143,13 +152,28 @@ export class DrizzleOutboxRepository implements OutboxRepository {
     `);
   }
 
-  async listQuarantined(opts: { limit?: number } = {}): Promise<OutboxEventRow[]> {
+  async listQuarantined(
+    opts: { limit?: number; scope?: OutboxQuarantineScope } = {},
+  ): Promise<OutboxEventRow[]> {
     const db = this.db();
     const rawLimit = opts.limit ?? 50;
     const limit = Math.max(1, Math.min(100, Math.trunc(rawLimit)));
+    const scope = opts.scope;
+    const publicationFilter = scope
+      ? sql`AND ((payload->>'publicationId') IS NULL OR payload->>'publicationId' = ${scope.publicationId})`
+      : sql``;
+    const applicationFilter = scope?.applicationId
+      ? sql`AND payload->>'applicationId' = ${scope.applicationId}`
+      : sql``;
+    const installationFilter = scope?.installationId
+      ? sql`AND payload->>'installationId' = ${scope.installationId}`
+      : sql``;
     const result = await db.execute(sql`
       SELECT * FROM ${outboxEvents}
-      WHERE status = 'failed' OR quarantined_at IS NOT NULL
+      WHERE (status = 'failed' OR quarantined_at IS NOT NULL)
+        ${publicationFilter}
+        ${applicationFilter}
+        ${installationFilter}
       ORDER BY quarantined_at DESC NULLS LAST, updated_at DESC
       LIMIT ${limit}
     `);
@@ -158,7 +182,7 @@ export class DrizzleOutboxRepository implements OutboxRepository {
 
   async requeueQuarantined(
     id: string,
-    opts: { actor: string; reason: string },
+    opts: { actor: string; reason: string; scope?: OutboxQuarantineScope },
   ): Promise<OutboxEventRow | null> {
     const actor = opts.actor?.trim();
     const reason = opts.reason?.trim();
@@ -168,6 +192,16 @@ export class DrizzleOutboxRepository implements OutboxRepository {
     if (!reason || reason.length < 3) {
       throw new Error("REQUEUE_REASON_REQUIRED");
     }
+    const scope = opts.scope;
+    const publicationFilter = scope
+      ? sql`AND ((payload->>'publicationId') IS NULL OR payload->>'publicationId' = ${scope.publicationId})`
+      : sql``;
+    const applicationFilter = scope?.applicationId
+      ? sql`AND payload->>'applicationId' = ${scope.applicationId}`
+      : sql``;
+    const installationFilter = scope?.installationId
+      ? sql`AND payload->>'installationId' = ${scope.installationId}`
+      : sql``;
     const db = this.db();
     const result = await db.execute(sql`
       UPDATE ${outboxEvents}
@@ -182,6 +216,9 @@ export class DrizzleOutboxRepository implements OutboxRepository {
         updated_at = now()
       WHERE id = ${id}
         AND (status = 'failed' OR quarantined_at IS NOT NULL)
+        ${publicationFilter}
+        ${applicationFilter}
+        ${installationFilter}
       RETURNING *
     `);
     return mapRows(result.rows)[0] ?? null;

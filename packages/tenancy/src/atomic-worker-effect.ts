@@ -223,14 +223,14 @@ export interface PruneWorkerReceiptsOptions {
   readonly requireQueueDrained?: boolean;
   /** Explicit queue-drain confirmation required when `requireQueueDrained` is true. */
   readonly queueDrainedConfirmed?: boolean;
-  /** Optional authorization hook checked fail-closed before issuing any DELETE. */
-  readonly assertRetentionAuthorized?: () => Promise<void>;
-  /** Authoritative legal-hold resolver executed inside the scoped DB transaction. */
-  readonly resolveAuthoritativeLegalHold?: (
+  /** Mandatory authorization hook checked fail-closed before issuing any DELETE. */
+  readonly assertRetentionAuthorized: () => Promise<void>;
+  /** Mandatory authoritative legal-hold resolver executed inside the scoped DB transaction. */
+  readonly resolveAuthoritativeLegalHold: (
     tx: ScopedTransaction,
   ) => Promise<boolean>;
-  /** Authoritative queue-drain verifier executed before issuing any DELETE. */
-  readonly verifyQueueDrained?: () => Promise<boolean>;
+  /** Mandatory authoritative queue-drain verifier executed before issuing any DELETE. */
+  readonly verifyQueueDrained: () => Promise<boolean>;
 }
 
 /**
@@ -277,30 +277,42 @@ export async function pruneExpiredWorkerReceipts(
   if (!options.installationId.trim()) {
     throw new AtomicWorkerEffectError("INVALID_EFFECT", "installationId is required");
   }
-  if (options.assertRetentionAuthorized) {
-    await options.assertRetentionAuthorized();
+  if (typeof options.assertRetentionAuthorized !== "function") {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative retention authorization verifier is required",
+    );
   }
-  if (options.verifyQueueDrained) {
-    const drained = await options.verifyQueueDrained();
-    if (!drained) {
-      throw new AtomicWorkerEffectError(
-        "INVALID_EFFECT",
-        "authoritative queue drain check failed before receipt pruning",
-      );
-    }
+  if (typeof options.verifyQueueDrained !== "function") {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative queue drain verifier is required",
+    );
+  }
+  if (typeof options.resolveAuthoritativeLegalHold !== "function") {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative legal-hold resolver is required",
+    );
+  }
+  await options.assertRetentionAuthorized();
+  const drained = await options.verifyQueueDrained();
+  if (!drained) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative queue drain check failed before receipt pruning",
+    );
   }
   const now = options.now ?? new Date();
   const cutoff = new Date(now.getTime() - options.retentionDays * 86_400_000);
   const cutoffIso = cutoff.toISOString();
   const deletedCount = await options.unitOfWork.run(options.scope, async (tx) => {
-    if (options.resolveAuthoritativeLegalHold) {
-      const held = await options.resolveAuthoritativeLegalHold(tx);
-      if (held) {
-        throw new AtomicWorkerEffectError(
-          "INVALID_EFFECT",
-          "cannot prune worker effect receipts while authoritative legal hold is active",
-        );
-      }
+    const held = await options.resolveAuthoritativeLegalHold(tx);
+    if (held) {
+      throw new AtomicWorkerEffectError(
+        "INVALID_EFFECT",
+        "cannot prune worker effect receipts while authoritative legal hold is active",
+      );
     }
     const result = await tx.query<{ readonly nonce: string }>(
       [

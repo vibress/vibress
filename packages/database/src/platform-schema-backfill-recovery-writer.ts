@@ -1070,6 +1070,9 @@ export async function reconcileUncertainBackfillCommit(
   if (xactStatus === "in progress") {
     throw new Error("M03_BACKFILL_COMMIT_STILL_IN_FLIGHT");
   }
+  if (xactStatus !== "committed" && xactStatus !== "aborted") {
+    throw new Error(`M03_BACKFILL_COMMIT_XACT_INDETERMINATE:${String(xactStatus)}`);
+  }
 
   const observedDigest = computeBackfillRowsDigest(observed.rows);
   if (receiptRow) {

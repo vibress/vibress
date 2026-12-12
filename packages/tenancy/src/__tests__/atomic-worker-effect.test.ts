@@ -280,6 +280,9 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
         retentionDays: 1,
         maxEnvelopeAgeSeconds: 86_400,
         legalHold: false,
+        assertRetentionAuthorized: async () => undefined,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => false,
       }),
     ).rejects.toThrow(/maxEnvelopeAgeSeconds/);
 
@@ -292,6 +295,9 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
         legalHold: false,
         requireQueueDrained: true,
         queueDrainedConfirmed: false,
+        assertRetentionAuthorized: async () => undefined,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => false,
       }),
     ).rejects.toThrow(/queue drain/);
 
@@ -304,6 +310,8 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
         legalHold: false,
         requireQueueDrained: true,
         queueDrainedConfirmed: true,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => false,
         assertRetentionAuthorized: async () => {
           throw new Error("retention not authorized");
         },
@@ -319,6 +327,8 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
         legalHold: false,
         requireQueueDrained: true,
         queueDrainedConfirmed: true,
+        assertRetentionAuthorized: async () => undefined,
+        resolveAuthoritativeLegalHold: async () => false,
         verifyQueueDrained: async () => false,
       }),
     ).rejects.toThrow(/queue drain/);
@@ -332,6 +342,8 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
         legalHold: false,
         requireQueueDrained: true,
         queueDrainedConfirmed: true,
+        assertRetentionAuthorized: async () => undefined,
+        verifyQueueDrained: async () => true,
         resolveAuthoritativeLegalHold: async () => true,
       }),
     ).rejects.toThrow(/legal hold/);
