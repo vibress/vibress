@@ -45,6 +45,8 @@ describe("OutboxDispatcherWorker graceful drain & recovery fence", () => {
       markPublished,
       markFailed: vi.fn(async () => undefined),
       reclaimStaleClaims: vi.fn(async () => 0),
+      listQuarantined: vi.fn(async () => []),
+      requeueQuarantined: vi.fn(async () => null),
       purge: vi.fn(async () => undefined),
     };
 
@@ -83,6 +85,8 @@ describe("OutboxDispatcherWorker graceful drain & recovery fence", () => {
       markPublished: vi.fn(async () => undefined),
       markFailed: vi.fn(async () => undefined),
       reclaimStaleClaims: vi.fn(async () => 0),
+      listQuarantined: vi.fn(async () => []),
+      requeueQuarantined: vi.fn(async () => null),
       purge: vi.fn(async () => undefined),
     };
 

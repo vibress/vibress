@@ -921,7 +921,7 @@ export async function executeBackfillRecoveryRepair(
   await input.operatorClient.query("BEGIN ISOLATION LEVEL READ COMMITTED");
   try {
     await input.operatorClient.query("SELECT set_config('vibress.installation_id', $1, true)", [plan.installationId]);
-    await input.operatorClient.query(
+    const activatedRow = await input.operatorClient.query(
       `UPDATE public.platform_schema_backfill_recovery_epochs
           SET epoch_id = $2::uuid,
               proof_digest = $3,
@@ -939,6 +939,9 @@ export async function executeBackfillRecoveryRepair(
         WHERE installation_id = $1 AND protocol_state = 'COMMIT_RECONCILIATION'`,
       [plan.installationId, freshEpoch, proofDigest],
     );
+    if (activatedRow.rowCount !== 1) {
+      fail("REPAIR_EPOCH_ACTIVATION_ROWCOUNT");
+    }
     await input.operatorClient.query("COMMIT");
   } catch (error) {
     await input.operatorClient.query("ROLLBACK").catch(() => undefined);
@@ -950,6 +953,373 @@ export async function executeBackfillRecoveryRepair(
     correctiveTransactionId,
     commitLsn,
     freshEpoch,
+    authorityState,
+    ledgerSequence: committedLedger.sequence,
+    ledgerHead: committedLedger.head,
+  };
+}
+
+export interface ReconcileUncertainBackfillCommitInput {
+  readonly operatorClient: ClientBase;
+  readonly authority: ObjectStoreRecoveryAuthority;
+  readonly ledger: ExternalBackfillLedger;
+  readonly operationId: string;
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly expectedEpoch: string;
+  readonly observeTargetState: (tx: ClientBase, rowIds: readonly string[]) => Promise<TargetRowObservation>;
+}
+
+export interface ReconcileUncertainBackfillCommitResult {
+  readonly status: "SETTLED_COMMITTED" | "SETTLED_ROLLED_BACK";
+  readonly operationId: string;
+  readonly ledgerSequence: number;
+  readonly ledgerHead: string;
+}
+
+/**
+ * Executable uncertain-COMMIT reconciliation for an ADMITTED BACKFILL operation
+ * whose PostgreSQL COMMIT acknowledgment was lost or process crashed pre-settlement.
+ * Inspects PostgreSQL receipt + target rows under REPEATABLE READ and deterministically
+ * settles the external ledger to COMMITTED or ROLLED_BACK.
+ */
+export async function reconcileUncertainBackfillCommit(
+  input: ReconcileUncertainBackfillCommitInput,
+): Promise<ReconcileUncertainBackfillCommitResult> {
+  if (!UUID.test(input.operationId) || !UUID.test(input.expectedEpoch)) {
+    fail("INVALID_OPERATION_IDENTIFIERS");
+  }
+  const authorityState = await input.authority.recoveryState();
+  if (authorityState.revoked || authorityState.state !== "ACTIVE" || authorityState.activeEpoch !== input.expectedEpoch) {
+    fail("RECOVERY_AUTHORITY_NOT_ACTIVE");
+  }
+  await verifyEnrolledOperator(input.operatorClient, input.installationId);
+
+  const snapshot = await input.ledger.snapshot();
+  const entry = snapshot.operations.find((op) => op.admission.operationId === input.operationId);
+  if (!entry) {
+    fail("UNCERTAIN_OPERATION_NOT_FOUND");
+  }
+  if (entry.outcome === "COMMITTED") {
+    return {
+      status: "SETTLED_COMMITTED",
+      operationId: input.operationId,
+      ledgerSequence: snapshot.sequence,
+      ledgerHead: snapshot.head,
+    };
+  }
+  if (entry.outcome === "ROLLED_BACK") {
+    return {
+      status: "SETTLED_ROLLED_BACK",
+      operationId: input.operationId,
+      ledgerSequence: snapshot.sequence,
+      ledgerHead: snapshot.head,
+    };
+  }
+
+  const { admission } = entry;
+  await input.operatorClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  let receiptRow: {
+    operation_id: string;
+    plan_digest: string;
+    expected_rows_digest: string;
+    receipt_digest: string;
+    progress_digest: string;
+    transaction_id: string;
+    commit_lsn: string;
+  } | undefined;
+  let observed: TargetRowObservation;
+  let observedLsn: string;
+  try {
+    await input.operatorClient.query(
+      "SELECT set_config('vibress.application_id', $1, true), set_config('vibress.tenant_id', $2, true), set_config('vibress.installation_id', $3, true)",
+      [input.applicationId, admission.tenantId, input.installationId],
+    );
+    const opRes = await input.operatorClient.query<{
+      operation_id: string;
+      plan_digest: string;
+      expected_rows_digest: string;
+      receipt_digest: string;
+      progress_digest: string;
+      transaction_id: string;
+      commit_lsn: string;
+    }>(
+      `SELECT operation_id::text, plan_digest, expected_rows_digest, receipt_digest,
+              progress_digest, transaction_id::text, commit_lsn::text
+         FROM public.platform_schema_backfill_operations
+        WHERE installation_id = $1 AND operation_id = $2::uuid`,
+      [input.installationId, input.operationId],
+    );
+    receiptRow = opRes.rows[0];
+    observed = await input.observeTargetState(input.operatorClient, admission.rowIds);
+    observedLsn =
+      (await input.operatorClient.query<{ lsn: string }>("SELECT pg_catalog.pg_current_wal_lsn()::text AS lsn")).rows[0]
+        ?.lsn ?? "0/0";
+    await input.operatorClient.query("COMMIT");
+  } catch (error) {
+    await input.operatorClient.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+
+  const observedDigest = computeBackfillRowsDigest(observed.rows);
+  if (receiptRow) {
+    if (
+      receiptRow.plan_digest !== admission.planDigest ||
+      receiptRow.transaction_id !== admission.transactionId ||
+      receiptRow.expected_rows_digest !== admission.expectedRowsDigest ||
+      receiptRow.receipt_digest !== admission.expectedReceiptDigest ||
+      receiptRow.progress_digest !== admission.expectedProgressDigest ||
+      observedDigest !== admission.expectedRowsDigest ||
+      observed.unchangedDataDigest !== admission.unchangedDataDigest
+    ) {
+      throw new Error("M03_BACKFILL_RECONCILE_DIVERGENCE:COMMITTED_RECEIPT_MISMATCH");
+    }
+    const settled = await input.ledger.commit(input.operationId, {
+      transactionId: receiptRow.transaction_id,
+      commitLsn: receiptRow.commit_lsn,
+      committedAt: new Date().toISOString(),
+      rowsDigest: admission.expectedRowsDigest,
+      receiptDigest: admission.expectedReceiptDigest,
+      progressDigest: admission.expectedProgressDigest,
+    });
+    return {
+      status: "SETTLED_COMMITTED",
+      operationId: input.operationId,
+      ledgerSequence: settled.sequence,
+      ledgerHead: settled.head,
+    };
+  }
+
+  if (
+    observedDigest !== admission.beforeRowsDigest ||
+    observed.unchangedDataDigest !== admission.unchangedDataDigest
+  ) {
+    throw new Error("M03_BACKFILL_RECONCILE_DIVERGENCE:ABSENT_RECEIPT_BUT_ROWS_MUTATED");
+  }
+  const evidenceDigest = sha256(
+    stable([
+      "VIBRESS-M03-BACKFILL-ROLLBACK-EVIDENCE-V1",
+      input.operationId,
+      admission.transactionId,
+      observedLsn,
+      observedDigest,
+      observed.unchangedDataDigest,
+    ]),
+  );
+  const rolledBack = await input.ledger.rollback(input.operationId, evidenceDigest);
+  return {
+    status: "SETTLED_ROLLED_BACK",
+    operationId: input.operationId,
+    ledgerSequence: rolledBack.sequence,
+    ledgerHead: rolledBack.head,
+  };
+}
+
+export interface ReconcileRepairCommitInput {
+  readonly operatorClient: ClientBase;
+  readonly authority: ObjectStoreRecoveryAuthority;
+  readonly ledger: ExternalBackfillLedger;
+  readonly proof: SignedRecoveryProof;
+  readonly identity: RecoveryDatabaseIdentity;
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly repairOperationId: string;
+}
+
+/**
+ * Crash-recovery reconciliation for a RECOVERY_REPAIR stuck in `COMMIT_RECONCILIATION`
+ * after the DB repair transaction committed (or rolled back) prior to completing
+ * external ledger settlement, authority activation, and DB `ACTIVE` transition.
+ */
+export async function reconcileRepairCommitReconciliation(
+  input: ReconcileRepairCommitInput,
+): Promise<BackfillRecoveryRepairResult> {
+  if (!UUID.test(input.repairOperationId)) {
+    fail("INVALID_OPERATION_IDENTIFIERS");
+  }
+  await verifyEnrolledOperator(input.operatorClient, input.installationId);
+
+  await input.operatorClient.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  let epochState: {
+    epoch_id: string;
+    protocol_state: string;
+    pending_repair_operation_id: string | null;
+    pending_fresh_epoch: string | null;
+    pending_proof_digest: string | null;
+    pending_repair_plan_digest: string | null;
+    pending_repair_admission_digest: string | null;
+    pending_approval_id: string | null;
+    pending_transaction_id: string | null;
+  } | undefined;
+  let repairReceipt: {
+    source_operation_id: string;
+    plan_digest: string;
+    approval_id: string;
+    expected_rows_digest: string;
+    receipt_digest: string;
+    progress_digest: string;
+    fresh_epoch: string;
+    previous_epoch: string;
+    transaction_id: string;
+    commit_lsn: string;
+  } | undefined;
+  try {
+    await input.operatorClient.query(
+      "SELECT set_config('vibress.application_id', $1, true), set_config('vibress.installation_id', $2, true)",
+      [input.applicationId, input.installationId],
+    );
+    epochState = (
+      await input.operatorClient.query<{
+        epoch_id: string;
+        protocol_state: string;
+        pending_repair_operation_id: string | null;
+        pending_fresh_epoch: string | null;
+        pending_proof_digest: string | null;
+        pending_repair_plan_digest: string | null;
+        pending_repair_admission_digest: string | null;
+        pending_approval_id: string | null;
+        pending_transaction_id: string | null;
+      }>(
+        `SELECT epoch_id::text, protocol_state, pending_repair_operation_id::text,
+                pending_fresh_epoch::text, pending_proof_digest, pending_repair_plan_digest,
+                pending_repair_admission_digest, pending_approval_id::text, pending_transaction_id::text
+           FROM public.platform_schema_backfill_recovery_epochs
+          WHERE installation_id = $1`,
+        [input.installationId],
+      )
+    ).rows[0];
+    repairReceipt = (
+      await input.operatorClient.query<{
+        source_operation_id: string;
+        plan_digest: string;
+        approval_id: string;
+        expected_rows_digest: string;
+        receipt_digest: string;
+        progress_digest: string;
+        fresh_epoch: string;
+        previous_epoch: string;
+        transaction_id: string;
+        commit_lsn: string;
+      }>(
+        `SELECT source_operation_id::text, plan_digest, approval_id::text, expected_rows_digest,
+                receipt_digest, progress_digest, fresh_epoch::text, previous_epoch::text,
+                transaction_id::text, commit_lsn::text
+           FROM public.platform_schema_backfill_operations
+          WHERE installation_id = $1 AND operation_id = $2::uuid AND kind = 'RECOVERY_REPAIR'`,
+        [input.installationId, input.repairOperationId],
+      )
+    ).rows[0];
+    await input.operatorClient.query("COMMIT");
+  } catch (error) {
+    await input.operatorClient.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+
+  if (
+    !epochState ||
+    epochState.protocol_state !== "COMMIT_RECONCILIATION" ||
+    epochState.pending_repair_operation_id !== input.repairOperationId ||
+    !repairReceipt
+  ) {
+    throw new Error("M03_BACKFILL_RECONCILE_DIVERGENCE:REPAIR_NOT_COMMITTED_IN_DB");
+  }
+
+  const proofDigest = sha256(stable(["VIBRESS-M03-RECOVERY-PROOF-V1", input.proof]));
+  if (
+    epochState.pending_proof_digest !== proofDigest ||
+    epochState.pending_fresh_epoch !== repairReceipt.fresh_epoch ||
+    epochState.pending_repair_plan_digest !== repairReceipt.plan_digest ||
+    epochState.pending_approval_id !== repairReceipt.approval_id ||
+    epochState.pending_transaction_id !== repairReceipt.transaction_id ||
+    !epochState.pending_repair_admission_digest
+  ) {
+    throw new Error("M03_BACKFILL_RECONCILE_DIVERGENCE:REPAIR_EPOCH_METADATA_MISMATCH");
+  }
+
+  const committedLedger = await input.ledger.commitRepair(input.repairOperationId, {
+    correctiveTransactionId: repairReceipt.transaction_id,
+    commitLsn: repairReceipt.commit_lsn,
+    committedAt: new Date().toISOString(),
+    rowsDigest: repairReceipt.expected_rows_digest,
+    receiptDigest: repairReceipt.receipt_digest,
+    progressDigest: repairReceipt.progress_digest,
+  });
+
+  const databaseJournalDigest = computeBackfillDatabaseJournalDigest({
+    installationId: input.installationId,
+    operationId: input.repairOperationId,
+    sourceOperationId: repairReceipt.source_operation_id,
+    kind: "RECOVERY_REPAIR",
+    transactionId: repairReceipt.transaction_id,
+    commitLsn: repairReceipt.commit_lsn,
+    rowsDigest: repairReceipt.expected_rows_digest,
+    receiptDigest: repairReceipt.receipt_digest,
+    progressDigest: repairReceipt.progress_digest,
+    previousEpoch: repairReceipt.previous_epoch,
+    freshEpoch: repairReceipt.fresh_epoch,
+  });
+
+  const currentAuthority = await input.authority.recoveryState();
+  const authorityState =
+    currentAuthority.state === "ACTIVE" && currentAuthority.activeEpoch === repairReceipt.fresh_epoch
+      ? currentAuthority
+      : await input.authority.activateAfterReconciliation(input.proof, {
+          version: 1,
+          identity: input.identity,
+          sourceOperationId: repairReceipt.source_operation_id,
+          repairOperationId: input.repairOperationId,
+          transactionId: repairReceipt.transaction_id,
+          planDigest: repairReceipt.plan_digest,
+          rowsDigest: repairReceipt.expected_rows_digest,
+          receiptDigest: repairReceipt.receipt_digest,
+          progressDigest: repairReceipt.progress_digest,
+          approvalId: repairReceipt.approval_id,
+          repairAdmissionDigest: epochState.pending_repair_admission_digest,
+          ledger: {
+            ledgerId: committedLedger.scope.ledgerId,
+            sequence: committedLedger.sequence,
+            head: committedLedger.head,
+            operationId: input.repairOperationId,
+            outcome: "COMMITTED",
+          },
+          databaseJournalDigest,
+        });
+
+  await input.operatorClient.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+  try {
+    await input.operatorClient.query("SELECT set_config('vibress.installation_id', $1, true)", [input.installationId]);
+    const activatedRow = await input.operatorClient.query(
+      `UPDATE public.platform_schema_backfill_recovery_epochs
+          SET epoch_id = $2::uuid,
+              proof_digest = $3,
+              protocol_state = 'ACTIVE',
+              pending_operation_id = NULL,
+              pending_repair_operation_id = NULL,
+              pending_fresh_epoch = NULL,
+              pending_proof_digest = NULL,
+              pending_source_plan_digest = NULL,
+              pending_repair_plan_digest = NULL,
+              pending_repair_admission_digest = NULL,
+              pending_approval_id = NULL,
+              pending_transaction_id = NULL,
+              updated_at = clock_timestamp()
+        WHERE installation_id = $1 AND protocol_state = 'COMMIT_RECONCILIATION'`,
+      [input.installationId, repairReceipt.fresh_epoch, proofDigest],
+    );
+    if (activatedRow.rowCount !== 1) {
+      fail("REPAIR_EPOCH_ACTIVATION_ROWCOUNT");
+    }
+    await input.operatorClient.query("COMMIT");
+  } catch (error) {
+    await input.operatorClient.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+
+  return {
+    repairOperationId: input.repairOperationId,
+    correctiveTransactionId: repairReceipt.transaction_id,
+    commitLsn: repairReceipt.commit_lsn,
+    freshEpoch: repairReceipt.fresh_epoch,
     authorityState,
     ledgerSequence: committedLedger.sequence,
     ledgerHead: committedLedger.head,

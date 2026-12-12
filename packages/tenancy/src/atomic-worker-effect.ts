@@ -217,11 +217,21 @@ export interface PruneWorkerReceiptsOptions {
   readonly retentionDays: number;
   readonly legalHold: boolean;
   readonly now?: Date;
+  /** Maximum signing-envelope acceptance window in seconds (default 300). Retention must exceed this window. */
+  readonly maxEnvelopeAgeSeconds?: number;
+  /** When true, caller must explicitly confirm queue drain before receipt pruning is permitted. */
+  readonly requireQueueDrained?: boolean;
+  /** Explicit queue-drain confirmation required when `requireQueueDrained` is true. */
+  readonly queueDrainedConfirmed?: boolean;
+  /** Optional authorization hook checked fail-closed before issuing any DELETE. */
+  readonly assertRetentionAuthorized?: () => Promise<void>;
 }
 
 /**
  * Bounded retention pruning for expired worker receipts.
- * Fails closed if legalHold is active or retentionDays < 1.
+ * Fails closed if legalHold is active, retentionDays < 1, retention window does
+ * not exceed the envelope replay window, queue drain is unconfirmed, or
+ * retention authorization rejects.
  */
 export async function pruneExpiredWorkerReceipts(
   options: PruneWorkerReceiptsOptions,
@@ -239,8 +249,30 @@ export async function pruneExpiredWorkerReceipts(
       "retentionDays must be an integer >= 1",
     );
   }
+  const maxEnvelopeAgeSeconds = options.maxEnvelopeAgeSeconds ?? 300;
+  if (!Number.isFinite(maxEnvelopeAgeSeconds) || maxEnvelopeAgeSeconds < 0) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "maxEnvelopeAgeSeconds must be a non-negative number",
+    );
+  }
+  if (options.retentionDays * 86_400 <= maxEnvelopeAgeSeconds) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "retentionDays must exceed maxEnvelopeAgeSeconds replay window",
+    );
+  }
+  if (options.requireQueueDrained && options.queueDrainedConfirmed !== true) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "cannot prune worker receipts before queue drain is confirmed",
+    );
+  }
   if (!options.installationId.trim()) {
     throw new AtomicWorkerEffectError("INVALID_EFFECT", "installationId is required");
+  }
+  if (options.assertRetentionAuthorized) {
+    await options.assertRetentionAuthorized();
   }
   const now = options.now ?? new Date();
   const cutoff = new Date(now.getTime() - options.retentionDays * 86_400_000);

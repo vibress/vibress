@@ -128,7 +128,7 @@ function sha(value: string | Buffer): string { return createHash("sha256").updat
 function validTransactionId(value: unknown): boolean { return typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn; }
 function scopeValid(scope: ExternalBackfillLedgerScope): boolean {
   return UUID.test(scope.ledgerId) && /^[a-z][a-z0-9_-]{1,62}$/.test(scope.installationId) &&
-    /^[a-z][a-z0-9_-]{1,62}$/.test(scope.applicationId) && /^vibress_s03_[a-z0-9_]+$/.test(scope.databaseName) &&
+    /^[a-z][a-z0-9_-]{1,62}$/.test(scope.applicationId) && /^[a-zA-Z_][a-zA-Z0-9_-]{0,62}$/.test(scope.databaseName) &&
     /^\d{1,20}$/.test(scope.systemIdentifier) && UUID.test(scope.epoch);
 }
 function headMessage(head: LedgerHead): Buffer { return Buffer.from(stable(["VIBRESS-EXTERNAL-BACKFILL-HEAD-V1", head])); }
@@ -333,6 +333,19 @@ export class ExternalBackfillLedger {
     if (operation.outcome === "COMMITTED" && stable(operation.commit) === stable(commit)) return snapshot;
     if (operation.outcome !== "ADMITTED") return fail("COMMIT_BINDING");
     const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_COMMITTED", previous: snapshot.head, operationId, commit };
+    await this.append(snapshot, event);
+    return this.snapshot();
+  }
+
+  async rollback(operationId: string, evidenceDigest: string): Promise<ExternalBackfillLedgerSnapshot> {
+    const snapshot = await this.snapshot();
+    if (snapshot.revoked) return fail("REVOKED");
+    if (!SHA256.test(evidenceDigest)) return fail("ROLLBACK_BINDING");
+    const operation = snapshot.operations.find(item => item.admission.operationId === operationId);
+    if (!operation) return fail("ROLLBACK_BINDING");
+    if (operation.outcome === "ROLLED_BACK" && operation.rollbackEvidenceDigest === evidenceDigest) return snapshot;
+    if (operation.outcome !== "ADMITTED") return fail("ROLLBACK_BINDING");
+    const event: LedgerEvent = { version: 1, sequence: snapshot.sequence + 1, type: "BACKFILL_ROLLED_BACK", previous: snapshot.head, operationId, evidenceDigest };
     await this.append(snapshot, event);
     return this.snapshot();
   }

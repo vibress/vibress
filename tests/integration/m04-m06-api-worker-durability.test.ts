@@ -524,6 +524,8 @@ describeDurability("M04 + M06 API/Worker durability and uncertain-COMMIT reconci
       },
       markFailed: async () => undefined,
       reclaimStaleClaims: async () => 0,
+      listQuarantined: async () => [],
+      requeueQuarantined: async () => null,
       purge: async () => undefined,
     };
 

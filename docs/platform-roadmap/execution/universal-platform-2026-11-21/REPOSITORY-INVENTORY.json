@@ -48,8 +48,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 93,
-      "sourceImportCount": 612,
+      "sourceFileCount": 94,
+      "sourceImportCount": 617,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -140,7 +140,7 @@
         "preview"
       ],
       "sourceFileCount": 18,
-      "sourceImportCount": 62,
+      "sourceImportCount": 63,
       "dependencies": []
     },
     {
@@ -177,8 +177,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 17,
-      "sourceImportCount": 86,
+      "sourceFileCount": 18,
+      "sourceImportCount": 88,
       "dependencies": [
         "@vibress/analytics",
         "@vibress/api-contracts",
@@ -2266,6 +2266,7 @@
       "apps/worker/src/processors/platform-action-worker.ts",
       "apps/worker/src/processors/plugin-event-worker.ts",
       "apps/worker/src/processors/plugin-receipt-metrics.ts",
+      "apps/worker/src/processors/rolling-upgrade-guard.ts",
       "apps/worker/src/processors/search-content-source.ts",
       "apps/worker/src/processors/search-indexer-worker.ts",
       "apps/worker/src/processors/trace-helper.ts",

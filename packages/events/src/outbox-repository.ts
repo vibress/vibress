@@ -34,6 +34,13 @@ export interface OutboxRepository {
     staleAfterMs: number;
     now?: Date;
   }): Promise<number>;
+  /** Lists quarantined/failed outbox events ordered newest first (limit clamped 1..100). */
+  listQuarantined(opts?: { limit?: number }): Promise<OutboxEventRow[]>;
+  /** Operator-initiated bounded replay of a quarantined outbox event. */
+  requeueQuarantined(
+    id: string,
+    opts: { actor: string; reason: string },
+  ): Promise<OutboxEventRow | null>;
   /** Deletes rows whose fate was decided long ago (retention). */
   purge(opts: { publishedBefore: Date; failedBefore: Date }): Promise<void>;
 }
@@ -128,10 +135,56 @@ export class DrizzleOutboxRepository implements OutboxRepository {
         attempts = attempts + 1,
         last_error = ${error.slice(0, 500)},
         status = CASE WHEN attempts + 1 >= ${maxAttempts} THEN 'failed' ELSE 'pending' END,
+        quarantined_at = CASE WHEN attempts + 1 >= ${maxAttempts} THEN COALESCE(quarantined_at, now()) ELSE quarantined_at END,
+        poison_reason = CASE WHEN attempts + 1 >= ${maxAttempts} THEN ${error.slice(0, 1000)} ELSE poison_reason END,
         available_after = CASE WHEN attempts + 1 >= ${maxAttempts} THEN available_after ELSE now() + make_interval(secs => (1 << (attempts + 1))) END,
         updated_at = now()
       WHERE id = ${id}
     `);
+  }
+
+  async listQuarantined(opts: { limit?: number } = {}): Promise<OutboxEventRow[]> {
+    const db = this.db();
+    const rawLimit = opts.limit ?? 50;
+    const limit = Math.max(1, Math.min(100, Math.trunc(rawLimit)));
+    const result = await db.execute(sql`
+      SELECT * FROM ${outboxEvents}
+      WHERE status = 'failed' OR quarantined_at IS NOT NULL
+      ORDER BY quarantined_at DESC NULLS LAST, updated_at DESC
+      LIMIT ${limit}
+    `);
+    return mapRows(result.rows);
+  }
+
+  async requeueQuarantined(
+    id: string,
+    opts: { actor: string; reason: string },
+  ): Promise<OutboxEventRow | null> {
+    const actor = opts.actor?.trim();
+    const reason = opts.reason?.trim();
+    if (!id?.trim() || !actor) {
+      throw new Error("REQUEUE_ACTOR_REQUIRED");
+    }
+    if (!reason || reason.length < 3) {
+      throw new Error("REQUEUE_REASON_REQUIRED");
+    }
+    const db = this.db();
+    const result = await db.execute(sql`
+      UPDATE ${outboxEvents}
+      SET
+        status = 'pending',
+        attempts = 0,
+        last_error = NULL,
+        quarantined_at = NULL,
+        poison_reason = NULL,
+        lease_owner = NULL,
+        available_after = now(),
+        updated_at = now()
+      WHERE id = ${id}
+        AND (status = 'failed' OR quarantined_at IS NOT NULL)
+      RETURNING *
+    `);
+    return mapRows(result.rows)[0] ?? null;
   }
 
   async reclaimStaleClaims(

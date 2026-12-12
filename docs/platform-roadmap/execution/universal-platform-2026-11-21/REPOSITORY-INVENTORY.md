@@ -106,7 +106,7 @@
 
 ## Worker surfaces
 
-- Processors: 12
+- Processors: 13
 - Queues: 1
 
 ## Reference application

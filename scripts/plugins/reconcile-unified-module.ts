@@ -21,6 +21,34 @@ function requireEnv(name: string): string {
   return value;
 }
 
+function resolveExplicitActor(args: readonly string[]): {
+  actor: string;
+  positional: string[];
+} {
+  const positional: string[] = [];
+  let flagActor = "";
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--actor") {
+      const next = args[i + 1]?.trim();
+      if (!next) throw new Error("MISSING_OPERATOR_ACTOR");
+      flagActor = next;
+      i += 1;
+    } else if (arg.startsWith("--actor=")) {
+      const next = arg.slice("--actor=".length).trim();
+      if (!next) throw new Error("MISSING_OPERATOR_ACTOR");
+      flagActor = next;
+    } else {
+      positional.push(arg);
+    }
+  }
+  const actor = flagActor || process.env.VIBRESS_OPERATOR_ACTOR?.trim() || "";
+  if (!actor) {
+    throw new Error("EXPLICIT_OPERATOR_ACTOR_REQUIRED: pass --actor <id> or set VIBRESS_OPERATOR_ACTOR");
+  }
+  return { actor, positional };
+}
+
 function deploymentConfig() {
   return {
     application: VIBRESS_CORE_APPLICATION,
@@ -31,7 +59,14 @@ function deploymentConfig() {
 }
 
 async function main() {
-  const [command, ...args] = process.argv.slice(2);
+  const [command, ...rawArgs] = process.argv.slice(2);
+  const { actor, positional: args } =
+    command === "rollout-start" ||
+    command === "rollout-complete" ||
+    command === "rollout-abort" ||
+    command === "retire"
+      ? resolveExplicitActor(rawArgs)
+      : { actor: "", positional: rawArgs };
   const pool = getDbPool();
   const repo = new UnifiedModuleReleaseRepository(pool);
   try {
@@ -71,7 +106,7 @@ async function main() {
         fromLockfileSha256,
         toLockfileSha256,
         ttlSeconds: ttlRaw ? Number(ttlRaw) : undefined,
-        startedBy: process.env.USER ?? "operator",
+        startedBy: actor,
       });
       process.stdout.write(JSON.stringify({ ok: true, command, id }) + "\n");
       return;
@@ -82,7 +117,7 @@ async function main() {
       await repo.closeRolloutWindow(
         id,
         command === "rollout-complete" ? "completed" : "aborted",
-        process.env.USER ?? "operator",
+        actor,
       );
       process.stdout.write(JSON.stringify({ ok: true, command, id }) + "\n");
       return;
@@ -90,7 +125,7 @@ async function main() {
     if (command === "retire") {
       const [pluginId] = args;
       if (!pluginId) throw new Error("USAGE_RETIRE");
-      await repo.retireInstallationBinding(pluginId, deploymentConfig(), process.env.USER ?? "operator");
+      await repo.retireInstallationBinding(pluginId, deploymentConfig(), actor);
       process.stdout.write(JSON.stringify({ ok: true, command, pluginId }) + "\n");
       return;
     }

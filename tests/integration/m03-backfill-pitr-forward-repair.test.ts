@@ -15,6 +15,7 @@ import {
   executeBackfillRecoveryRepair,
   executeTransactionalBackfill,
   planBackfillRecovery,
+  reconcileUncertainBackfillCommit,
   runMigrations,
   signRestoreControllerRecord,
 } from "../../packages/database/src/index";
@@ -781,6 +782,22 @@ recovery_target_action = 'promote'
       expect(admittedOp).toBeDefined();
       expect(admittedOp?.outcome).toBe("ADMITTED");
       await proxiedOp.end().catch(() => undefined);
+
+      // Executable uncertain-COMMIT reconciliation inspects PG16 receipt + target rows
+      // and settles the ADMITTED ledger operation to COMMITTED without re-executing.
+      const reconciled = await reconcileUncertainBackfillCommit({
+        operatorClient: opRestored,
+        authority,
+        ledger: ackDropLedger,
+        operationId: ackDropOpId,
+        installationId,
+        applicationId,
+        expectedEpoch: freshEpoch,
+        observeTargetState: (tx, ids) => observeTargetState(tx as Client, ids),
+      });
+      expect(reconciled.status).toBe("SETTLED_COMMITTED");
+      const snapAfterReconcile = await ackDropLedger.snapshot();
+      expect(snapAfterReconcile.operations.find(op => op.admission.operationId === ackDropOpId)?.outcome).toBe("COMMITTED");
     } finally {
       await proxy.close();
       if (prevDbUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = prevDbUrl;

@@ -121,7 +121,7 @@ function validRecord(raw: unknown, publicKey: KeyObject): raw is RestoreControll
     typeof record.issuedAt === "string" && Number.isFinite(Date.parse(record.issuedAt)) && Date.parse(record.issuedAt) <= now + 5_000 &&
     typeof record.expiresAt === "string" && Number.isFinite(Date.parse(record.expiresAt)) && Date.parse(record.expiresAt) > now && Date.parse(record.expiresAt) - Date.parse(record.issuedAt) <= 10 * 60_000 &&
     /^[a-z][a-z0-9_-]{1,62}$/.test(String(record.installationId)) && /^[a-z][a-z0-9_-]{1,62}$/.test(String(record.applicationId)) &&
-    /^vibress_s03_[a-z0-9_]+$/.test(String(record.databaseName)) && /^\d{1,10}$/.test(String(record.databaseOid)) && /^\d{1,20}$/.test(String(record.systemIdentifier)) &&
+    typeof record.databaseName === "string" && /^[a-zA-Z_][a-zA-Z0-9_-]{0,62}$/.test(record.databaseName) && /^\d{1,10}$/.test(String(record.databaseOid)) && /^\d{1,20}$/.test(String(record.systemIdentifier)) &&
     UUID.test(String(record.backupId)) && SHA256.test(String(record.backupManifestSha256)) && Number.isSafeInteger(record.backupTimeline) && Number(record.backupTimeline) > 0 &&
     typeof record.restoreTargetName === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(record.restoreTargetName) && LSN.test(String(record.restoreTargetLsn)) &&
     typeof record.restoreTargetTime === "string" && Number.isFinite(Date.parse(record.restoreTargetTime)) && Number.isSafeInteger(record.restoredTimeline) && Number(record.restoredTimeline) > 0 &&
