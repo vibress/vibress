@@ -13,16 +13,16 @@ export interface CommitAckDrop {
   readonly serverCommitObserved: Promise<void>;
   close(): Promise<void>;
 }
-export async function startCommitAckDropProxy(): Promise<CommitAckDrop> {
-  return startTransactionAckFaultProxy("COMMIT", "DROP");
+export async function startCommitAckDropProxy(dropOnOccurrence = 1): Promise<CommitAckDrop> {
+  return startTransactionAckFaultProxy("COMMIT", "DROP", dropOnOccurrence);
 }
 
 /** Test-only real PostgreSQL wire fault for transaction-control acknowledgments. */
-export async function startTransactionAckFaultProxy(command: "BEGIN" | "COMMIT", fault: "DROP" | "STALL"): Promise<CommitAckDrop> {
-  return startStatementAckFaultProxy(command, fault);
+export async function startTransactionAckFaultProxy(command: "BEGIN" | "COMMIT", fault: "DROP" | "STALL", dropOnOccurrence = 1): Promise<CommitAckDrop> {
+  return startStatementAckFaultProxy(command, fault, undefined, dropOnOccurrence);
 }
 
-export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | "ALTER TABLE" | "UPDATE" | "INSERT" | "ROLLBACK", fault: "DROP" | "STALL" | "OBSERVE", onObserved?:()=>void): Promise<CommitAckDrop> {
+export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | "ALTER TABLE" | "UPDATE" | "INSERT" | "ROLLBACK", fault: "DROP" | "STALL" | "OBSERVE", onObserved?:()=>void, dropOnOccurrence = 1): Promise<CommitAckDrop> {
   // Require an explicit loopback DB URL/port pair; never default to a local service.
   const upstreamPort = (() => {
     const raw = process.env.M03_FAULT_UPSTREAM_PORT;
@@ -56,6 +56,7 @@ export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | 
     let armed = false;
     let held = Buffer.alloc(0);
     let seenCommit = false;
+    let commitOccurrences = 0;
     let stalled = false;
     let tail = Buffer.alloc(0);
     downstream.on("data", (bytes: Buffer) => {
@@ -91,8 +92,14 @@ export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | 
         const frame = held.subarray(0, size + 1);
         held = held.subarray(size + 1);
         if (frame[0] === 0x43 && frame.subarray(5).toString("utf8").startsWith(command)) {
-          // Received PostgreSQL CommandComplete for COMMIT. Never deliver
-          // this acknowledgment to the application client.
+          commitOccurrences += 1;
+          if (commitOccurrences < dropOnOccurrence) {
+            armed = false;
+            if (!downstream.destroyed) downstream.write(frame);
+            continue;
+          }
+          // Received PostgreSQL CommandComplete for target COMMIT occurrence.
+          // Never deliver this acknowledgment to the application client.
           seenCommit = true;
           resolveCommit?.();
           onObserved?.();

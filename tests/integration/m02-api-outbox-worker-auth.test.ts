@@ -492,6 +492,31 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
       [fixture.installationId, fixture.applicationId, fixture.tenantA],
     );
 
+    // Cross-tenant negative control: even with GRANT DELETE on the retention role,
+    // 0078's FOR DELETE RLS policy MUST deny deleting tenantB's receipt when scoped to tenantA.
+    const tenantBNonce = `nonce-tenantb-keep-${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO platform_worker_effect_receipts
+         (installation_id, application_id, tenant_id, nonce, principal_id, job_type, schema_revision, payload_digest, recorded_at)
+       VALUES ($1, $2, $3, $4, $5, 'crm.record.sync', '1', $6, NOW() - INTERVAL '45 days')`,
+      [fixture.installationId, fixture.applicationId, fixture.tenantB, tenantBNonce, fixture.principalId, "a".repeat(64)],
+    );
+    const crossTenantDeleted = await unitOfWork.run(scope, async (tx) => {
+      const res = await tx.query<{ nonce: string }>(
+        `DELETE FROM platform_worker_effect_receipts
+          WHERE installation_id = $1 AND application_id = $2 AND tenant_id = $3 AND nonce = $4
+          RETURNING nonce`,
+        [fixture.installationId, fixture.applicationId, fixture.tenantB, tenantBNonce],
+      );
+      return res.rows.length;
+    });
+    expect(crossTenantDeleted).toBe(0);
+    const tenantBStillPresent = await pool.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM platform_worker_effect_receipts WHERE installation_id = $1 AND tenant_id = $2 AND nonce = $3`,
+      [fixture.installationId, fixture.tenantB, tenantBNonce],
+    );
+    expect(tenantBStillPresent.rows[0]?.count).toBe(1);
+
     // Migration 0078 enforces scoped FOR DELETE RLS (installation_id + application_id + tenant_id)
     // without granting DELETE to PUBLIC or normal runtime roles.
     const pruned = await pruneExpiredWorkerReceipts({
@@ -502,5 +527,10 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
       legalHold: false,
     });
     expect(pruned.deletedCount).toBeGreaterThanOrEqual(1);
+    const tenantBAfterPrune = await pool.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM platform_worker_effect_receipts WHERE installation_id = $1 AND tenant_id = $2 AND nonce = $3`,
+      [fixture.installationId, fixture.tenantB, tenantBNonce],
+    );
+    expect(tenantBAfterPrune.rows[0]?.count).toBe(1);
   });
 });

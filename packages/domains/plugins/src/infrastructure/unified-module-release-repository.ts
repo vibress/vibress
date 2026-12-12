@@ -214,7 +214,7 @@ export class UnifiedModuleReleaseRepository {
         ...deployment,
         client,
       });
-      let activeRollout = deployment.rolloutWindow;
+      const activeRollout = deployment.rolloutWindow;
       if (activeRollout) {
         const rolloutLock = await client.query<{
           id: string;

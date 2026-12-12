@@ -1,4 +1,4 @@
--- Placeholder additive migration 0075 (final slot to be confirmed by @integrator).
+-- Additive migration 0079: M04/M06 runtime durability, outbox lease/quarantine, workflow leases, and webhook DLQ.
 -- M04/M06 durability, API idempotency / uncertain-COMMIT reconciliation,
 -- installation-scoped RLS for inbox/workflow/DLQ, worker lease fencing,
 -- poison-event quarantine, and tenant entitlement quota tracking.

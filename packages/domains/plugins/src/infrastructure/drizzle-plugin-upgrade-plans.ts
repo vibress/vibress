@@ -376,22 +376,27 @@ export class DrizzlePluginUpgradePlanRepository {
         updatedAt: new Date(),
       }).where(eq(plugins.id, installed.id));
 
-      const [unifiedBinding] = await tx
-        .select({ state: pluginUnifiedModuleInstallations.state })
-        .from(pluginUnifiedModuleInstallations)
-        .where(eq(pluginUnifiedModuleInstallations.pluginId, installed.id))
-        .limit(1);
-      if (unifiedBinding?.state === "active") {
-        const [releaseState] = await tx
-          .select({
-            state: pluginUnifiedModuleReleaseState.state,
-            moduleVersion: pluginUnifiedModuleReleaseState.moduleVersion,
-          })
-          .from(pluginUnifiedModuleReleaseState)
-          .where(eq(pluginUnifiedModuleReleaseState.pluginId, installed.id))
+      const unifiedTableCheck = await tx.execute<{ present: boolean }>(
+        sql`SELECT to_regclass('plugin_unified_module_installations') IS NOT NULL AS present`,
+      );
+      if (unifiedTableCheck.rows[0]?.present) {
+        const [unifiedBinding] = await tx
+          .select({ state: pluginUnifiedModuleInstallations.state })
+          .from(pluginUnifiedModuleInstallations)
+          .where(eq(pluginUnifiedModuleInstallations.pluginId, installed.id))
           .limit(1);
-        if (!releaseState || releaseState.state !== "approved" || releaseState.moduleVersion !== plan.toVersion) {
-          throw new PluginUpgradePlanError("PLUGIN_UPGRADE_UNIFIED_RELEASE_NOT_RECONCILED");
+        if (unifiedBinding?.state === "active") {
+          const [releaseState] = await tx
+            .select({
+              state: pluginUnifiedModuleReleaseState.state,
+              moduleVersion: pluginUnifiedModuleReleaseState.moduleVersion,
+            })
+            .from(pluginUnifiedModuleReleaseState)
+            .where(eq(pluginUnifiedModuleReleaseState.pluginId, installed.id))
+            .limit(1);
+          if (!releaseState || releaseState.state !== "approved" || releaseState.moduleVersion !== plan.toVersion) {
+            throw new PluginUpgradePlanError("PLUGIN_UPGRADE_UNIFIED_RELEASE_NOT_RECONCILED");
+          }
         }
       }
 
@@ -677,22 +682,27 @@ export class DrizzlePluginUpgradePlanRepository {
           updatedAt: new Date(),
         }).where(eq(plugins.id, installed.id));
 
-        const [unifiedBinding] = await tx
-          .select({ state: pluginUnifiedModuleInstallations.state })
-          .from(pluginUnifiedModuleInstallations)
-          .where(eq(pluginUnifiedModuleInstallations.pluginId, installed.id))
-          .limit(1);
-        if (unifiedBinding?.state === "active") {
-          const [releaseState] = await tx
-            .select({
-              state: pluginUnifiedModuleReleaseState.state,
-              moduleVersion: pluginUnifiedModuleReleaseState.moduleVersion,
-            })
-            .from(pluginUnifiedModuleReleaseState)
-            .where(eq(pluginUnifiedModuleReleaseState.pluginId, installed.id))
+        const unifiedTableCheck = await tx.execute<{ present: boolean }>(
+          sql`SELECT to_regclass('plugin_unified_module_installations') IS NOT NULL AS present`,
+        );
+        if (unifiedTableCheck.rows[0]?.present) {
+          const [unifiedBinding] = await tx
+            .select({ state: pluginUnifiedModuleInstallations.state })
+            .from(pluginUnifiedModuleInstallations)
+            .where(eq(pluginUnifiedModuleInstallations.pluginId, installed.id))
             .limit(1);
-          if (!releaseState || releaseState.state !== "approved" || releaseState.moduleVersion !== plan.fromVersion) {
-            throw new PluginUpgradePlanError("PLUGIN_UPGRADE_UNIFIED_RELEASE_NOT_RECONCILED");
+          if (unifiedBinding?.state === "active") {
+            const [releaseState] = await tx
+              .select({
+                state: pluginUnifiedModuleReleaseState.state,
+                moduleVersion: pluginUnifiedModuleReleaseState.moduleVersion,
+              })
+              .from(pluginUnifiedModuleReleaseState)
+              .where(eq(pluginUnifiedModuleReleaseState.pluginId, installed.id))
+              .limit(1);
+            if (!releaseState || releaseState.state !== "approved" || releaseState.moduleVersion !== plan.fromVersion) {
+              throw new PluginUpgradePlanError("PLUGIN_UPGRADE_UNIFIED_RELEASE_NOT_RECONCILED");
+            }
           }
         }
       }

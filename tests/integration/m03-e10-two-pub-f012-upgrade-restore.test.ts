@@ -8,7 +8,29 @@ import { afterAll, describe, expect, it } from "vitest";
 import { closeDbPool, runMigrations } from "../../packages/database/src/index";
 
 const baseUrl = process.env.DATABASE_URL;
-const container = process.env.VIBRESS_PG16_CONTAINER ?? "swarm_a02_pg16";
+function resolvePg16Container(): string {
+  if (process.env.VIBRESS_PG16_CONTAINER?.trim()) {
+    return process.env.VIBRESS_PG16_CONTAINER.trim();
+  }
+  if (baseUrl) {
+    try {
+      const port = new URL(baseUrl).port || "5432";
+      const found = execFileSync(
+        "docker",
+        ["ps", "--filter", `publish=${port}`, "--format", "{{.Names}}"],
+        { encoding: "utf8" },
+      )
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)[0];
+      if (found) return found;
+    } catch {
+      // fall back to default
+    }
+  }
+  return "vibress-postgres-1";
+}
+const container = resolvePg16Container();
 const enabled =
   process.env.VIBRESS_DISPOSABLE_ONLY === "true" &&
   Boolean(baseUrl) &&

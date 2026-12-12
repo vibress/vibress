@@ -132,6 +132,7 @@ restore)
    for f in "$r/archive/"*; do [[ "$(basename "$f")" == "$1" ]] || cp "$f" "$r/incomplete-archive/"; done
    cat >> "$r/missing/postgresql.auto.conf" <<BAD
 archive_mode = off
+hot_standby = off
 restore_command = '\''cp /tmp/m03-physical/incomplete-archive/%f %p'\''
 recovery_target_name = '\''vibress_component_target'\''
 recovery_target_action = promote

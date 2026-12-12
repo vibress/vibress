@@ -91,6 +91,7 @@ export async function provisionPlatformDeploymentVerifierRole(
   for (const table of [
     "platform_installations",
     "platform_application_registrations",
+    "platform_deployment_rollout_windows",
   ]) {
     const present = await client.query<{ present: boolean }>(
       "SELECT to_regclass($1) IS NOT NULL AS present",
@@ -131,6 +132,9 @@ export async function provisionPlatformDeploymentVerifierRole(
   );
   await client.query(
     `GRANT SELECT ON TABLE public.platform_application_registrations TO ${role}`,
+  );
+  await client.query(
+    `GRANT SELECT ON TABLE public.platform_deployment_rollout_windows TO ${role}`,
   );
 }
 

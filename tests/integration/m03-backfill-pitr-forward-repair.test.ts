@@ -724,13 +724,29 @@ recovery_target_action = 'promote'
     await rtRestored.query("SELECT set_config('vibress.tenant_id', $1, false)", [tenantA]);
     await rtRestored.query(`UPDATE ${escapedTarget} SET title = 'Post Repair' WHERE id = $1::uuid`, [row1]);
 
-    // Verify pg-wire-proxy COMMIT ACK drop on isolated port 55123 fails closed with UNCERTAIN.
+    // Verify pg-wire-proxy drops the ACTUAL write COMMIT ACK (2nd COMMIT, after read-only observation COMMIT)
+    // and fails closed with M03_BACKFILL_COMMIT_UNCERTAIN while preserving the ADMITTED ledger entry.
     const prevDbUrl = process.env.DATABASE_URL;
     const prevUpstream = process.env.M03_FAULT_UPSTREAM_PORT;
     process.env.DATABASE_URL = opRestoredUrl;
     process.env.M03_FAULT_UPSTREAM_PORT = String(restoredPort);
-    const proxy = await startCommitAckDropProxy();
+    const proxy = await startCommitAckDropProxy(2);
     try {
+      const ackDropLedger = new ExternalBackfillLedger(
+        s3,
+        {
+          ledgerId: randomUUID(),
+          installationId,
+          applicationId,
+          databaseName: dbName,
+          systemIdentifier,
+          epoch: freshEpoch,
+        },
+        ledgerKeys.privateKey,
+        ledgerKeys.publicKey,
+        `backfill-ledger/${suffix}-ackdrop`,
+      );
+      await ackDropLedger.initialize();
       const proxyUrl = new URL(opRestoredUrl);
       proxyUrl.port = String(proxy.port);
       const proxiedOp = new Client({ connectionString: proxyUrl.toString() });
@@ -741,7 +757,7 @@ recovery_target_action = 'promote'
         executeTransactionalBackfill({
           operatorClient: proxiedOp,
           authority,
-          ledger,
+          ledger: ackDropLedger,
           operationId: ackDropOpId,
           approvalId: randomUUID(),
           installationId,
@@ -758,9 +774,12 @@ recovery_target_action = 'promote'
           expectedEpoch: freshEpoch,
           observeTargetState: (tx, ids) => observeTargetState(tx as Client, ids),
         }),
-      ).rejects.toThrow("Connection terminated unexpectedly");
-      const snapAfterDrop = await ledger.snapshot();
-      expect(snapAfterDrop.operations.some(op => op.admission.operationId === ackDropOpId)).toBe(false);
+      ).rejects.toThrow(/M03_BACKFILL_COMMIT_UNCERTAIN/);
+      await proxy.serverCommitObserved;
+      const snapAfterDrop = await ackDropLedger.snapshot();
+      const admittedOp = snapAfterDrop.operations.find(op => op.admission.operationId === ackDropOpId);
+      expect(admittedOp).toBeDefined();
+      expect(admittedOp?.outcome).toBe("ADMITTED");
       await proxiedOp.end().catch(() => undefined);
     } finally {
       await proxy.close();

@@ -1843,7 +1843,7 @@
     "journalEntries": 78,
     "latestTag": "0080_plugin_deployment_rollout_windows",
     "journalLatestTag": "0080_plugin_deployment_rollout_windows",
-    "digest": "1fd88fc890598028795863d8f57e782ddbacf079821648e21f44a15619598313",
+    "digest": "82a442a8043936d3dfd31c47bba7c90bb76c654157f1e819a6675a1ea07f7fa8",
     "journalFileMissingTags": [],
     "journalFileExtraTags": [],
     "files": [
@@ -2229,8 +2229,8 @@
       },
       {
         "name": "0079_m04_m06_runtime_durability.sql",
-        "bytes": 9780,
-        "sha256": "133fa9002e3a2c630bac60bf756a120eadb094a90f45006216137eb998581e37"
+        "bytes": 9811,
+        "sha256": "3faa862503649e115cae32f9e7f5372d8bc6ac1b88feed4ff53b479d5fac3685"
       },
       {
         "name": "0080_plugin_deployment_rollout_windows.sql",

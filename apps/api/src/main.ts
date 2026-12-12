@@ -509,8 +509,22 @@ export const buildApp = (options: BuildAppOptions = {}) => {
   fastify.register(emailWebhookRoutes, { prefix: "/api/webhooks/v1/email" });
   registerPlatformWebhookRoutes(fastify, {
     pool: getDbPool(),
-    resolveSecret: async () =>
-      process.env.VIBRESS_PLATFORM_WEBHOOK_SECRET?.trim() || null,
+    // Fail-closed: secrets MUST be explicitly bound to (installationId:applicationId:tenantId).
+    // Never accept a single global secret for arbitrary caller-supplied route IDs.
+    resolveSecret: async (installationId, applicationId, tenantId) => {
+      const raw = process.env.VIBRESS_PLATFORM_WEBHOOK_SECRETS_JSON?.trim();
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const scopedKey = `${installationId}:${applicationId}:${tenantId}`;
+        const candidate = parsed[scopedKey];
+        return typeof candidate === "string" && candidate.trim().length > 0
+          ? candidate.trim()
+          : null;
+      } catch {
+        return null;
+      }
+    },
   });
 
   // Public Distribution & Feeds (/llms.txt, /.well-known/webfinger, /activitypub/actor, /rss.xml, /feed.json)

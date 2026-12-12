@@ -385,6 +385,10 @@ describe("M05-E01 normal deployment identity composition", () => {
   }, 30_000);
 
   it("verifies Ed25519 artifact provenance and authorizes mixed-binary rolling rollout windows", async () => {
+    setEnv("PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL", verifierConnectionString);
+    setEnv("PLATFORM_ENVIRONMENT", ENVIRONMENT);
+    setEnv("PLATFORM_ARTIFACT_DIGEST", ARTIFACT_DIGEST);
+    setEnv("VIBRESS_INSTALLATION_ID", INSTALLATION_ID);
     const provDir = await mkdtemp(path.join(tmpdir(), "vibress-m05-e01-prov-"));
     temporaryDirectories.push(provDir);
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
