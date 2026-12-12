@@ -147,6 +147,10 @@ async function awaitQuiescentLab(cluster: Client, observer: Client, database: st
     "WHERE datname = $1 AND pid <> $2",
     [database, self],
   );
+  // pg_terminate_backend sends SIGTERM asynchronously; wait briefly for the backend to exit.
+  for (let i = 0; i < 40 && await count() !== 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
   const others = await count();
   if (others !== 0) throw Error("disposable lab " + database + " is not quiescent: " + others + " backend(s) remain");
 }
