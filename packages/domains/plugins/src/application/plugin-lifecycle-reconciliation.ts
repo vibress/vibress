@@ -168,18 +168,25 @@ export async function reconcileInterruptedPluginLifecycle(
           removedCaps.every((c) => !currentCaps.has(c));
         const rollbackCapsValid = addedCaps.every((c) => !currentCaps.has(c));
 
-        const forwardArtifactValid =
-          !releaseState ||
-          (releaseState.artifactSha256 === plan.toArtifactSha256 &&
-            releaseState.signedLockfileSha256 === plan.toLockfileSha256 &&
-            releaseState.signerSha256 === plan.toSignerSha256 &&
-            Boolean(releaseState.reconciliationSha256));
-        const rollbackArtifactValid =
-          !releaseState ||
-          (releaseState.artifactSha256 === plan.fromArtifactSha256 &&
-            releaseState.signedLockfileSha256 === plan.fromLockfileSha256 &&
-            releaseState.signerSha256 === plan.fromSignerSha256 &&
-            Boolean(releaseState.reconciliationSha256));
+        const requireReleaseState = Boolean(installation);
+        const forwardArtifactValid = requireReleaseState
+          ? Boolean(
+              releaseState &&
+                releaseState.artifactSha256 === plan.toArtifactSha256 &&
+                releaseState.signedLockfileSha256 === plan.toLockfileSha256 &&
+                releaseState.signerSha256 === plan.toSignerSha256 &&
+                Boolean(releaseState.reconciliationSha256),
+            )
+          : !releaseState;
+        const rollbackArtifactValid = requireReleaseState
+          ? Boolean(
+              releaseState &&
+                releaseState.artifactSha256 === plan.fromArtifactSha256 &&
+                releaseState.signedLockfileSha256 === plan.fromLockfileSha256 &&
+                releaseState.signerSha256 === plan.fromSignerSha256 &&
+                Boolean(releaseState.reconciliationSha256),
+            )
+          : !releaseState;
 
         if (
           plan.status === "observed" &&
@@ -204,13 +211,13 @@ export async function reconcileInterruptedPluginLifecycle(
         ) {
           await tx
             .update(pluginUpgradePlans)
-            .set({ status: "rolled_back", updatedAt: now })
+            .set({ status: "aborted", updatedAt: now })
             .where(eq(pluginUpgradePlans.id, plan.id));
           actions.push({
             phase: "rollback",
             targetId: plan.id,
             action: "reconciled",
-            detail: `Reconciled interrupted plan ${plan.id} to rolled_back after verifying version, capabilities, and prior artifact/signer digests`,
+            detail: `Reconciled interrupted plan ${plan.id} to aborted (rolled back) after verifying version, capabilities, and prior artifact/signer digests`,
           });
         } else {
           actions.push({
