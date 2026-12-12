@@ -77,6 +77,10 @@ export interface PluginRepository {
   delete(id: string): Promise<void>;
   /** Prevent accidental uninstall after a forward-only plugin data migration. */
   hasAppliedMigrations?(id: string): Promise<boolean>;
+  /** Check if the plugin has a durable unified module installation binding. */
+  hasUnifiedInstallation?(id: string): Promise<boolean>;
+  /** Retire a unified module installation without violating durable audit FK constraints. */
+  retireUnifiedInstallation?(id: string, actorId: string | null): Promise<void>;
   /** Explicit, audited purge of all scoped plugin data, schemas, records, and settings. */
   purgePluginData?(id: string, audit: PluginSettingAuditContext): Promise<void>;
 }

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { memberApi } from "../lib/member-api";
+import { usePortalLocale } from "../lib/i18n";
 
 interface Props {
   authLost: () => void;
 }
 
 export function NewsletterPreferencesSection({ authLost }: Props) {
+  const { tp } = usePortalLocale();
   const [preferences, setPreferences] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
@@ -30,13 +32,13 @@ export function NewsletterPreferencesSection({ authLost }: Props) {
           authLost();
         else
           setError(
-            err instanceof Error ? err.message : "Failed to load preferences",
+            err instanceof Error ? err.message : tp("Failed to load preferences"),
           );
       } finally {
         setLoading(false);
       }
     })();
-  }, [authLost]);
+  }, [authLost, tp]);
 
   const toggle = async (newsletterId: string, subscribed: boolean) => {
     setSaving(newsletterId);
@@ -59,7 +61,7 @@ export function NewsletterPreferencesSection({ authLost }: Props) {
         authLost();
       else
         setError(
-          err instanceof Error ? err.message : "Failed to update preference",
+          err instanceof Error ? err.message : tp("Failed to update preference"),
         );
     } finally {
       setSaving(null);
@@ -78,7 +80,7 @@ export function NewsletterPreferencesSection({ authLost }: Props) {
     <section className="ap-section" aria-labelledby="prefs-h">
       <div className="ap-section-head">
         <h2 className="ap-section-title" id="prefs-h">
-          Email preferences
+          {tp("Email preferences")}
         </h2>
       </div>
       {error && (
@@ -88,31 +90,32 @@ export function NewsletterPreferencesSection({ authLost }: Props) {
       )}
       <div className="ap-group">
         {Object.keys(preferences).length === 0 ? (
-          <p className="ap-empty">You have no newsletter preferences yet.</p>
+          <p className="ap-empty">{tp("You have no newsletter preferences yet.")}</p>
         ) : (
-          Object.entries(preferences).map(([newsletterId, subscribed]) => (
-            <div key={newsletterId} className="ap-row">
-              <div>
-                <div className="ap-row-label">
-                  Newsletter {newsletterId.slice(0, 8)}
+          Object.entries(preferences).map(([newsletterId, subscribed]) => {
+            const label = tp("Newsletter {id}", { id: newsletterId.slice(0, 8) });
+            return (
+              <div key={newsletterId} className="ap-row">
+                <div>
+                  <div className="ap-row-label">{label}</div>
+                  <div className="ap-row-meta">
+                    {subscribed ? tp("Subscribed") : tp("Unsubscribed")}
+                  </div>
                 </div>
-                <div className="ap-row-meta">
-                  {subscribed ? "Subscribed" : "Unsubscribed"}
-                </div>
+                <label className="ap-switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={label}
+                    checked={subscribed}
+                    disabled={saving === newsletterId}
+                    onChange={(e) => toggle(newsletterId, e.target.checked)}
+                  />
+                  <span className="ap-slider" />
+                </label>
               </div>
-              <label className="ap-switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label={`Newsletter ${newsletterId.slice(0, 8)}`}
-                  checked={subscribed}
-                  disabled={saving === newsletterId}
-                  onChange={(e) => toggle(newsletterId, e.target.checked)}
-                />
-                <span className="ap-slider" />
-              </label>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </section>

@@ -166,3 +166,74 @@ export function assertModuleDbPrivilegeBoundary(
     }
   }
 }
+
+export interface ModuleEventAbiEnvelope {
+  readonly schemaVersion: number;
+  readonly moduleId: string;
+  readonly moduleVersion: string;
+  readonly abiVersion: string;
+  readonly eventName: string;
+  readonly requiredCapability?: string | undefined;
+}
+
+/**
+ * M05-E10: Enforces event/handler ABI and schema version fence before dispatching
+ * or consuming module events across runtime versions. Rejects schema downgrades,
+ * ABI mismatches, undeclared events, and unauthorized capabilities.
+ */
+export function verifyModuleEventAbiFence(
+  manifest: UnifiedModuleManifest,
+  envelope: ModuleEventAbiEnvelope,
+  options: {
+    readonly runtimePlatformAbi: string;
+    readonly minSupportedSchemaVersion: number;
+    readonly maxSupportedSchemaVersion: number;
+  },
+): void {
+  if (envelope.moduleId !== manifest.id) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event module ${envelope.moduleId} does not match manifest ${manifest.id}`,
+    );
+  }
+  if (envelope.moduleVersion !== manifest.version) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event module version ${envelope.moduleVersion} does not match installed ${manifest.version}`,
+    );
+  }
+  if (
+    !Number.isSafeInteger(envelope.schemaVersion) ||
+    envelope.schemaVersion < options.minSupportedSchemaVersion ||
+    envelope.schemaVersion > options.maxSupportedSchemaVersion
+  ) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event schema version ${String(envelope.schemaVersion)} outside supported range [${options.minSupportedSchemaVersion}, ${options.maxSupportedSchemaVersion}]`,
+    );
+  }
+  if (!satisfiesSemverRange(options.runtimePlatformAbi, manifest.apiVersion)) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `module ${manifest.id} API ${manifest.apiVersion} is incompatible with runtime ABI ${options.runtimePlatformAbi}`,
+    );
+  }
+  if (!satisfiesSemverRange(options.runtimePlatformAbi, envelope.abiVersion)) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event ABI ${envelope.abiVersion} is incompatible with runtime ABI ${options.runtimePlatformAbi}`,
+    );
+  }
+  const declaredEvent =
+    manifest.provides.events.includes(envelope.eventName) ||
+    manifest.requires.events.includes(envelope.eventName);
+  if (!declaredEvent) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event ${envelope.eventName} is not declared by module ${manifest.id}`,
+    );
+  }
+  if (envelope.requiredCapability !== undefined) {
+    assertModuleCapability(manifest, envelope.requiredCapability);
+  }
+}

@@ -48,6 +48,13 @@ export const platformInboxEvents = pgTable(
     tenantId: text("tenant_id").notNull(),
     eventId: text("event_id").notNull(),
     schemaVersion: integer("schema_version").notNull(),
+    status: text("status").notNull().default("processed"),
+    attemptCount: integer("attempt_count").notNull().default(1),
+    leaseOwner: text("lease_owner"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    lastError: text("last_error"),
+    envelopeJson: jsonb("envelope_json"),
+    quarantinedAt: timestamp("quarantined_at", { withTimezone: true }),
     processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.installationId, t.applicationId, t.tenantId, t.eventId] })],
@@ -64,8 +71,75 @@ export const platformWorkflowRuns = pgTable("platform_workflow_runs", {
   completedSteps: jsonb("completed_steps").notNull().default([]),
   failedStep: text("failed_step"),
   errorMessage: text("error_message"),
+  fenceEpoch: integer("fence_epoch").notNull().default(1),
+  leaseOwner: text("lease_owner"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  attemptCount: integer("attempt_count").notNull().default(1),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const platformApiIdempotencyReceipts = pgTable(
+  "platform_api_idempotency_receipts",
+  {
+    installationId: text("installation_id").notNull(),
+    applicationId: text("application_id").notNull(),
+    tenantId: text("tenant_id").notNull(),
+    principalId: text("principal_id").notNull(),
+    operationId: text("operation_id").notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    httpMethod: text("http_method").notNull(),
+    routePath: text("route_path").notNull(),
+    requestDigest: text("request_digest").notNull(),
+    responseStatus: integer("response_status").notNull(),
+    responseBodyJson: jsonb("response_body_json").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.installationId,
+        t.applicationId,
+        t.tenantId,
+        t.principalId,
+        t.operationId,
+        t.idempotencyKey,
+      ],
+    }),
+  ],
+);
+
+export const platformEventDeadLetters = pgTable("platform_event_dead_letters", {
+  id: text("id").primaryKey(),
+  sourceKind: text("source_kind").notNull(),
+  installationId: text("installation_id").notNull(),
+  applicationId: text("application_id").notNull(),
+  tenantId: text("tenant_id").notNull(),
+  eventId: text("event_id").notNull(),
+  eventType: text("event_type").notNull(),
+  schemaVersion: integer("schema_version").notNull(),
+  envelopeJson: jsonb("envelope_json").notNull(),
+  failureCode: text("failure_code").notNull(),
+  errorMessage: text("error_message").notNull(),
+  attemptCount: integer("attempt_count").notNull().default(1),
+  quarantinedAt: timestamp("quarantined_at", { withTimezone: true }).notNull().defaultNow(),
+  replayedAt: timestamp("replayed_at", { withTimezone: true }),
+  replayCount: integer("replay_count").notNull().default(0),
+  replayedBy: text("replayed_by"),
+});
+
+export const platformTenantEntitlements = pgTable(
+  "platform_tenant_entitlements",
+  {
+    installationId: text("installation_id").notNull(),
+    applicationId: text("application_id").notNull(),
+    tenantId: text("tenant_id").notNull(),
+    metric: text("metric").notNull(),
+    limitValue: integer("limit_value").notNull(),
+    usedValue: integer("used_value").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.installationId, t.applicationId, t.tenantId, t.metric] })],
+);
 
 export const platformAgentAuditLogs = pgTable("platform_agent_audit_logs", {
   id: text("id").primaryKey(),

@@ -42,6 +42,8 @@ export class OutboxDispatcherWorker {
       publishedRetentionDays?: number;
       failedRetentionDays?: number;
       recoveryFence?: OutboxRecoveryFence;
+      assertWorkerFence?: () => Promise<void>;
+      onPoisonEvent?: (row: OutboxEventRow, reason: string) => Promise<void>;
     } = {},
   ) {}
 
@@ -100,6 +102,9 @@ export class OutboxDispatcherWorker {
     if (this.options.recoveryFence) {
       await this.options.recoveryFence.assertWritable();
     }
+    if (this.options.assertWorkerFence) {
+      await this.options.assertWorkerFence();
+    }
     await this.purgeExpired();
     if (this.stopRequested) return;
     await this.repository.reclaimStaleClaims({
@@ -110,18 +115,35 @@ export class OutboxDispatcherWorker {
     // Loop until no more immediately dispatchable rows remain.
     for (;;) {
       if (this.stopRequested) break;
+      if (this.options.assertWorkerFence) {
+        await this.options.assertWorkerFence();
+      }
       const claimed = await this.repository.claimReady({
         limit: CLAIM_BATCH_SIZE,
       });
       if (claimed.length === 0) break;
       for (const row of claimed) {
         try {
+          if (this.options.assertWorkerFence) {
+            await this.options.assertWorkerFence();
+          }
           await this.relay.deliver(row);
           await this.repository.markPublished([row.id]);
         } catch (err: unknown) {
           const message =
             err instanceof Error ? err.message : "dispatch failed";
-          await this.repository.markFailed(row.id, message, { maxAttempts });
+          const isPoisonEnvelope =
+            err instanceof Error && err.name === "EnvelopeValidationError";
+          const effectiveMaxAttempts = isPoisonEnvelope ? 1 : maxAttempts;
+          await this.repository.markFailed(row.id, message, {
+            maxAttempts: effectiveMaxAttempts,
+          });
+          if (
+            this.options.onPoisonEvent &&
+            (isPoisonEnvelope || row.attempts + 1 >= effectiveMaxAttempts)
+          ) {
+            await this.options.onPoisonEvent(row, message).catch(() => undefined);
+          }
           this.failures.push({ eventType: row.eventType, error: message });
           if (this.failures.length > 100) this.failures.shift();
           console.error(

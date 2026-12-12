@@ -8,6 +8,7 @@ import {
   signModuleArtifact,
   transitionModuleState,
   verifyModuleAdmission,
+  verifyModuleEventAbiFence,
 } from "../index";
 
 const baseManifest = (overrides: Record<string, unknown> = {}) =>
@@ -121,5 +122,58 @@ describe("M05 module admission, trust tiers, upgrades, and privilege boundaries"
     expect(() => assertModuleCapability(m, "admin.delete")).toThrow(ModuleAdmissionError);
     expect(() => assertModuleDbPrivilegeBoundary(m, ["SELECT", "INSERT"])).not.toThrow();
     expect(() => assertModuleDbPrivilegeBoundary(m, ["BYPASSRLS"])).toThrow(ModuleAdmissionError);
+  });
+
+  it("enforces M05-E10 event/handler ABI and schema version fence", () => {
+    const m = baseManifest({
+      provides: { capabilities: ["billing.read"], resources: [], apis: [], events: ["billing.invoice.paid"] },
+    });
+    const validEnvelope = {
+      schemaVersion: 2,
+      moduleId: m.id,
+      moduleVersion: m.version,
+      abiVersion: "^1.0.0",
+      eventName: "billing.invoice.paid",
+      requiredCapability: "billing.read",
+    };
+    expect(() =>
+      verifyModuleEventAbiFence(m, validEnvelope, {
+        runtimePlatformAbi: "1.2.0",
+        minSupportedSchemaVersion: 1,
+        maxSupportedSchemaVersion: 2,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      verifyModuleEventAbiFence(m, { ...validEnvelope, schemaVersion: 0 }, {
+        runtimePlatformAbi: "1.2.0",
+        minSupportedSchemaVersion: 1,
+        maxSupportedSchemaVersion: 2,
+      }),
+    ).toThrow(ModuleAdmissionError);
+
+    expect(() =>
+      verifyModuleEventAbiFence(m, { ...validEnvelope, abiVersion: "^2.0.0" }, {
+        runtimePlatformAbi: "1.2.0",
+        minSupportedSchemaVersion: 1,
+        maxSupportedSchemaVersion: 2,
+      }),
+    ).toThrow(/event ABI/);
+
+    expect(() =>
+      verifyModuleEventAbiFence(m, { ...validEnvelope, eventName: "billing.undeclared" }, {
+        runtimePlatformAbi: "1.2.0",
+        minSupportedSchemaVersion: 1,
+        maxSupportedSchemaVersion: 2,
+      }),
+    ).toThrow(/not declared/);
+
+    expect(() =>
+      verifyModuleEventAbiFence(m, { ...validEnvelope, requiredCapability: "admin.delete" }, {
+        runtimePlatformAbi: "1.2.0",
+        minSupportedSchemaVersion: 1,
+        maxSupportedSchemaVersion: 2,
+      }),
+    ).toThrow(/not authorized/);
   });
 });

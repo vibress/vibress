@@ -15,8 +15,8 @@
 - Packages: 72
 - Private packages: 72
 - Packages with a build script: 41
-- Migrations: 75 (journal 75, latest 0077_platform_non_rewindable_iam_authority)
-- Migration digest: `ec7d2a0ed6b4efbcd2aeccde05f3ecfdba294cbfb4dfcff53427e1b6c52cd702`
+- Migrations: 78 (journal 78, latest 0080_plugin_deployment_rollout_windows)
+- Migration digest: `1fd88fc890598028795863d8f57e782ddbacf079821648e21f44a15619598313`
 - Boundary violations: 0
 - Database roles: vibress_platform_app, vibress_platform_reader, vibress_platform_verifier
 - Epic ledger: 140 Epics, 0 formally closed

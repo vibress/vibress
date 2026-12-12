@@ -109,3 +109,33 @@ export const pluginUnifiedModuleReleaseAudit = pgTable(
     }).onDelete("restrict"),
   }),
 );
+
+export const platformDeploymentRolloutWindows = pgTable(
+  "platform_deployment_rollout_windows",
+  {
+    id: text("id").primaryKey(),
+    applicationId: text("application_id").notNull(),
+    installationId: text("installation_id").notNull(),
+    environment: text("environment").notNull(),
+    fromArtifactDigest: text("from_artifact_digest").notNull(),
+    toArtifactDigest: text("to_artifact_digest").notNull(),
+    fromLockfileSha256: text("from_lockfile_sha256").notNull(),
+    toLockfileSha256: text("to_lockfile_sha256").notNull(),
+    state: text("state").notNull().default("rolling"),
+    startedBy: text("started_by").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    closedBy: text("closed_by"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => ({
+    installationScope: foreignKey({
+      name: "platform_deployment_rollout_window_scope_fk",
+      columns: [table.installationId, table.applicationId],
+      foreignColumns: [
+        platformInstallations.id,
+        platformInstallations.applicationId,
+      ],
+    }).onDelete("restrict"),
+  }),
+);

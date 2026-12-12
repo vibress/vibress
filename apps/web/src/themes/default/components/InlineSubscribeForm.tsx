@@ -7,13 +7,17 @@ interface InlineSubscribeFormProps {
   buttonText?: string;
   placeholder?: string;
   variant?: "hero" | "footer";
+  locale?: string | undefined;
 }
 
 export function InlineSubscribeForm({
-  buttonText = t("subscribe.button"),
-  placeholder = t("modal.emailPlaceholder"),
+  buttonText,
+  placeholder,
   variant = "hero",
+  locale,
 }: InlineSubscribeFormProps) {
+  const resolvedButtonText = buttonText ?? t("subscribe.button", undefined, locale);
+  const resolvedPlaceholder = placeholder ?? t("modal.emailPlaceholder", undefined, locale);
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "success">("idle");
 
@@ -34,13 +38,13 @@ export function InlineSubscribeForm({
         <input
           type="email"
           required
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          aria-label={t("subscribe.emailLabel")}
+          aria-label={t("subscribe.emailLabel", undefined, locale)}
         />
         <button type="submit" className="inline-subscribe-submit">
-          {status === "success" ? t("subscribe.buttonSuccess") : buttonText}
+          {status === "success" ? t("subscribe.buttonSuccess", undefined, locale) : resolvedButtonText}
         </button>
       </div>
     </form>

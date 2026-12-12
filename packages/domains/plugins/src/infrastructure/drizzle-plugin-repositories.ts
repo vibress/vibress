@@ -11,6 +11,8 @@ import {
   pluginPhysicalModels,
   pluginMemberRecords,
   pluginUpgradePlans,
+  pluginUnifiedModuleInstallations,
+  pluginUnifiedModuleReleaseState,
   auditEvents,
 } from "@vibress/database";
 import { eq, and, inArray, sql } from "drizzle-orm";
@@ -214,6 +216,50 @@ export class DrizzlePluginRepository implements PluginRepository {
   async delete(id: string): Promise<void> {
     const db = this.db();
     await db.delete(plugins).where(eq(plugins.id, id));
+  }
+
+  async hasUnifiedInstallation(id: string): Promise<boolean> {
+    const db = this.db();
+    const rows = await db
+      .select({ pluginId: pluginUnifiedModuleInstallations.pluginId })
+      .from(pluginUnifiedModuleInstallations)
+      .where(eq(pluginUnifiedModuleInstallations.pluginId, id))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  async retireUnifiedInstallation(id: string, actorId: string | null): Promise<void> {
+    const db = this.db();
+    await db.transaction(async (tx) => {
+      await tx
+        .update(pluginUnifiedModuleInstallations)
+        .set({
+          state: "revoked",
+        })
+        .where(
+          and(
+            eq(pluginUnifiedModuleInstallations.pluginId, id),
+            eq(pluginUnifiedModuleInstallations.state, "active"),
+          ),
+        );
+      await tx
+        .update(pluginUnifiedModuleReleaseState)
+        .set({
+          approvalRevision: sql`${pluginUnifiedModuleReleaseState.approvalRevision} + 1`,
+          state: "revoked",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(pluginUnifiedModuleReleaseState.pluginId, id),
+            eq(pluginUnifiedModuleReleaseState.state, "approved"),
+          ),
+        );
+      await tx
+        .update(plugins)
+        .set({ status: "deactivated", updatedAt: new Date() })
+        .where(eq(plugins.id, id));
+    });
   }
 
   async purgePluginData(id: string, audit: PluginSettingAuditContext): Promise<void> {

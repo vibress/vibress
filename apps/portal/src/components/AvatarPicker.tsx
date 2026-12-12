@@ -3,6 +3,7 @@ import {
   MemberAvatarKey,
   AvatarItem,
 } from "../lib/avatars";
+import { usePortalLocale } from "../lib/i18n";
 
 interface AvatarPickerProps {
   selectedKey: MemberAvatarKey;
@@ -15,21 +16,24 @@ export function AvatarPicker({
   onSelect,
   disabled = false,
 }: AvatarPickerProps) {
+  const { tp } = usePortalLocale();
+
   return (
     <div
       className="ap-avatar-grid"
       role="radiogroup"
-      aria-label="Choose your avatar"
+      aria-label={tp("Choose your avatar")}
     >
       {AVATAR_REGISTRY.map((item: AvatarItem) => {
         const isSelected = selectedKey === item.key;
+        const localizedName = tp(item.name);
         return (
           <button
             key={item.key}
             type="button"
             role="radio"
             aria-checked={isSelected}
-            aria-label={`${item.name} avatar`}
+            aria-label={tp("{name} avatar", { name: localizedName })}
             disabled={disabled}
             onClick={() => onSelect(item.key)}
             className={`ap-avatar-option ${isSelected ? "is-selected" : ""}`}
@@ -37,7 +41,7 @@ export function AvatarPicker({
             <div className="ap-avatar-preview-wrap">
               <img
                 src={item.url}
-                alt={item.name}
+                alt={localizedName}
                 className="ap-avatar-preview-img"
                 loading="lazy"
                 decoding="async"
@@ -61,7 +65,7 @@ export function AvatarPicker({
                 </div>
               )}
             </div>
-            <span className="ap-avatar-name">{item.name}</span>
+            <span className="ap-avatar-name">{localizedName}</span>
           </button>
         );
       })}

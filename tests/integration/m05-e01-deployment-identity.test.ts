@@ -9,11 +9,13 @@ import { SDK_VERSION } from "@vibress/plugin-sdk";
 import { asInstallationId, defineApplication, PLATFORM_KERNEL_VERSION } from "@vibress/platform-kernel";
 import { CANONICAL_SCHEMA_VERSION } from "@vibress/schema-engine";
 import {
+  computePublicKeySha256,
   PostgresApplicationRegistryStore,
   verifyRuntimeDeploymentIdentity,
 } from "@vibress/database";
 import {
   resolveUnifiedModuleDeployment,
+  UnifiedModuleReleaseRepository,
   VIBRESS_CORE_APPLICATION,
 } from "@vibress/plugins";
 
@@ -381,4 +383,93 @@ describe("M05-E01 normal deployment identity composition", () => {
     );
     expect(workerDenialOutput).toMatch(/Approved release admission failed/);
   }, 30_000);
+
+  it("verifies Ed25519 artifact provenance and authorizes mixed-binary rolling rollout windows", async () => {
+    const provDir = await mkdtemp(path.join(tmpdir(), "vibress-m05-e01-prov-"));
+    temporaryDirectories.push(provDir);
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const publicKeyPem = publicKey.export({ format: "pem", type: "spki" }).toString();
+    const signerSha256 = computePublicKeySha256(publicKeyPem);
+    const registration = await new PostgresApplicationRegistryStore(adminPool).load(VIBRESS_CORE_APPLICATION.id);
+    expect(registration).not.toBeNull();
+    const provenancePayload = JSON.stringify({
+      schemaVersion: 1,
+      applicationId: VIBRESS_CORE_APPLICATION.id,
+      environment: ENVIRONMENT,
+      artifactDigest: ARTIFACT_DIGEST,
+      manifestDigest: registration!.manifestDigest,
+      buildId: "build-2026-12-06",
+      sourceCommit: "1234567abcdef",
+      builtAt: new Date().toISOString(),
+    });
+    const sigBase64 = sign(null, Buffer.from(provenancePayload, "utf8"), privateKey).toString("base64");
+    const provFile = path.join(provDir, "provenance.json");
+    const sigFile = path.join(provDir, "provenance.sig");
+    const pubFile = path.join(provDir, "provenance.pub.pem");
+    await writeFile(provFile, provenancePayload);
+    await writeFile(sigFile, sigBase64);
+    await writeFile(pubFile, publicKeyPem);
+
+    setEnv("PLATFORM_ARTIFACT_PROVENANCE_FILE", provFile);
+    setEnv("PLATFORM_ARTIFACT_PROVENANCE_SIGNATURE_FILE", sigFile);
+    setEnv("PLATFORM_ARTIFACT_PROVENANCE_PUBLIC_KEY_FILE", pubFile);
+    setEnv("PLATFORM_EXPECTED_ARTIFACT_PROVENANCE_SIGNER_SHA256", signerSha256);
+
+    const verified = await resolveUnifiedModuleDeployment(runtimePool);
+    expect(verified?.artifactDigest).toBe(ARTIFACT_DIGEST);
+
+    // Revoked signer is denied
+    setEnv("PLATFORM_REVOKED_ARTIFACT_PROVENANCE_SIGNERS", signerSha256);
+    await expect(resolveUnifiedModuleDeployment(runtimePool)).rejects.toThrow(/revoked/);
+    setEnv("PLATFORM_REVOKED_ARTIFACT_PROVENANCE_SIGNERS", "");
+
+    // Tampered provenance payload is denied
+    await writeFile(provFile, provenancePayload.replace("build-2026-12-06", "tampered-build"));
+    await expect(resolveUnifiedModuleDeployment(runtimePool)).rejects.toThrow(/signature verification failed/);
+    await writeFile(provFile, provenancePayload);
+
+    // Mixed-binary rolling rollout window allows previous artifact digest while active, then denies once closed
+    const oldArtifactDigest = "c".repeat(64);
+    const oldLockSha = "1".repeat(64);
+    const newLockSha = "2".repeat(64);
+    const windowId = `rollout-${Date.now()}`;
+    const repo = new UnifiedModuleReleaseRepository(adminPool);
+    await repo.startRolloutWindow({
+      id: windowId,
+      deployment: {
+        application: VIBRESS_CORE_APPLICATION,
+        installationId: asInstallationId(INSTALLATION_ID),
+        environment: ENVIRONMENT,
+        artifactDigest: ARTIFACT_DIGEST,
+      },
+      fromArtifactDigest: oldArtifactDigest,
+      toArtifactDigest: ARTIFACT_DIGEST,
+      fromLockfileSha256: oldLockSha,
+      toLockfileSha256: newLockSha,
+      ttlSeconds: 300,
+      startedBy: "test-operator",
+    });
+
+    const rollingResult = await verifyRuntimeDeploymentIdentity({
+      runtimeClient: runtimePool,
+      verifierConnectionString,
+      application: VIBRESS_CORE_APPLICATION,
+      installationId: asInstallationId(INSTALLATION_ID),
+      environment: ENVIRONMENT,
+      artifactDigest: oldArtifactDigest,
+    });
+    expect(rollingResult.rolloutWindow?.id).toBe(windowId);
+
+    await repo.closeRolloutWindow(windowId, "completed", "test-operator");
+    await expect(
+      verifyRuntimeDeploymentIdentity({
+        runtimeClient: runtimePool,
+        verifierConnectionString,
+        application: VIBRESS_CORE_APPLICATION,
+        installationId: asInstallationId(INSTALLATION_ID),
+        environment: ENVIRONMENT,
+        artifactDigest: oldArtifactDigest,
+      }),
+    ).rejects.toThrow(/pinned to artifact/);
+  });
 });

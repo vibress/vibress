@@ -92,6 +92,7 @@ interface Revision {
   id: string;
   revisionNumber: number;
   title: string;
+  content?: Record<string, unknown> | null | undefined;
   createdAt: string;
 }
 
@@ -122,6 +123,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [revisions, setRevisions] = useState<Revision[]>([]);
+  const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   const [scheduledAtStr, setScheduledAtStr] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [showCollabPanel, setShowCollabPanel] = useState(false);
@@ -1373,6 +1375,12 @@ export const PostEditor: React.FC<PostEditorProps> = ({
             if (!postId && createdPostRef.current?.id === savePostId) {
               createdPostRef.current = null;
               onNavigate(`/admin/posts/${savePostId}`);
+            } else {
+              void apiRequest<{ revisions: Revision[] }>(`/posts/${savePostId}/revisions`)
+                .then((revRes) => {
+                  if (isCurrent()) setRevisions(revRes.revisions || []);
+                })
+                .catch(() => {});
             }
           } else {
             setAutosaveState("idle");
@@ -1457,7 +1465,14 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         return;
       }
       await apiRequest(`/posts/${postId}/publish`, { method: "POST" });
-      if (isCurrent()) setStatus("published");
+      if (isCurrent()) {
+        setStatus("published");
+        void apiRequest<{ revisions: Revision[] }>(`/posts/${postId}/revisions`)
+          .then((revRes) => {
+            if (isCurrent()) setRevisions(revRes.revisions || []);
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       if (!isCurrent()) return;
       setErrorMsg(err instanceof Error ? err.message : "Publish failed");
@@ -1544,7 +1559,12 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       setAvailableRecoveryDraft(null);
       clearPersistedDraftsForPost(postId);
       setAutosaveState("saved");
-      alert("Revision restored successfully");
+      setRestoreNotice(tr("Revision restored successfully"));
+      void apiRequest<{ revisions: Revision[] }>(`/posts/${postId}/revisions`)
+        .then((revRes) => {
+          if (isCurrent()) setRevisions(revRes.revisions || []);
+        })
+        .catch(() => {});
     } catch (err) {
       if (!isCurrent()) return;
       setErrorMsg(
@@ -1867,6 +1887,24 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           {errorMsg && (
             <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-medium">
               {errorMsg}
+            </div>
+          )}
+
+          {restoreNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="revision-restore-notice"
+              className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between gap-2"
+            >
+              <span>{restoreNotice}</span>
+              <button
+                type="button"
+                onClick={() => setRestoreNotice(null)}
+                className="underline shrink-0"
+              >
+                {tr("Dismiss")}
+              </button>
             </div>
           )}
 

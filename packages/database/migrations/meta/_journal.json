@@ -526,6 +526,27 @@
       "when": 1796340000004,
       "tag": "0077_platform_non_rewindable_iam_authority",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796340000005,
+      "tag": "0078_platform_worker_effect_receipts_retention_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796340000006,
+      "tag": "0079_m04_m06_runtime_durability",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796340000007,
+      "tag": "0080_plugin_deployment_rollout_windows",
+      "breakpoints": true
     }
   ]
 }

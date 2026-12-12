@@ -3,15 +3,15 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "ebbaebc23e71f12a9b6fe2e0f0ffa7dfb70ddb29530e0c1d60637e105ef0de4f"
+      "sha256": "a49b729c481decfba1795c4586749c08f6dad5b40fcf6a903705ac02d37c4333"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
-      "sha256": "99ccbb2fe5f1d048046aa93679777f1f15c8d8ffb565dcebd61b898fe95c325b"
+      "sha256": "7cb40e631581af583cee45d9645c124c8f122897781536c72aa39ef16f141cbe"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
-      "sha256": "69ad023a32d845d100774055df30917f0ac56c49f88434f92a15e1609f0ccfb5"
+      "sha256": "50b4e726222c73e6dec71053f52cf44eb546999f42194d79bd38b2aae1d2289b"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/BRANCH-CONSOLIDATION-INVENTORY-2026-11-21.md",
@@ -324,6 +324,7 @@
       "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
       "2d61baccaff98f77e37c6563b7576a3ae120e087",
       "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
+      "393b2000ad2e79e77f66cb2468f097b22f3934ee",
       "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
       "5c79f9bb23797f37f3432ae6bf4cf3740dd886c2",
       "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -337,7 +338,8 @@
       "https://github.com/AbdullahZaher/vibress/actions/runs/44932901108",
       "https://github.com/AbdullahZaher/vibress/actions/runs/44935360022",
       "https://github.com/AbdullahZaher/vibress/actions/runs/44939544401",
-      "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
+      "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200",
+      "https://github.com/vibress/vibress/actions/runs/48963545725"
     ],
     "referencedSourcePaths": [
       "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx",
@@ -440,6 +442,7 @@
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE1-WAVE2-INTEGRATION-REPORT.md",
       "examples/external-crm-consumer/src/app.ts",
       "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
+      "packages/database/migrations/0078_platform_worker_effect_receipts_retention_rls.sql",
       "packages/database/src",
       "packages/database/src/__tests__/runtime-role.test.ts",
       "packages/database/src/platform-deployment-verification.ts",
@@ -518,6 +521,7 @@
       "tests/integration/full-installation-dr.test.ts",
       "tests/integration/m02-atomic-worker-receipts.test.ts",
       "tests/integration/m02-platform-action-worker.test.ts",
+      "tests/integration/m03-normative-infrastructure.test.ts",
       "tests/integration/m05-e01-deployment-identity.test.ts",
       "tests/integration/m05-e01-runtime.test.ts",
       "tests/integration/m07-external-crm-e2e.test.ts",
@@ -529,6 +533,7 @@
       "tests/integration/platform-reference-app.test.ts",
       "tests/integration/platform-schema-migration-fault-injection.test.ts",
       "tests/integration/platform-tenant-isolation.test.ts",
+      "tests/integration/platform-view-surface.test.ts",
       "tests/integration/plugin-upgrade-plans-schema.test.ts",
       "vitest.m05-e02.config.ts"
     ]

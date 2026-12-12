@@ -12,6 +12,7 @@ export type ModuleSolveErrorCode =
   | "SCHEMA_MISMATCH"
   | "MISSING_COMPATIBILITY"
   | "MISSING_CAPABILITY"
+  | "MISSING_EVENT"
   | "CONFLICT";
 
 export class ModuleSolveError extends Error {
@@ -194,6 +195,7 @@ export interface SolveModuleGraphInput {
   readonly platformAbi?: string;
   readonly runtimeCompatibility?: ModuleRuntimeCompatibility;
   readonly platformCapabilities?: readonly string[];
+  readonly platformEvents?: readonly string[];
   readonly modules: readonly unknown[];
 }
 
@@ -259,12 +261,44 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
 
   const providedCapabilities = new Set<string>(input.platformCapabilities ?? []);
   const capabilityProviders = new Map<string, string[]>();
+  const providedEvents = new Set<string>(input.platformEvents ?? []);
+  const eventProviders = new Map<string, string[]>();
+  const resourceOwners = new Map<string, string>();
+  const apiOwners = new Map<string, string>();
   for (const mod of byId.values()) {
+    for (const resource of mod.provides.resources) {
+      const prior = resourceOwners.get(resource);
+      if (prior && prior !== mod.id) {
+        throw new ModuleSolveError(
+          "CONFLICT",
+          `resource ${resource} is provided by both ${prior} and ${mod.id}`,
+          mod.id,
+        );
+      }
+      resourceOwners.set(resource, mod.id);
+    }
+    for (const api of mod.provides.apis) {
+      const prior = apiOwners.get(api);
+      if (prior && prior !== mod.id) {
+        throw new ModuleSolveError(
+          "CONFLICT",
+          `api ${api} is provided by both ${prior} and ${mod.id}`,
+          mod.id,
+        );
+      }
+      apiOwners.set(api, mod.id);
+    }
     for (const cap of mod.provides.capabilities) {
       providedCapabilities.add(cap);
       const list = capabilityProviders.get(cap) ?? [];
       list.push(mod.id);
       capabilityProviders.set(cap, list);
+    }
+    for (const evt of mod.provides.events) {
+      providedEvents.add(evt);
+      const list = eventProviders.get(evt) ?? [];
+      list.push(mod.id);
+      eventProviders.set(evt, list);
     }
   }
   for (const mod of byId.values()) {
@@ -273,6 +307,15 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
         throw new ModuleSolveError(
           "MISSING_CAPABILITY",
           `module ${mod.id} requires missing capability ${reqCap}`,
+          mod.id,
+        );
+      }
+    }
+    for (const reqEvent of mod.requires.events) {
+      if (!providedEvents.has(reqEvent)) {
+        throw new ModuleSolveError(
+          "MISSING_EVENT",
+          `module ${mod.id} requires missing event ${reqEvent}`,
           mod.id,
         );
       }
@@ -320,6 +363,11 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
     }
     for (const reqCap of mod.requires.capabilities) {
       for (const providerId of capabilityProviders.get(reqCap) ?? []) {
+        if (providerId !== mod.id) addEdge(providerId, mod.id);
+      }
+    }
+    for (const reqEvent of mod.requires.events) {
+      for (const providerId of eventProviders.get(reqEvent) ?? []) {
         if (providerId !== mod.id) addEdge(providerId, mod.id);
       }
     }

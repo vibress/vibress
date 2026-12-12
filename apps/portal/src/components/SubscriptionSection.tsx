@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { memberApi, MemberSubscription } from "../lib/member-api";
 import { navigate } from "../router";
+import { usePortalLocale } from "../lib/i18n";
 
 interface Props {
   authLost: () => void;
 }
 
 export function SubscriptionSection({ authLost }: Props) {
+  const { tp, formatDate } = usePortalLocale();
   const [subscriptions, setSubscriptions] = useState<MemberSubscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,12 +28,12 @@ export function SubscriptionSection({ authLost }: Props) {
         authLost();
       else
         setError(
-          err instanceof Error ? err.message : "Failed to load subscription",
+          err instanceof Error ? err.message : tp("Failed to load subscription"),
         );
     } finally {
       setLoading(false);
     }
-  }, [authLost]);
+  }, [authLost, tp]);
 
   useEffect(() => {
     refresh();
@@ -52,7 +54,7 @@ export function SubscriptionSection({ authLost }: Props) {
         (err as { status?: number }).status === 401
       )
         authLost();
-      else setError(err instanceof Error ? err.message : "Action failed");
+      else setError(err instanceof Error ? err.message : tp("Action failed"));
     } finally {
       setAction(null);
     }
@@ -73,7 +75,7 @@ export function SubscriptionSection({ authLost }: Props) {
         authLost();
       else
         setError(
-          err instanceof Error ? err.message : "Could not open billing portal",
+          err instanceof Error ? err.message : tp("Could not open billing portal"),
         );
       setAction(null);
     }
@@ -98,7 +100,7 @@ export function SubscriptionSection({ authLost }: Props) {
     <section className="ap-section" aria-labelledby="member-h">
       <div className="ap-section-head">
         <h2 className="ap-section-title" id="member-h">
-          Membership
+          {tp("Membership")}
         </h2>
       </div>
       {error && (
@@ -111,13 +113,13 @@ export function SubscriptionSection({ authLost }: Props) {
         <div className="ap-group">
           <div className="ap-row">
             <span className="ap-row-meta" style={{ fontSize: 15 }}>
-              You don't have a membership yet.
+              {tp("You don't have a membership yet.")}
             </span>
             <button
               onClick={() => navigate("/plans")}
               className="ap-btn ap-btn-sm"
             >
-              View plans
+              {tp("View plans")}
             </button>
           </div>
         </div>
@@ -133,20 +135,20 @@ export function SubscriptionSection({ authLost }: Props) {
                   gap: 12,
                 }}
               >
-                <span className="ap-row-title">{sub.planName}</span>
+                <span className="ap-row-title" dir="auto">{sub.planName}</span>
                 <span className={`ap-pill ${statusTone(sub.status)}`}>
-                  {sub.status.replace("_", " ")}
+                  {tp(sub.status) !== sub.status ? tp(sub.status) : sub.status.replace("_", " ")}
                 </span>
               </div>
               {sub.status !== "free" && (
                 <div className="ap-row-meta">
                   {formatAmount(sub.currency, sub.amountMinor)}
-                  {sub.billingInterval === "year" ? "/year" : "/month"}
+                  {sub.billingInterval === "year" ? tp("/year") : tp("/month")}
                 </div>
               )}
               {sub.trialEnd && sub.status === "trialing" && (
                 <div className="ap-row-meta warn">
-                  Trial ends {new Date(sub.trialEnd).toLocaleDateString()}
+                  {tp("Trial ends {date}", { date: formatDate(sub.trialEnd) })}
                 </div>
               )}
               {sub.currentPeriodEnd &&
@@ -159,15 +161,15 @@ export function SubscriptionSection({ authLost }: Props) {
                     }`}
                   >
                     {sub.status === "past_due" || sub.status === "unpaid"
-                      ? "Payment failed — update your payment method to keep access."
-                      : `Renews ${new Date(sub.currentPeriodEnd).toLocaleDateString()}`}
+                      ? tp("Payment failed — update your payment method to keep access.")
+                      : tp("Renews {date}", { date: formatDate(sub.currentPeriodEnd) })}
                   </div>
                 )}
               {sub.cancelAtPeriodEnd && sub.status !== "cancelled" && (
                 <div className="ap-row-meta warn">
-                  Cancellation scheduled for period end
+                  {tp("Cancellation scheduled for period end")}
                   {sub.currentPeriodEnd
-                    ? ` (${new Date(sub.currentPeriodEnd).toLocaleDateString()})`
+                    ? ` (${formatDate(sub.currentPeriodEnd)})`
                     : ""}
                 </div>
               )}
@@ -184,7 +186,7 @@ export function SubscriptionSection({ authLost }: Props) {
                     disabled={action !== null}
                     className="ap-btn ap-btn-sm"
                   >
-                    {action === "resume" ? "Resuming…" : "Resume membership"}
+                    {action === "resume" ? tp("Resuming…") : tp("Resume membership")}
                   </button>
                 )}
                 {["active", "past_due", "unpaid"].includes(sub.status) && (
@@ -193,7 +195,7 @@ export function SubscriptionSection({ authLost }: Props) {
                     disabled={action !== null}
                     className="ap-btn ap-btn-sm ap-btn-secondary"
                   >
-                    {action === "portal" ? "Opening…" : "Billing portal"}
+                    {action === "portal" ? tp("Opening…") : tp("Billing portal")}
                   </button>
                 )}
                 {!sub.cancelAtPeriodEnd &&
@@ -208,8 +210,8 @@ export function SubscriptionSection({ authLost }: Props) {
                       className="ap-btn ap-btn-sm ap-btn-danger"
                     >
                       {action === "cancel"
-                        ? "Cancelling…"
-                        : "Cancel at period end"}
+                        ? tp("Cancelling…")
+                        : tp("Cancel at period end")}
                     </button>
                   )}
               </div>
@@ -227,4 +229,3 @@ function formatAmount(currency: string, amountMinor: number): string {
     currency === "USD" ? "$" : currency === "SAR" ? "SAR " : `${currency} `;
   return `${symbol}${amount.toFixed(2)}`;
 }
-

@@ -1,3 +1,4 @@
+import { createHash, createPublicKey, verify } from "node:crypto";
 import {
   applicationDefinitionDigest,
   type ApplicationDefinition,
@@ -20,17 +21,184 @@ export class DeploymentVerificationError extends Error {
   }
 }
 
+export interface ArtifactProvenanceAttestation {
+  readonly schemaVersion: 1;
+  readonly applicationId: string;
+  readonly environment: string;
+  readonly artifactDigest: string;
+  readonly manifestDigest: string;
+  readonly buildId: string;
+  readonly sourceCommit: string;
+  readonly builtAt: string;
+}
+
+export interface VerifyArtifactProvenanceInput {
+  readonly provenanceJson: string;
+  readonly signatureBase64: string;
+  readonly publicKeyPem: string;
+  readonly expectedSignerSha256: string;
+  readonly revokedSignerSha256s?: readonly string[];
+}
+
+export interface DeploymentRolloutWindowRecord {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly installationId: string;
+  readonly environment: string;
+  readonly fromArtifactDigest: string;
+  readonly toArtifactDigest: string;
+  readonly fromLockfileSha256: string;
+  readonly toLockfileSha256: string;
+  readonly state: "rolling" | "completed" | "aborted";
+  readonly startedAt: Date;
+  readonly expiresAt: Date;
+}
+
 export interface VerifyDeploymentIdentityOptions {
   readonly client: RegistryQueryable;
   readonly application: ApplicationDefinition;
   readonly installationId: InstallationId;
   readonly environment: string;
   readonly artifactDigest: string;
+  readonly artifactProvenance?: VerifyArtifactProvenanceInput | undefined;
+  readonly requireArtifactProvenance?: boolean | undefined;
 }
 
 export interface VerifiedDeploymentIdentity {
   readonly registration: ApplicationRegistrationRecord;
   readonly installation: InstallationRegistrationRecord;
+  readonly rolloutWindow?: DeploymentRolloutWindowRecord | undefined;
+  readonly provenanceSignerSha256?: string | undefined;
+}
+
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
+
+function parseArtifactProvenance(raw: unknown): ArtifactProvenanceAttestation | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const allowedKeys = new Set([
+    "schemaVersion",
+    "applicationId",
+    "environment",
+    "artifactDigest",
+    "manifestDigest",
+    "buildId",
+    "sourceCommit",
+    "builtAt",
+  ]);
+  if (Object.keys(obj).some((k) => !allowedKeys.has(k))) return null;
+  if (
+    obj.schemaVersion !== 1 ||
+    typeof obj.applicationId !== "string" ||
+    obj.applicationId.length === 0 ||
+    typeof obj.environment !== "string" ||
+    obj.environment.length === 0 ||
+    typeof obj.artifactDigest !== "string" ||
+    !SHA256_HEX_RE.test(obj.artifactDigest) ||
+    typeof obj.manifestDigest !== "string" ||
+    !SHA256_HEX_RE.test(obj.manifestDigest) ||
+    typeof obj.buildId !== "string" ||
+    obj.buildId.length === 0 ||
+    typeof obj.sourceCommit !== "string" ||
+    obj.sourceCommit.length < 7 ||
+    typeof obj.builtAt !== "string" ||
+    obj.builtAt.length === 0
+  ) {
+    return null;
+  }
+  return {
+    schemaVersion: 1,
+    applicationId: obj.applicationId,
+    environment: obj.environment,
+    artifactDigest: obj.artifactDigest,
+    manifestDigest: obj.manifestDigest,
+    buildId: obj.buildId,
+    sourceCommit: obj.sourceCommit,
+    builtAt: obj.builtAt,
+  };
+}
+
+export function computePublicKeySha256(publicKeyPem: string): string {
+  const key = createPublicKey(publicKeyPem);
+  if (key.asymmetricKeyType !== "ed25519") {
+    throw new DeploymentVerificationError("artifact provenance public key must be Ed25519");
+  }
+  return createHash("sha256")
+    .update(key.export({ format: "der", type: "spki" }))
+    .digest("hex");
+}
+
+export function verifyArtifactProvenanceAttestation(
+  input: VerifyArtifactProvenanceInput & {
+    readonly applicationId: string;
+    readonly environment: string;
+    readonly artifactDigest: string;
+    readonly manifestDigest: string;
+  },
+): { readonly signerSha256: string; readonly attestation: ArtifactProvenanceAttestation } {
+  let publicKey;
+  let signerSha256: string;
+  try {
+    publicKey = createPublicKey(input.publicKeyPem);
+    signerSha256 = computePublicKeySha256(input.publicKeyPem);
+  } catch (err) {
+    if (err instanceof DeploymentVerificationError) throw err;
+    throw new DeploymentVerificationError("invalid Ed25519 artifact provenance public key");
+  }
+  const expectedSigner = input.expectedSignerSha256.trim().toLowerCase();
+  if (!SHA256_HEX_RE.test(expectedSigner) || signerSha256 !== expectedSigner) {
+    throw new DeploymentVerificationError(
+      `artifact provenance signer '${signerSha256}' does not match expected '${expectedSigner}'`,
+    );
+  }
+  if (input.revokedSignerSha256s?.some((s) => s.trim().toLowerCase() === signerSha256)) {
+    throw new DeploymentVerificationError(`artifact provenance signer '${signerSha256}' is revoked`);
+  }
+  let signatureValid: boolean;
+  try {
+    signatureValid = verify(
+      null,
+      Buffer.from(input.provenanceJson, "utf8"),
+      publicKey,
+      Buffer.from(input.signatureBase64.trim(), "base64"),
+    );
+  } catch {
+    signatureValid = false;
+  }
+  if (!signatureValid) {
+    throw new DeploymentVerificationError("artifact provenance Ed25519 signature verification failed");
+  }
+  let parsedRaw: unknown;
+  try {
+    parsedRaw = JSON.parse(input.provenanceJson);
+  } catch {
+    throw new DeploymentVerificationError("artifact provenance payload is not valid JSON");
+  }
+  const att = parseArtifactProvenance(parsedRaw);
+  if (!att) {
+    throw new DeploymentVerificationError("artifact provenance payload failed schema validation");
+  }
+  if (att.applicationId !== input.applicationId) {
+    throw new DeploymentVerificationError(
+      `artifact provenance application '${att.applicationId}' does not match '${input.applicationId}'`,
+    );
+  }
+  if (att.environment !== input.environment) {
+    throw new DeploymentVerificationError(
+      `artifact provenance environment '${att.environment}' does not match '${input.environment}'`,
+    );
+  }
+  if (att.artifactDigest !== input.artifactDigest) {
+    throw new DeploymentVerificationError(
+      `artifact provenance digest '${att.artifactDigest}' does not match '${input.artifactDigest}'`,
+    );
+  }
+  if (att.manifestDigest !== input.manifestDigest) {
+    throw new DeploymentVerificationError(
+      `artifact provenance manifest '${att.manifestDigest}' does not match '${input.manifestDigest}'`,
+    );
+  }
+  return { signerSha256, attestation: att };
 }
 
 /**
@@ -69,10 +237,25 @@ export async function verifyDeploymentIdentity(
       `installation '${options.installationId}' is registered for environment '${installation.environment}', expected '${options.environment}'`,
     );
   }
+
+  const rolloutWindow = await loadActiveRolloutWindow(
+    options.client,
+    options.installationId,
+    options.application.id,
+    options.environment,
+  );
   if (installation.artifactDigest !== expectedArtifact) {
-    throw new DeploymentVerificationError(
-      `installation '${options.installationId}' is pinned to artifact '${installation.artifactDigest ?? "none"}', but this process is artifact '${expectedArtifact}'`,
-    );
+    const windowMatches =
+      rolloutWindow !== undefined &&
+      (rolloutWindow.fromArtifactDigest === expectedArtifact ||
+        rolloutWindow.toArtifactDigest === expectedArtifact) &&
+      (rolloutWindow.fromArtifactDigest === installation.artifactDigest ||
+        rolloutWindow.toArtifactDigest === installation.artifactDigest);
+    if (!windowMatches) {
+      throw new DeploymentVerificationError(
+        `installation '${options.installationId}' is pinned to artifact '${installation.artifactDigest ?? "none"}', but this process is artifact '${expectedArtifact}'`,
+      );
+    }
   }
 
   const registration = await store.load(options.application.id);
@@ -88,7 +271,76 @@ export async function verifyDeploymentIdentity(
     );
   }
 
-  return { registration, installation };
+  let provenanceSignerSha256: string | undefined;
+  if (options.requireArtifactProvenance && !options.artifactProvenance) {
+    throw new DeploymentVerificationError(
+      "cryptographic artifact provenance attestation is required",
+    );
+  }
+  if (options.artifactProvenance) {
+    provenanceSignerSha256 = verifyArtifactProvenanceAttestation({
+      ...options.artifactProvenance,
+      applicationId: options.application.id,
+      environment: options.environment,
+      artifactDigest: expectedArtifact,
+      manifestDigest: deployedDigest,
+    }).signerSha256;
+  }
+
+  return { registration, installation, rolloutWindow, provenanceSignerSha256 };
+}
+
+async function loadActiveRolloutWindow(
+  client: RegistryQueryable,
+  installationId: string,
+  applicationId: string,
+  environment: string,
+): Promise<DeploymentRolloutWindowRecord | undefined> {
+  const regCheck = await client.query<{ rel: string | null }>(
+    "SELECT to_regclass('public.platform_deployment_rollout_windows')::text AS rel",
+  );
+  if (!regCheck.rows[0]?.rel) return undefined;
+  const result = await client.query<{
+    id: string;
+    application_id: string;
+    installation_id: string;
+    environment: string;
+    from_artifact_digest: string;
+    to_artifact_digest: string;
+    from_lockfile_sha256: string;
+    to_lockfile_sha256: string;
+    state: "rolling" | "completed" | "aborted";
+    started_at: Date | string;
+    expires_at: Date | string;
+  }>(
+    `SELECT id, application_id, installation_id, environment,
+            from_artifact_digest, to_artifact_digest,
+            from_lockfile_sha256, to_lockfile_sha256,
+            state, started_at, expires_at
+       FROM public.platform_deployment_rollout_windows
+      WHERE installation_id = $1
+        AND application_id = $2
+        AND environment = $3
+        AND state = 'rolling'
+        AND expires_at > now()
+      LIMIT 1`,
+    [installationId, applicationId, environment],
+  );
+  const row = result.rows[0];
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    applicationId: row.application_id,
+    installationId: row.installation_id,
+    environment: row.environment,
+    fromArtifactDigest: row.from_artifact_digest,
+    toArtifactDigest: row.to_artifact_digest,
+    fromLockfileSha256: row.from_lockfile_sha256,
+    toLockfileSha256: row.to_lockfile_sha256,
+    state: row.state,
+    startedAt: row.started_at instanceof Date ? row.started_at : new Date(row.started_at),
+    expiresAt: row.expires_at instanceof Date ? row.expires_at : new Date(row.expires_at),
+  };
 }
 
 const DEPLOYMENT_REGISTRY_RELATIONS = [
@@ -106,6 +358,7 @@ const DEPLOYMENT_REGISTRY_RELATIONS = [
   "plugin_unified_module_installations",
   "plugin_unified_module_release_state",
   "plugin_unified_module_release_audit",
+  "platform_deployment_rollout_windows",
 ] as const;
 
 interface DatabaseIdentity {
@@ -191,6 +444,8 @@ export async function verifyRuntimeDeploymentIdentity(
       installationId: options.installationId,
       environment: options.environment,
       artifactDigest: options.artifactDigest,
+      artifactProvenance: options.artifactProvenance,
+      requireArtifactProvenance: options.requireArtifactProvenance,
     });
   } catch (error) {
     if (error instanceof DeploymentVerificationError) throw error;

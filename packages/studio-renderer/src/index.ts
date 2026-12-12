@@ -232,7 +232,7 @@ function renderNodeToHtml(node: unknown, options: RenderOptions, slugs: HeadingS
           : "";
       const langAttr = lang ? ` data-language="${lang}"` : "";
       const codeHtml = renderChildren();
-      return `<div class="studio-code-block"${langAttr}><div class="studio-code-header"><span class="studio-code-lang">${lang || "code"}</span><button type="button" class="studio-code-copy-btn" aria-label="Copy code">Copy</button></div><pre><code>${codeHtml}</code></pre></div>`;
+      return `<div class="studio-code-block"${langAttr}><div class="studio-code-header"><span class="studio-code-lang">${lang || "code"}</span><button type="button" class="studio-code-copy-btn" aria-label="Copy code">Copy</button></div><pre dir="ltr"><code>${codeHtml}</code></pre></div>`;
     }
 
     // Handle Studio Card Nodes (canonical type after normalization)

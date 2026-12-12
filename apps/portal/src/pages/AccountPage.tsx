@@ -11,8 +11,10 @@ import {
   getAvatarUrl,
   resolveDeterministicAvatar,
 } from "../lib/avatars";
+import { usePortalLocale } from "../lib/i18n";
 
 export function AccountPage() {
+  const { tp, formatDate } = usePortalLocale();
   const [member, setMember] = useState<MemberSelf | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(false);
@@ -64,12 +66,12 @@ export function AccountPage() {
       if (res.member.avatar) {
         setSelectedAvatar(res.member.avatar as MemberAvatarKey);
       }
-      setMessage("Profile updated.");
+      setMessage(tp("Profile updated."));
     } catch (err) {
       if (err instanceof MemberApiError && err.status === 401) {
         setAuthError(true);
       } else {
-        setSaveError("Failed to update profile.");
+        setSaveError(tp("Failed to update profile."));
       }
     } finally {
       setSaving(false);
@@ -102,14 +104,14 @@ export function AccountPage() {
           <div className="ap-icon ap-icon-bad" aria-hidden="true">
             !
           </div>
-          <h1 className="ap-title ap-title-sm">Session expired</h1>
-          <p className="ap-sub">Please sign in again to continue.</p>
+          <h1 className="ap-title ap-title-sm">{tp("Session expired")}</h1>
+          <p className="ap-sub">{tp("Please sign in again to continue.")}</p>
           <button
             onClick={() => navigate("/sign-in")}
             className="ap-btn ap-btn-block"
             style={{ marginTop: 28 }}
           >
-            Sign in
+            {tp("Sign in")}
           </button>
         </div>
       </Shell>
@@ -120,7 +122,7 @@ export function AccountPage() {
     <Shell
       nav={
         <button className="ap-nav-link" onClick={() => navigate("/plans")}>
-          Plans
+          {tp("Plans")}
         </button>
       }
     >
@@ -133,13 +135,13 @@ export function AccountPage() {
           />
         </div>
         <div className="ap-hero-text">
-          <h1 className="ap-title">Your account</h1>
+          <h1 className="ap-title">{tp("Your account")}</h1>
           {member.name && (
             <p className="ap-sub" dir="auto" style={{ marginTop: 4, fontWeight: 600 }}>
               {member.name}
             </p>
           )}
-          <p className="ap-sub" dir="auto" style={{ marginTop: 4 }}>
+          <p className="ap-sub" dir="ltr" style={{ marginTop: 4 }}>
             {member.email}
           </p>
         </div>
@@ -148,7 +150,7 @@ export function AccountPage() {
       <section className="ap-section" aria-labelledby="profile-h">
         <div className="ap-section-head">
           <h2 className="ap-section-title" id="profile-h">
-            Profile & Avatar
+            {tp("Profile & Avatar")}
           </h2>
         </div>
         <form onSubmit={handleSave}>
@@ -164,7 +166,7 @@ export function AccountPage() {
                 marginBottom: 8,
               }}
             >
-              Choose your avatar
+              {tp("Choose your avatar")}
             </span>
             <AvatarPicker
               selectedKey={selectedAvatar}
@@ -176,36 +178,33 @@ export function AccountPage() {
           <div className="ap-group">
             <div className="ap-row">
               <label className="ap-row-label" htmlFor="name">
-                Name
+                {tp("Name")}
               </label>
               <input
                 id="name"
                 className="ap-input ap-input-inline"
                 type="text"
+                dir="auto"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Add your name"
+                placeholder={tp("Add your name")}
                 maxLength={200}
               />
             </div>
             <div className="ap-row">
-              <span className="ap-row-label">Email</span>
-              <span className="ap-row-value">{member.email}</span>
+              <span className="ap-row-label">{tp("Email")}</span>
+              <span className="ap-row-value" dir="ltr">{member.email}</span>
             </div>
             <div className="ap-row">
-              <span className="ap-row-label">Email verified</span>
+              <span className="ap-row-label">{tp("Email verified")}</span>
               <span className={`ap-pill ${member.emailVerified ? "ok" : "warn"}`}>
-                {member.emailVerified ? "Verified" : "Not verified"}
+                {member.emailVerified ? tp("Verified") : tp("Not verified")}
               </span>
             </div>
             <div className="ap-row">
-              <span className="ap-row-label">Member since</span>
+              <span className="ap-row-label">{tp("Member since")}</span>
               <span className="ap-row-value">
-                {new Date(member.createdAt).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                })}
+                {formatDate(member.createdAt)}
               </span>
             </div>
           </div>
@@ -221,7 +220,7 @@ export function AccountPage() {
               </p>
             )}
             <button type="submit" disabled={saving} className="ap-btn">
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? tp("Saving…") : tp("Save changes")}
             </button>
           </div>
         </form>
@@ -233,7 +232,7 @@ export function AccountPage() {
 
       <div className="ap-section" style={{ textAlign: "center" }}>
         <button onClick={handleLogout} className="ap-btn ap-btn-danger">
-          Sign out
+          {tp("Sign out")}
         </button>
       </div>
     </Shell>

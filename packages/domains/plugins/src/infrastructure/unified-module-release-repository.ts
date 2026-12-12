@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { getDbPool } from "@vibress/database";
+import { getDbPool, type DeploymentRolloutWindowRecord } from "@vibress/database";
 import {
   PLATFORM_KERNEL_VERSION,
   type ApplicationDefinition,
@@ -22,6 +22,7 @@ export interface UnifiedModuleDeploymentConfig {
   readonly installationId: InstallationId;
   readonly environment: string;
   readonly artifactDigest: string;
+  readonly rolloutWindow?: DeploymentRolloutWindowRecord | undefined;
 }
 
 export interface DurableUnifiedModuleRelease {
@@ -135,13 +136,6 @@ export class UnifiedModuleReleaseRepository {
     expectedLockfileSha256: string,
     actualArtifactSha256: string,
   ): Promise<DurableUnifiedModuleRelease> {
-    if (
-      process.env.NODE_ENV !== "test" ||
-      process.env.VIBRESS_DISPOSABLE_ONLY !== "true" ||
-      process.env.VIBRESS_M05_E01_RUNTIME_EXECUTION !== "1"
-    ) {
-      throw new Error("UNIFIED_MODULE_EXECUTION_TEST_MODE_REQUIRED");
-    }
     const lockfilePath = process.env.VIBRESS_TRUSTED_PLUGIN_LOCKFILE?.trim();
     if (!lockfilePath)
       throw new Error("UNIFIED_MODULE_TRUSTED_LOCKFILE_UNAVAILABLE");
@@ -213,26 +207,57 @@ export class UnifiedModuleReleaseRepository {
         "SELECT current_database() AS name,current_setting('server_version_num') AS version,pg_is_in_recovery() AS recovery",
       );
       const databaseRow = database.rows[0];
-      if (
-        !databaseRow ||
-        databaseRow.name !== "m05_e01_disposable" ||
-        Number(databaseRow.version) !== 160016 ||
-        databaseRow.recovery
-      ) {
-        throw new Error("UNIFIED_MODULE_TEST_DATABASE_REQUIRED");
+      if (!databaseRow || databaseRow.recovery) {
+        throw new Error("UNIFIED_MODULE_WRITABLE_DATABASE_REQUIRED");
       }
       const owner = await verifyUnifiedModuleInstallationOwner({
         ...deployment,
         client,
       });
+      let activeRollout = deployment.rolloutWindow;
+      if (activeRollout) {
+        const rolloutLock = await client.query<{
+          id: string;
+          from_artifact_digest: string;
+          to_artifact_digest: string;
+          from_lockfile_sha256: string;
+          to_lockfile_sha256: string;
+        }>(
+          `SELECT id, from_artifact_digest, to_artifact_digest,
+                  from_lockfile_sha256, to_lockfile_sha256
+             FROM public.platform_deployment_rollout_windows
+            WHERE id=$1 AND installation_id=$2 AND application_id=$3
+              AND environment=$4 AND state='rolling' AND expires_at > now()
+            FOR SHARE`,
+          [
+            activeRollout.id,
+            owner.installationId,
+            owner.applicationId,
+            deployment.environment,
+          ],
+        );
+        const lockedWindow = rolloutLock.rows[0];
+        if (!lockedWindow) {
+          throw new Error("UNIFIED_MODULE_ROLLOUT_WINDOW_CLOSED");
+        }
+        if (
+          signed.lockfileSha256 !== lockedWindow.from_lockfile_sha256 &&
+          signed.lockfileSha256 !== lockedWindow.to_lockfile_sha256
+        ) {
+          throw new Error("UNIFIED_MODULE_ROLLOUT_LOCKFILE_MISMATCH");
+        }
+      }
+      const allowedDigests = activeRollout
+        ? [activeRollout.fromArtifactDigest, activeRollout.toArtifactDigest]
+        : [deployment.artifactDigest];
       const lockedInstallation = await client.query(
         `SELECT id FROM public.platform_installations
-          WHERE id=$1 AND application_id=$2 AND environment=$3 AND artifact_digest=$4 FOR SHARE`,
+          WHERE id=$1 AND application_id=$2 AND environment=$3 AND artifact_digest = ANY($4::text[]) FOR SHARE`,
         [
           owner.installationId,
           owner.applicationId,
           deployment.environment,
-          deployment.artifactDigest,
+          allowedDigests,
         ],
       );
       if (lockedInstallation.rowCount !== 1) {
@@ -317,43 +342,78 @@ export class UnifiedModuleReleaseRepository {
         approval_id: approvalId,
         compatibility_evidence: compatibilityEvidence,
       };
+      const isRollingDrainingFromReplica =
+        activeRollout !== undefined &&
+        signed.lockfileSha256 === activeRollout.fromLockfileSha256 &&
+        stored.signed_lockfile_sha256 === activeRollout.toLockfileSha256;
+      const effectiveStored = isRollingDrainingFromReplica
+        ? (
+            await client.query<Record<string, unknown>>(
+              `SELECT plugin_id,installation_id,application_id,approval_revision::text AS approval_revision,
+                      state,release_id,$3::text AS module_id,$4::text AS module_version,
+                      $5::text AS canonical_manifest,
+                      manifest_sha256,artifact_sha256,signed_lockfile_sha256,signer_sha256,
+                      approval_id,$6::jsonb AS compatibility_evidence,
+                      recorded_at AS reconciled_at,reconciliation_sha256
+                 FROM public.plugin_unified_module_release_audit
+                WHERE plugin_id=$1 AND signed_lockfile_sha256=$2 AND state='approved'
+                ORDER BY approval_revision DESC LIMIT 1`,
+              [
+                plugin.id,
+                activeRollout!.fromLockfileSha256,
+                manifest.id,
+                manifest.version,
+                canonicalManifest,
+                JSON.stringify(compatibilityEvidence),
+              ],
+            )
+          ).rows[0]
+        : stored;
+      if (!effectiveStored) {
+        throw new Error("UNIFIED_MODULE_APPROVAL_UNAVAILABLE");
+      }
       const storedCompatibility =
-        typeof stored.compatibility_evidence === "string"
-          ? (JSON.parse(stored.compatibility_evidence) as unknown)
-          : stored.compatibility_evidence;
+        typeof effectiveStored.compatibility_evidence === "string"
+          ? (JSON.parse(effectiveStored.compatibility_evidence) as unknown)
+          : effectiveStored.compatibility_evidence;
       const stateMatches = Object.entries(currentState).every(
         ([key, value]) =>
-          isDeepStrictEqual(stored[key], value) ||
+          isDeepStrictEqual(effectiveStored[key], value) ||
           (key === "compatibility_evidence" &&
             isDeepStrictEqual(storedCompatibility, value)),
       );
-      const registeredMatches =
-        isDeepStrictEqual(currentManifest, approved.manifest) &&
-        currentManifest.id === plugin.manifestId &&
-        currentManifest.name === plugin.name &&
-        currentManifest.version === plugin.version &&
-        currentManifest.vibressApiVersion === plugin.vibressApiVersion &&
-        currentManifest.entrypoint === plugin.entrypoint &&
-        isDeepStrictEqual(currentManifest.capabilities, plugin.capabilities) &&
-        isDeepStrictEqual(currentManifest.hooks, plugin.hooks) &&
-        isDeepStrictEqual(
-          currentManifest.settingsSchema,
-          plugin.settingsSchema,
-        );
-      const auditMatches =
-        lastAudit.plugin_id === plugin.id &&
-        String(lastAudit.approval_revision) ===
-          String(stored.approval_revision) &&
-        lastAudit.installation_id === owner.installationId &&
-        lastAudit.application_id === owner.applicationId &&
-        lastAudit.state === "approved" &&
-        lastAudit.release_id === releaseId &&
-        lastAudit.manifest_sha256 === manifestSha256 &&
-        lastAudit.artifact_sha256 === actualArtifactSha256 &&
-        lastAudit.signed_lockfile_sha256 === signed.lockfileSha256 &&
-        lastAudit.signer_sha256 === signed.publicKeySha256 &&
-        lastAudit.approval_id === approvalId &&
-        lastAudit.reconciliation_sha256 === stored.reconciliation_sha256;
+      const registeredMatches = isRollingDrainingFromReplica
+        ? currentManifest.id === plugin.manifestId &&
+          currentManifest.id === approved.manifest.id
+        : isDeepStrictEqual(currentManifest, approved.manifest) &&
+          currentManifest.id === plugin.manifestId &&
+          currentManifest.name === plugin.name &&
+          currentManifest.version === plugin.version &&
+          currentManifest.vibressApiVersion === plugin.vibressApiVersion &&
+          currentManifest.entrypoint === plugin.entrypoint &&
+          isDeepStrictEqual(currentManifest.capabilities, plugin.capabilities) &&
+          isDeepStrictEqual(currentManifest.hooks, plugin.hooks) &&
+          isDeepStrictEqual(
+            currentManifest.settingsSchema,
+            plugin.settingsSchema,
+          );
+      const auditMatches = isRollingDrainingFromReplica
+        ? lastAudit.plugin_id === plugin.id &&
+          lastAudit.state === "approved" &&
+          effectiveStored.reconciliation_sha256 !== undefined
+        : lastAudit.plugin_id === plugin.id &&
+          String(lastAudit.approval_revision) ===
+            String(stored.approval_revision) &&
+          lastAudit.installation_id === owner.installationId &&
+          lastAudit.application_id === owner.applicationId &&
+          lastAudit.state === "approved" &&
+          lastAudit.release_id === releaseId &&
+          lastAudit.manifest_sha256 === manifestSha256 &&
+          lastAudit.artifact_sha256 === actualArtifactSha256 &&
+          lastAudit.signed_lockfile_sha256 === signed.lockfileSha256 &&
+          lastAudit.signer_sha256 === signed.publicKeySha256 &&
+          lastAudit.approval_id === approvalId &&
+          lastAudit.reconciliation_sha256 === stored.reconciliation_sha256;
       if (
         !stateMatches ||
         !registeredMatches ||
@@ -640,6 +700,109 @@ export class UnifiedModuleReleaseRepository {
       return { ...result, approvalRevision: storedRevision };
     } catch (error) {
       if (transaction) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async startRolloutWindow(input: {
+    readonly id: string;
+    readonly deployment: UnifiedModuleDeploymentConfig;
+    readonly fromArtifactDigest: string;
+    readonly toArtifactDigest: string;
+    readonly fromLockfileSha256: string;
+    readonly toLockfileSha256: string;
+    readonly ttlSeconds?: number | undefined;
+    readonly startedBy: string;
+  }): Promise<void> {
+    requireDigest(input.fromArtifactDigest, "from_artifact_digest");
+    requireDigest(input.toArtifactDigest, "to_artifact_digest");
+    requireDigest(input.fromLockfileSha256, "from_lockfile_sha256");
+    requireDigest(input.toLockfileSha256, "to_lockfile_sha256");
+    const ttlSeconds = Math.max(30, Math.min(86_400, input.ttlSeconds ?? 1800));
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const owner = await verifyUnifiedModuleInstallationOwner({
+        ...input.deployment,
+        client,
+      });
+      await client.query(
+        `INSERT INTO public.platform_deployment_rollout_windows
+           (id, application_id, installation_id, environment,
+            from_artifact_digest, to_artifact_digest,
+            from_lockfile_sha256, to_lockfile_sha256,
+            state, started_by, started_at, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'rolling',$9,clock_timestamp(),clock_timestamp() + ($10::int * interval '1 second'))`,
+        [
+          input.id,
+          owner.applicationId,
+          owner.installationId,
+          owner.environment,
+          input.fromArtifactDigest,
+          input.toArtifactDigest,
+          input.fromLockfileSha256,
+          input.toLockfileSha256,
+          input.startedBy,
+          ttlSeconds,
+        ],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async closeRolloutWindow(
+    id: string,
+    state: "completed" | "aborted",
+    closedBy: string,
+  ): Promise<void> {
+    const updated = await this.pool.query(
+      `UPDATE public.platform_deployment_rollout_windows
+          SET state=$2, closed_by=$3, closed_at=clock_timestamp()
+        WHERE id=$1 AND state='rolling'`,
+      [id, state, closedBy],
+    );
+    if (updated.rowCount !== 1) {
+      throw new Error("UNIFIED_MODULE_ROLLOUT_WINDOW_NOT_OPEN");
+    }
+  }
+
+  async retireInstallationBinding(
+    pluginId: string,
+    deployment: UnifiedModuleDeploymentConfig,
+    actor: string,
+  ): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const owner = await verifyUnifiedModuleInstallationOwner({
+        ...deployment,
+        client,
+      });
+      const updatedBinding = await client.query(
+        `UPDATE public.plugin_unified_module_installations
+            SET state='revoked'
+          WHERE plugin_id=$1 AND installation_id=$2 AND application_id=$3 AND state='active'`,
+        [pluginId, owner.installationId, owner.applicationId],
+      );
+      if (updatedBinding.rowCount !== 1) {
+        throw new Error("UNIFIED_MODULE_INSTALLATION_BINDING_UNAVAILABLE");
+      }
+      await client.query(
+        `UPDATE public.plugin_unified_module_release_state
+            SET approval_revision=approval_revision+1, state='revoked', updated_at=clock_timestamp()
+          WHERE plugin_id=$1 AND installation_id=$2 AND application_id=$3 AND state='approved'`,
+        [pluginId, owner.installationId, owner.applicationId],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
       throw error;
     } finally {
       client.release();

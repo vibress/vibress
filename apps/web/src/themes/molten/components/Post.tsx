@@ -35,11 +35,11 @@ export async function Post(props: ThemePostProps) {
         <article className={`vb-article post`}>
           <header className="vb-article-header vb-canvas">
             <span className="vb-article-meta">
-              {t("home.by")} {authorNames}
+              {t("home.by", undefined, dateLocale)} {authorNames}
               {primaryTag && (
                 <>
                   {" "}
-                  {t("post.in")}{" "}
+                  {t("post.in", undefined, dateLocale)}{" "}
                   <PreviewAnchor
                     className="vb-article-tag"
                     href={`/tags/${primaryTag.slug}`}
@@ -119,7 +119,7 @@ export async function Post(props: ThemePostProps) {
             </div>
             <div className="navigation-middle">
               <PreviewAnchor href="#" className="vb-button-share">
-                {t("post.share")}
+                {t("post.share", undefined, dateLocale)}
               </PreviewAnchor>
             </div>
             <div className="navigation-next-wrapper">

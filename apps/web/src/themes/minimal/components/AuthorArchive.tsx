@@ -19,7 +19,7 @@ export async function AuthorArchive(props: ThemeAuthorArchiveProps) {
         {author.bio && <p className="minimal-empty">{author.bio}</p>}
 
         {posts.length === 0 ? (
-          <p className="minimal-empty">{t("home.authorEmpty")}</p>
+          <p className="minimal-empty">{t("home.authorEmpty", undefined, dateLocale)}</p>
         ) : (
           <ul className="minimal-list">
             {posts.map((post) => (

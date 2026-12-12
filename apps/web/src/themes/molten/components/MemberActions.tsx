@@ -5,7 +5,7 @@ import { t } from "../../../lib/i18n";
 import { useMember } from "../../../lib/useMember";
 
 /** Molten header member actions: Sign in / Subscribe for guests, Account for signed-in members. */
-export function MemberActions() {
+export function MemberActions({ locale }: { locale?: string | undefined } = {}) {
   const member = useMember();
 
   if (member) {
@@ -35,7 +35,7 @@ export function MemberActions() {
               }}
             />
           )}
-          <span>{member.name || "Account"}</span>
+          <span>{member.name || t("nav.account", undefined, locale)}</span>
         </a>
       </div>
     );
@@ -44,13 +44,13 @@ export function MemberActions() {
   return (
     <div className="vb-head-members">
       <a className="vb-head-link" href="/portal/#/sign-in">
-        {t("nav.signin")}
+        {t("nav.signin", undefined, locale)}
       </a>
       <a
         className="vb-head-btn vb-btn vb-primary-btn"
         href="/portal/#/sign-in"
       >
-        {t("nav.subscribe")}
+        {t("nav.subscribe", undefined, locale)}
       </a>
     </div>
   );

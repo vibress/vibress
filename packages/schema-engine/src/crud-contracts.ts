@@ -221,6 +221,11 @@ function checked(schema: Schema, value: unknown, code: CrudErrorCode, bytes: num
   if (Buffer.byteLength(JSON.stringify(result), "utf8") > bytes) return fail(code);
   return freeze(result);
 }
+
+/** Validates a runtime data payload against a compiled CrudValueSchema. */
+export function validateCrudValue(schema: CrudValueSchema, value: unknown, maxBytes: number = CRUD_LIMITS.maxInputBytes): unknown {
+  return checked(schema, value, "INVALID_INPUT", maxBytes);
+}
 function typeSource(schema: Schema): string {
   if ("anyOf" in schema) return schema.anyOf.map(typeSource).join(" | ");
   switch (schema.type) {

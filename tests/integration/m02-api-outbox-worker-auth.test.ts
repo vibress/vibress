@@ -492,33 +492,15 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
       [fixture.installationId, fixture.applicationId, fixture.tenantA],
     );
 
-    // 0062 intentionally defines SELECT/INSERT RLS policies only; exercise
-    // retention pruning under a strictly tenant+installation-scoped DELETE policy
-    // for the non-privileged runtime role and drop it immediately after.
-    const retentionPolicy = `m02_probe8_retention_delete_${runtimeRoleName}`;
-    await pool.query(
-      `CREATE POLICY ${retentionPolicy}
-         ON platform_worker_effect_receipts FOR DELETE
-         TO ${runtimeRoleName}
-         USING (
-           "application_id" = NULLIF(current_setting('vibress.application_id', true), '')
-           AND "tenant_id" = NULLIF(current_setting('vibress.tenant_id', true), '')
-           AND "installation_id" = NULLIF(current_setting('vibress.installation_id', true), '')
-         )`,
-    );
-    try {
-      const pruned = await pruneExpiredWorkerReceipts({
-        scope,
-        installationId: fixture.installationId,
-        unitOfWork,
-        retentionDays: 30,
-        legalHold: false,
-      });
-      expect(pruned.deletedCount).toBeGreaterThanOrEqual(1);
-    } finally {
-      await pool.query(
-        `DROP POLICY IF EXISTS ${retentionPolicy} ON platform_worker_effect_receipts`,
-      );
-    }
+    // Migration 0078 enforces scoped FOR DELETE RLS (installation_id + application_id + tenant_id)
+    // without granting DELETE to PUBLIC or normal runtime roles.
+    const pruned = await pruneExpiredWorkerReceipts({
+      scope,
+      installationId: fixture.installationId,
+      unitOfWork,
+      retentionDays: 30,
+      legalHold: false,
+    });
+    expect(pruned.deletedCount).toBeGreaterThanOrEqual(1);
   });
 });

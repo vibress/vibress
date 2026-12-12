@@ -13,8 +13,9 @@ export async function Home(props: ThemeHomeProps) {
   ) as boolean;
   const posts = props.posts || [];
 
-  const heroHeadline = props.site.description || t("home.heroFallback");
   const dateLocale = props.site.locale || "en";
+  const isRtl = dateLocale.toLowerCase().startsWith("ar");
+  const heroHeadline = props.site.description || t("home.heroFallback", undefined, dateLocale);
 
   return (
     <ThemeLayout settings={props.settings} site={props.site}>
@@ -22,8 +23,8 @@ export async function Home(props: ThemeHomeProps) {
       {showPublicationCover && (
         <section className="site-header-gradient outer">
           <div className="inner">
-            <h1 className="site-header-gradient-title">{heroHeadline}</h1>
-            <InlineSubscribeForm variant="hero" />
+            <h1 className="site-header-gradient-title" dir="auto">{heroHeadline}</h1>
+            <InlineSubscribeForm variant="hero" locale={dateLocale} />
           </div>
         </section>
       )}
@@ -31,11 +32,11 @@ export async function Home(props: ThemeHomeProps) {
       {/* Main Content Feed (Horizontal Cards) */}
       <main id="site-main" className="site-main outer">
         <div className="inner">
-          <div className="feed-section-header">{t("home.latest")}</div>
+          <div className="feed-section-header">{t("home.latest", undefined, dateLocale)}</div>
 
           {posts.length === 0 ? (
             <div style={{ padding: "4rem 0", opacity: 0.7 }}>
-              <p>{t("home.empty")}</p>
+              <p>{t("home.empty", undefined, dateLocale)}</p>
             </div>
           ) : (
             <div className="post-feed-horizontal">
@@ -61,7 +62,7 @@ export async function Home(props: ThemeHomeProps) {
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        color: "#94a3b8",
+                        color: "#475569",
                         fontSize: "1.5rem",
                         fontWeight: 800,
                       }}
@@ -71,14 +72,14 @@ export async function Home(props: ThemeHomeProps) {
                   )}
 
                   <div className="post-card-horizontal-content">
-                    <h2 className="post-card-horizontal-title">{post.title}</h2>
+                    <h2 className="post-card-horizontal-title" dir="auto">{post.title}</h2>
                     {post.excerpt && (
-                      <p className="post-card-horizontal-excerpt">
+                      <p className="post-card-horizontal-excerpt" dir="auto">
                         {post.excerpt}
                       </p>
                     )}
                     <div className="post-card-horizontal-meta">
-                      {t("home.by")}{" "}
+                      {t("home.by", undefined, dateLocale)}{" "}
                       {post.primaryAuthor?.name || props.site.title} &mdash;{" "}
                       <time dateTime={post.publishedAt}>
                         {new Date(post.publishedAt).toLocaleDateString(
@@ -120,7 +121,7 @@ export async function Home(props: ThemeHomeProps) {
                   href={`/?page=${props.pagination.page - 1}`}
                   style={{ fontWeight: 700, color: "var(--text-primary)", textDecoration: "underline" }}
                 >
-                  &larr; {t("home.newer")}
+                  {isRtl ? "\u2192" : "\u2190"} {t("home.newer", undefined, dateLocale)}
                 </PreviewAnchor>
               ) : (
                 <span />
@@ -129,14 +130,14 @@ export async function Home(props: ThemeHomeProps) {
                 {t("home.pageInfo", {
                   page: props.pagination.page,
                   pages: props.pagination.pages,
-                })}
+                }, dateLocale)}
               </span>
               {props.pagination.page < props.pagination.pages ? (
                 <PreviewAnchor
                   href={`/?page=${props.pagination.page + 1}`}
                   style={{ fontWeight: 700, color: "var(--text-primary)", textDecoration: "underline" }}
                 >
-                  {t("home.older")} &rarr;
+                  {t("home.older", undefined, dateLocale)} {isRtl ? "\u2190" : "\u2192"}
                 </PreviewAnchor>
               ) : (
                 <span />
@@ -152,7 +153,7 @@ export async function Home(props: ThemeHomeProps) {
           <h2 className="footer-newsletter-title">{props.site.title}</h2>
           <p className="footer-newsletter-subtitle">{heroHeadline}</p>
 
-          <InlineSubscribeForm variant="footer" />
+          <InlineSubscribeForm variant="footer" locale={dateLocale} />
         </div>
       </section>
     </ThemeLayout>

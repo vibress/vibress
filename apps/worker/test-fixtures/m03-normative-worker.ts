@@ -1,7 +1,7 @@
 // Isolated actual BullMQ worker binary; no production registration.
 import {Worker} from "bullmq";
 import {createPublicKey} from "node:crypto";
-import {verifyReferenceJob,referenceWorkDigest,referenceAction,referenceProducer} from "./m03-normative-job-contract";
+import {verifyReferenceJob,referenceWorkDigest,referenceJobCompatibleWithWorker,referenceAction,referenceProducer} from "./m03-normative-job-contract";
 import {PlatformMembershipResolver} from "../../../packages/database/src/platform-application-registry";
 import {Pool} from "pg";
 import {asApplicationId,asInstallationId,asTenantId,asPrincipalId} from "../../../packages/platform-kernel/src";
@@ -44,7 +44,7 @@ async function main(){
     const worker=new Worker(need("M03_QUEUE"),async job=>{
       if(job.name!=="activity")throw Error("unsupported job action");
       const j=verifyReferenceJob(job.data,producerKey,Date.now());
-      if(j.applicationId!==applicationId||j.installationId!==installationId||j.version!==1&&!(version===2&&j.version===2))throw Error("unsupported job scope/version");
+      if(j.applicationId!==applicationId||j.installationId!==installationId||!referenceJobCompatibleWithWorker(version,j.version))throw Error("unsupported job scope/version");
       const tenantId=asTenantId(j.tenantId),membership=await resolver.resolve(principalId,applicationId,tenantId);
       if(!membership?.active)throw Error("M03_JOB_AUTHORIZATION_REFUSED");
       const principal={id:principalId,kind:"service" as const,applicationId,tenantIds:[tenantId],roles:membership.roles,permissions:membership.permissions};

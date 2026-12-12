@@ -18,6 +18,10 @@ function makeRow(id: string): OutboxEventRow {
     lastError: null,
     availableAfter: new Date(),
     publishedAt: null,
+    leaseOwner: null,
+    fenceEpoch: null,
+    quarantinedAt: null,
+    poisonReason: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

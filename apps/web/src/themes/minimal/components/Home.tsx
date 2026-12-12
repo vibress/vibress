@@ -16,17 +16,18 @@ export async function Home(props: ThemeHomeProps) {
     true,
   ) as boolean;
   const dateLocale = props.site.locale || "en";
+  const isRtl = dateLocale.toLowerCase().startsWith("ar");
 
   return (
     <ThemeLayout settings={props.settings} site={props.site}>
       <main className="vb-main">
         <section className="vb-container vb-outer">
           <div className="vb-container-inner vb-inner">
-            <h2 className="vb-container-title">{t("home.latestWriting")}</h2>
+            <h2 className="vb-container-title">{t("home.latestWriting", undefined, dateLocale)}</h2>
 
             {props.posts.length === 0 ? (
               <p style={{ opacity: 0.6, padding: "3rem 0" }}>
-                {t("home.emptyShort")}
+                {t("home.emptyShort", undefined, dateLocale)}
               </p>
             ) : (
               <div className="vb-feed">
@@ -91,11 +92,11 @@ export async function Home(props: ThemeHomeProps) {
               <div className="vb-more">
                 {props.pagination.page < props.pagination.pages ? (
                   <PreviewAnchor href={`/?page=${props.pagination.page + 1}`}>
-                    {t("home.olderArticles")} &rarr;
+                    {t("home.olderArticles", undefined, dateLocale)} {isRtl ? "\u2190" : "\u2192"}
                   </PreviewAnchor>
                 ) : (
                   <PreviewAnchor href={`/?page=${props.pagination.page - 1}`}>
-                    &larr; {t("home.newerArticles")}
+                    {isRtl ? "\u2192" : "\u2190"} {t("home.newerArticles", undefined, dateLocale)}
                   </PreviewAnchor>
                 )}
               </div>

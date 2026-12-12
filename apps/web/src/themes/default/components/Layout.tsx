@@ -4,6 +4,7 @@ import { isValidHexColor, type ThemeSiteSettings } from "@vibress/theme-core";
 import { HeaderNav } from "./HeaderNav";
 import { getPreviewNavigation } from "../../../lib/preview-link-server";
 import { SocialLinks } from "../../../components/SocialLinks";
+import { t } from "../../../lib/i18n";
 
 interface ThemeLayoutProps {
   children: React.ReactNode;
@@ -69,6 +70,7 @@ export async function ThemeLayout({
           siteIcon={siteIcon}
           siteLogo={siteLogo}
           primaryNav={primaryNav}
+          locale={site.locale}
         />
 
         <div className="site-content">{children}</div>
@@ -90,7 +92,7 @@ export async function ThemeLayout({
             ) : null}
             <SocialLinks links={site.socialLinks} locale={site.locale} />
             <div>
-              <PreviewAnchor href="/portal/#/sign-in">Sign up</PreviewAnchor>
+              <PreviewAnchor href="/portal/#/sign-in">{t("nav.signup", undefined, site.locale)}</PreviewAnchor>
             </div>
             <div>
               <PreviewAnchor
@@ -98,7 +100,7 @@ export async function ThemeLayout({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Powered by Vibress
+                {t("footer.poweredBy", undefined, site.locale)}
               </PreviewAnchor>
             </div>
           </div>

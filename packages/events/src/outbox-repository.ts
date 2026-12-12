@@ -181,6 +181,10 @@ function mapRows(rows: unknown): OutboxEventRow[] {
     lastError: (r.last_error as string | null) ?? null,
     availableAfter: (r.available_after as Date | null) ?? null,
     publishedAt: (r.published_at as Date | null) ?? null,
+    leaseOwner: (r.lease_owner as string | null) ?? null,
+    fenceEpoch: (r.fence_epoch as number | null) ?? null,
+    quarantinedAt: (r.quarantined_at as Date | null) ?? null,
+    poisonReason: (r.poison_reason as string | null) ?? null,
     createdAt: r.created_at as Date,
     updatedAt: r.updated_at as Date,
   }));

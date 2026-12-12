@@ -34,6 +34,7 @@ import {
   publicUnsubscribeRoutes,
 } from "./routes/member-newsletters";
 import { emailWebhookRoutes } from "./routes/email-webhooks";
+import { registerPlatformWebhookRoutes } from "./routes/platform-webhooks";
 import { startWebhookEventBridge } from "./webhook-event-bridge";
 import { startAsyncBridge } from "./async-bridge";
 import {
@@ -92,6 +93,7 @@ import { whatsNewRoutes } from "./routes/whats-new";
 import { distributionRoutes } from "./routes/distribution";
 import { openApiDocsRoutes } from "./routes/docs";
 import { registerPlatformVisualBuilderRoutes } from "./routes/platform-visual-builder";
+import { registerPlatformCrudRoutes } from "./routes/platform-crud";
 import { requireStaffSession, validateOrigin } from "./middleware/auth";
 import { themeService, pluginsService } from "./services";
 import { getConfig } from "@vibress/config";
@@ -505,12 +507,27 @@ export const buildApp = (options: BuildAppOptions = {}) => {
   // Register Billing Webhooks (signature-authenticated, NOT cookie auth)
   fastify.register(billingWebhookRoutes, { prefix: "/api/webhooks/v1" });
   fastify.register(emailWebhookRoutes, { prefix: "/api/webhooks/v1/email" });
+  registerPlatformWebhookRoutes(fastify, {
+    pool: getDbPool(),
+    resolveSecret: async () =>
+      process.env.VIBRESS_PLATFORM_WEBHOOK_SECRET?.trim() || null,
+  });
 
   // Public Distribution & Feeds (/llms.txt, /.well-known/webfinger, /activitypub/actor, /rss.xml, /feed.json)
   fastify.register(distributionRoutes);
 
   // Developer Platform OpenAPI 3.1 Documentation & Swagger UI
   fastify.register(openApiDocsRoutes);
+
+  // M04 Batch 03 Generated CRUD Runtime: always mounted fail-closed DISABLED (503) per DEC-11.
+  registerPlatformCrudRoutes(fastify, {
+    pool: getDbPool(),
+    runtimeActivation: "DISABLED",
+    operations: [],
+    allowedOrigins: config.cors.staffAllowedOrigins,
+    validateOrigin,
+    resolveScope: async () => null,
+  });
 
   // Visual Builder API (authorized runtime configuration only)
   if (process.env.VIBRESS_ENABLE_VISUAL_BUILDER === "true") {

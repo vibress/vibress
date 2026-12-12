@@ -15,6 +15,8 @@ export interface PlatformActionWorkerOptions
   extends PlatformActionExecutorOptions {
   /** BullMQ consumers in this process. Receipts remain the cross-process guard. */
   readonly concurrency?: number;
+  /** Optional worker recovery fence checked before executing each job. */
+  readonly assertWorkerFence?: () => Promise<void>;
 }
 
 /**
@@ -41,6 +43,9 @@ export class PlatformActionWorker {
     this.worker = new Worker<PlatformActionQueueJob>(
       QUEUE_NAMES.PLATFORM_ACTIONS,
       tracedProcessor("worker.job.platform-action", async (job) => {
+        if (this.options.assertWorkerFence) {
+          await this.options.assertWorkerFence();
+        }
         await executePlatformActionJob(job.data, this.options);
       }),
       {

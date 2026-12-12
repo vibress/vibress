@@ -53,6 +53,9 @@ export function InlineAIPlugin({
     return editor.registerCommand(
       KEY_DOWN_COMMAND,
       (event: KeyboardEvent) => {
+        if (event.isComposing || event.keyCode === 229 || editor.isComposing()) {
+          return false;
+        }
         if (event.key === " " && !isOpen) {
           let shouldOpen = false;
           editor.getEditorState().read(() => {
@@ -187,8 +190,9 @@ export function InlineAIPlugin({
       style={{
         position: "absolute",
         top: `${position.top}px`,
-        left: `${position.left}px`,
-        width: "420px",
+        left: `${Math.max(12, Math.min(position.left, (typeof window !== "undefined" ? window.innerWidth : 1024) - 432))}px`,
+        width: "min(420px, calc(100vw - 24px))",
+        maxWidth: "calc(100vw - 24px)",
         zIndex: 200,
         padding: "12px",
         fontFamily: "inherit",
@@ -223,6 +227,9 @@ export function InlineAIPlugin({
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) {
+              return;
+            }
             if (e.key === "Enter") {
               e.preventDefault();
               handleGenerate();

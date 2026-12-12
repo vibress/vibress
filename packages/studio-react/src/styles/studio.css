@@ -38,7 +38,7 @@
 .vibress-studio-placeholder {
   pointer-events: none;
   user-select: none;
-  color: var(--vb-studio-foreground-subtle);
+  color: var(--vb-studio-foreground-muted, #64748b);
   font-size: var(--vb-studio-text-lg);
   line-height: var(--vb-studio-leading-relaxed);
   max-width: var(--vb-studio-measure-reading, 740px);

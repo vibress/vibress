@@ -3,9 +3,12 @@ import React from "react";
 import { ThemeAuthorArchiveProps } from "../../types";
 import { ThemeLayout } from "./Layout";
 import { PostCard } from "./PostCard";
+import { t } from "../../../lib/i18n";
 
 export async function AuthorArchive(props: ThemeAuthorArchiveProps) {
   const { author, posts, settings, site, pagination } = props;
+  const locale = site.locale || "en";
+  const isRtl = locale.toLowerCase().startsWith("ar");
 
   return (
     <ThemeLayout settings={settings} site={site} bodyClass="author-template">
@@ -19,14 +22,9 @@ export async function AuthorArchive(props: ThemeAuthorArchiveProps) {
                 alt={author.name}
               />
             )}
-            <h1 className="vb-page-head-title">{author.name}</h1>
-            <p className="vb-page-head-description">
-              {author.bio || (
-                <>
-                  A collection of {pagination.total}{" "}
-                  {pagination.total === 1 ? "post" : "posts"}
-                </>
-              )}
+            <h1 className="vb-page-head-title" dir="auto">{author.name}</h1>
+            <p className="vb-page-head-description" dir="auto">
+              {author.bio || t("archive.authorPosts", { count: pagination.total, name: author.name }, locale)}
             </p>
           </div>
         </header>
@@ -34,7 +32,7 @@ export async function AuthorArchive(props: ThemeAuthorArchiveProps) {
         <div className="vb-outer">
           <div className="post-feed vb-feed vb-inner">
             {posts?.map((post) => (
-              <PostCard key={post.id} post={post} />
+              <PostCard key={post.id} post={post} locale={locale} />
             ))}
           </div>
 
@@ -53,20 +51,20 @@ export async function AuthorArchive(props: ThemeAuthorArchiveProps) {
                   href={`/authors/${author.slug}?page=${pagination.page - 1}`}
                   className="newer-posts"
                 >
-                  &larr; Newer Posts
+                  {isRtl ? "\u2192" : "\u2190"} {t("home.newer", undefined, locale)}
                 </PreviewAnchor>
               ) : (
                 <span />
               )}
               <span className="page-number">
-                Page {pagination.page} of {pagination.pages}
+                {t("home.pageInfo", { page: pagination.page, pages: pagination.pages }, locale)}
               </span>
               {pagination.page < pagination.pages ? (
                 <PreviewAnchor
                   href={`/authors/${author.slug}?page=${pagination.page + 1}`}
                   className="older-posts"
                 >
-                  Older Posts &rarr;
+                  {t("home.older", undefined, locale)} {isRtl ? "\u2190" : "\u2192"}
                 </PreviewAnchor>
               ) : (
                 <span />

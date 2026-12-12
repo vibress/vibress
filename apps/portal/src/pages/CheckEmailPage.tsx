@@ -2,8 +2,10 @@ import { useState } from "react";
 import { memberApi, MemberApiError } from "../lib/member-api";
 import { navigate } from "../router";
 import { Shell } from "../components/Shell";
+import { usePortalLocale } from "../lib/i18n";
 
 export function CheckEmailPage() {
+  const { tp } = usePortalLocale();
   const [email, setEmail] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
@@ -14,7 +16,7 @@ export function CheckEmailPage() {
     if (cooldown > 0 || !email) return;
     try {
       await memberApi.requestAuthLink(email);
-      setMessage({ ok: true, text: "A new sign-in link has been sent." });
+      setMessage({ ok: true, text: tp("A new sign-in link has been sent.") });
       setCooldown(30);
       const timer = setInterval(() => {
         setCooldown((c) => {
@@ -27,9 +29,9 @@ export function CheckEmailPage() {
       }, 1000);
     } catch (err) {
       if (err instanceof MemberApiError && err.status === 429) {
-        setMessage({ ok: false, text: "Too many requests. Please wait a moment." });
+        setMessage({ ok: false, text: tp("Too many requests. Please wait a moment.") });
       } else {
-        setMessage({ ok: false, text: "Something went wrong. Please try again." });
+        setMessage({ ok: false, text: tp("Something went wrong. Please try again.") });
       }
     }
   };
@@ -40,20 +42,20 @@ export function CheckEmailPage() {
         <div className="ap-icon" aria-hidden="true">
           ✉
         </div>
-        <h1 className="ap-title ap-title-sm">Check your email</h1>
+        <h1 className="ap-title ap-title-sm">{tp("Check your email")}</h1>
         <p className="ap-sub">
-          We sent you a secure sign-in link. Open it in this browser to
-          continue.
+          {tp("We sent you a secure sign-in link. Open it in this browser to continue.")}
         </p>
 
         <div className="ap-field" style={{ marginTop: 28 }}>
           <label className="ap-label" htmlFor="resend-email">
-            Didn't get it? Confirm your email
+            {tp("Didn't get it? Confirm your email")}
           </label>
           <input
             id="resend-email"
             className="ap-input"
             type="email"
+            dir="ltr"
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -75,12 +77,12 @@ export function CheckEmailPage() {
           disabled={cooldown > 0 || !email}
           className="ap-btn ap-btn-block"
         >
-          {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend link"}
+          {cooldown > 0 ? tp("Resend in {seconds}s", { seconds: cooldown }) : tp("Resend link")}
         </button>
 
         <p style={{ marginTop: 18 }}>
           <button className="ap-link" onClick={() => navigate("/sign-in")}>
-            Use a different email
+            {tp("Use a different email")}
           </button>
         </p>
       </div>

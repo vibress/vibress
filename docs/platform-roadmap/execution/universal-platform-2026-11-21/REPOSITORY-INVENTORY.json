@@ -18,7 +18,7 @@
         "typecheck"
       ],
       "sourceFileCount": 190,
-      "sourceImportCount": 1049,
+      "sourceImportCount": 1050,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -48,8 +48,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 92,
-      "sourceImportCount": 607,
+      "sourceFileCount": 93,
+      "sourceImportCount": 612,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -139,8 +139,8 @@
         "lint",
         "preview"
       ],
-      "sourceFileCount": 17,
-      "sourceImportCount": 49,
+      "sourceFileCount": 18,
+      "sourceImportCount": 62,
       "dependencies": []
     },
     {
@@ -155,7 +155,7 @@
         "typecheck"
       ],
       "sourceFileCount": 83,
-      "sourceImportCount": 341,
+      "sourceImportCount": 345,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -1839,11 +1839,11 @@
     ]
   },
   "migrations": {
-    "count": 75,
-    "journalEntries": 75,
-    "latestTag": "0077_platform_non_rewindable_iam_authority",
-    "journalLatestTag": "0077_platform_non_rewindable_iam_authority",
-    "digest": "ec7d2a0ed6b4efbcd2aeccde05f3ecfdba294cbfb4dfcff53427e1b6c52cd702",
+    "count": 78,
+    "journalEntries": 78,
+    "latestTag": "0080_plugin_deployment_rollout_windows",
+    "journalLatestTag": "0080_plugin_deployment_rollout_windows",
+    "digest": "1fd88fc890598028795863d8f57e782ddbacf079821648e21f44a15619598313",
     "journalFileMissingTags": [],
     "journalFileExtraTags": [],
     "files": [
@@ -2221,6 +2221,21 @@
         "name": "0077_platform_non_rewindable_iam_authority.sql",
         "bytes": 7942,
         "sha256": "6e6d266739007e72bf1084b8a17b7d416b8beeea0b48bffbd6cdd5cdcc7f3489"
+      },
+      {
+        "name": "0078_platform_worker_effect_receipts_retention_rls.sql",
+        "bytes": 1276,
+        "sha256": "b921aba660707fd2e7e304f65f5c49b92726fa9de8a3e37aacf377e23956ec5e"
+      },
+      {
+        "name": "0079_m04_m06_runtime_durability.sql",
+        "bytes": 9780,
+        "sha256": "133fa9002e3a2c630bac60bf756a120eadb094a90f45006216137eb998581e37"
+      },
+      {
+        "name": "0080_plugin_deployment_rollout_windows.sql",
+        "bytes": 2850,
+        "sha256": "0f8c8b38d796489f6b6669ea2b04d3efee27c28208017e83c7aa954a745964a2"
       }
     ]
   },

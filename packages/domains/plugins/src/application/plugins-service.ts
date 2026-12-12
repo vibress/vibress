@@ -780,7 +780,11 @@ export class PluginsService {
         "PLUGIN_ACTIVE", "Finish or recover the plugin lifecycle before uninstalling it",
       );
     }
-    await this.pluginRepo.delete(id);
+    if (await this.pluginRepo.hasUnifiedInstallation?.(id)) {
+      await this.pluginRepo.retireUnifiedInstallation?.(id, actorId);
+    } else {
+      await this.pluginRepo.delete(id);
+    }
     domainEvents.emit("plugin.unregistered", { pluginId: id, actorId });
   }
 

@@ -33,6 +33,12 @@ const manifest = (overrides: Record<string, unknown> = {}) => ({
 const moduleWith = (id: string, overrides: Record<string, unknown> = {}) => manifest({
   id,
   name: id,
+  provides: {
+    capabilities: [`${id}.read`],
+    resources: [`${id}.items`],
+    apis: [`${id}.list`],
+    events: [`${id}.created`],
+  },
   ...overrides,
 });
 
@@ -40,6 +46,12 @@ const moduleV2 = (id: string, overrides: Record<string, unknown> = {}) => manife
   manifestVersion: 2,
   id,
   name: id,
+  provides: {
+    capabilities: [`${id}.read`],
+    resources: [`${id}.items`],
+    apis: [`${id}.list`],
+    events: [`${id}.created`],
+  },
   compatibility: {
     host: "^1.0.0",
     sdk: "^1.0.0",
@@ -73,6 +85,7 @@ describe("M05 unified module manifest and dependency solver", () => {
   it("applies SemVer caret, exact and tilde ranges without unsafe numeric coercion", () => {
     expect(satisfiesSemverRange("0.0.3", "^0.0.3")).toBe(true);
     expect(satisfiesSemverRange("0.0.4", "^0.0.3")).toBe(false);
+    expect(satisfiesSemverRange("0.0.2", "^0.0.1")).toBe(false);
     expect(satisfiesSemverRange("0.0.0", "^0.0.0")).toBe(true);
     expect(satisfiesSemverRange("0.0.1", "^0.0.0")).toBe(false);
     expect(satisfiesSemverRange("0.2.9", "^0.2.3")).toBe(true);
@@ -238,5 +251,23 @@ describe("M05 unified module manifest and dependency solver", () => {
     assertCode(() => solveModuleGraph({ platformAbi: "1.0.0", modules: [manifest({ version: "x" })] }), "INVALID_MANIFEST");
     assertCode(() => solveModuleGraph({ platformAbi: "1.0.0", modules: [manifest(), null] }), "INVALID_MANIFEST");
     assertCode(() => solveModuleGraph({ platformAbi: "1.0.0", modules: [] }), "INVALID_MANIFEST");
+  });
+
+  it("requires declared events from selected modules or platformEvents and orders providers first", () => {
+    const consumer = moduleWith("crm-sync", { requires: { capabilities: [], events: ["crm.contact.created"] } });
+    assertCode(() => solve([consumer]), "MISSING_EVENT");
+    expect(solve([consumer], { platformEvents: ["crm.contact.created"] }).order).toEqual(["crm-sync"]);
+    const emitter = moduleWith("crm-core", { provides: { capabilities: [], resources: [], apis: [], events: ["crm.contact.created"] } });
+    expect(solve([consumer, emitter]).order).toEqual(["crm-core", "crm-sync"]);
+  });
+
+  it("fails closed when multiple modules claim the same resource or API", () => {
+    const a = moduleWith("mod-a", { provides: { capabilities: [], resources: ["contacts"], apis: [], events: [] } });
+    const b = moduleWith("mod-b", { provides: { capabilities: [], resources: ["contacts"], apis: [], events: [] } });
+    assertCode(() => solve([a, b]), "CONFLICT");
+
+    const c = moduleWith("mod-c", { provides: { capabilities: [], resources: [], apis: ["/v1/crm"], events: [] } });
+    const d = moduleWith("mod-d", { provides: { capabilities: [], resources: [], apis: ["/v1/crm"], events: [] } });
+    assertCode(() => solve([c, d]), "CONFLICT");
   });
 });

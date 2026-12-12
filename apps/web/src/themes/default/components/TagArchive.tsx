@@ -16,6 +16,7 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
     true,
   ) as boolean;
   const dateLocale = props.site.locale || "en";
+  const isRtl = dateLocale.toLowerCase().startsWith("ar");
 
   return (
     <ThemeLayout settings={props.settings} site={props.site}>
@@ -29,7 +30,7 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
 
         {posts.length === 0 ? (
           <div style={{ padding: "32px 0", color: "#64748b" }}>
-            <p>{t("home.tagEmpty")}</p>
+            <p>{t("home.tagEmpty", undefined, dateLocale)}</p>
           </div>
         ) : (
           <div className="posts-list">
@@ -54,7 +55,7 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
                   )}
                   {showAuthor && post.primaryAuthor && (
                     <span>
-                      {t("archive.by")}{" "}
+                      {t("archive.by", undefined, dateLocale)}{" "}
                       <PreviewAnchor href={`/authors/${post.primaryAuthor.slug}`}>
                         {post.primaryAuthor.name}
                       </PreviewAnchor>
@@ -80,18 +81,18 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
             aria-label={t("home.pageInfo", {
               page: pagination.page,
               pages: pagination.pages,
-            })}
+            }, dateLocale)}
           >
             {pagination.page > 1 ? (
               <PreviewAnchor
                 href={`/tags/${tag.slug}?page=${pagination.page - 1}`}
                 className="pagination-btn"
               >
-                ← {t("archive.previous")}
+                {isRtl ? "\u2192" : "\u2190"} {t("archive.previous", undefined, dateLocale)}
               </PreviewAnchor>
             ) : (
               <span className="pagination-btn disabled">
-                ← {t("archive.previous")}
+                {isRtl ? "\u2192" : "\u2190"} {t("archive.previous", undefined, dateLocale)}
               </span>
             )}
 
@@ -99,7 +100,7 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
               {t("home.pageInfo", {
                 page: pagination.page,
                 pages: pagination.pages,
-              })}
+              }, dateLocale)}
             </span>
 
             {pagination.page < pagination.pages ? (
@@ -107,11 +108,11 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
                 href={`/tags/${tag.slug}?page=${pagination.page + 1}`}
                 className="pagination-btn"
               >
-                {t("archive.next")} →
+                {t("archive.next", undefined, dateLocale)} {isRtl ? "\u2190" : "\u2192"}
               </PreviewAnchor>
             ) : (
               <span className="pagination-btn disabled">
-                {t("archive.next")} →
+                {t("archive.next", undefined, dateLocale)} {isRtl ? "\u2190" : "\u2192"}
               </span>
             )}
           </nav>

@@ -3,6 +3,7 @@ import React from "react";
 import { isValidHexColor, type ThemeSiteSettings } from "@vibress/theme-core";
 import { HeaderNav } from "./HeaderNav";
 import { SocialLinks } from "../../../components/SocialLinks";
+import { t } from "../../../lib/i18n";
 
 interface ThemeLayoutProps {
   children: React.ReactNode;
@@ -59,6 +60,7 @@ export function ThemeLayout({
           siteTitle={site.title}
           siteLogo={site.logoUrl}
           settings={settings}
+          locale={site.locale}
         />
 
         <div className="site-content">{children}</div>
@@ -72,13 +74,12 @@ export function ThemeLayout({
               <SocialLinks links={site.socialLinks} locale={site.locale} className="vb-social-links" />
             </div>
             <div className="vb-powered-by">
-              Powered by{" "}
               <PreviewAnchor
                 href="https://vibress.com/"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Vibress
+                {t("footer.poweredBy", undefined, site.locale)}
               </PreviewAnchor>
             </div>
           </div>

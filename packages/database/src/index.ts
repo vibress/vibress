@@ -64,9 +64,14 @@ export {
 } from "./platform-runtime-privilege-contract";
 export {
   DeploymentVerificationError,
+  computePublicKeySha256,
+  verifyArtifactProvenanceAttestation,
   verifyDeploymentIdentity,
   verifyRuntimeDeploymentIdentity,
+  type ArtifactProvenanceAttestation,
+  type DeploymentRolloutWindowRecord,
   type VerifiedDeploymentIdentity,
+  type VerifyArtifactProvenanceInput,
   type VerifyDeploymentIdentityOptions,
 } from "./platform-deployment-verification";
 export {

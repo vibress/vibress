@@ -67,6 +67,7 @@ const operatorRelations = [
 const deploymentReadRelations = [
   "platform_installations",
   "platform_application_registrations",
+  "platform_deployment_rollout_windows",
   "plugin_unified_module_installations",
   "plugin_unified_module_release_state",
   "plugin_unified_module_release_audit",

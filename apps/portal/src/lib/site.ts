@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 export interface PortalSite {
   title: string;
   logoUrl: string;
+  locale: string;
+  enabledLocales: string[];
+  direction: "ltr" | "rtl";
 }
 
 const STORAGE_KEY = "vibress_portal_site";
@@ -25,9 +28,20 @@ function load(): Promise<PortalSite | null> {
       .then((data) => {
         const site = data?.site;
         if (!site || typeof site.title !== "string") return null;
+        const locale = typeof site.locale === "string" && site.locale ? site.locale : "en";
+        const direction =
+          site.direction === "rtl" || locale.toLowerCase().startsWith("ar")
+            ? "rtl"
+            : "ltr";
+        const enabledLocales = Array.isArray(site.enabledLocales)
+          ? site.enabledLocales.filter((item: unknown): item is string => typeof item === "string")
+          : [locale];
         cached = {
           title: site.title,
           logoUrl: typeof site.logoUrl === "string" ? site.logoUrl : "",
+          locale,
+          enabledLocales,
+          direction,
         };
         try {
           sessionStorage.setItem(STORAGE_KEY, JSON.stringify(cached));
@@ -41,7 +55,7 @@ function load(): Promise<PortalSite | null> {
   return inflight;
 }
 
-/** Site title + publication logo from site settings (cached to avoid flicker). */
+/** Site title, logo, and locale context from site settings (cached to avoid flicker). */
 export function useSite(): PortalSite | null {
   const [site, setSite] = useState<PortalSite | null>(
     () => cached ?? readStored(),

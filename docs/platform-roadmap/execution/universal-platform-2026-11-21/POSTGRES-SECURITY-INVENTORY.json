@@ -3,21 +3,21 @@
   "method": "static-read-only-source-scan",
   "databaseContacted": false,
   "grantsApplied": false,
-  "migrationCount": 75,
-  "digest": "ec7d2a0ed6b4efbcd2aeccde05f3ecfdba294cbfb4dfcff53427e1b6c52cd702",
+  "migrationCount": 78,
+  "digest": "1fd88fc890598028795863d8f57e782ddbacf079821648e21f44a15619598313",
   "totals": {
-    "securityDefiner": 22,
-    "searchPath": 26,
-    "forceRls": 15,
-    "rlsPolicies": 17,
-    "restrictivePolicies": 2,
+    "securityDefiner": 23,
+    "searchPath": 27,
+    "forceRls": 18,
+    "rlsPolicies": 26,
+    "restrictivePolicies": 7,
     "publicGrants": 0,
     "defaultPrivileges": 0,
     "views": 0,
     "foreignTables": 0,
     "truncateGrants": 0,
     "referencesGrants": 0,
-    "auditFunctions": 109
+    "auditFunctions": 156
   },
   "roleConfigs": [
     {
@@ -42,9 +42,9 @@
     }
   ],
   "observations": {
-    "superuserReferences": 25,
-    "bypassRlsReferences": 40,
-    "nonSuperuserChecks": 61,
+    "superuserReferences": 27,
+    "bypassRlsReferences": 44,
+    "nonSuperuserChecks": 69,
     "searchPathHardening": 11,
     "r26References": 7,
     "f012References": 4
@@ -1249,6 +1249,54 @@
       "truncateGrants": 0,
       "referencesGrants": 0,
       "auditFunctions": 6
+    },
+    {
+      "name": "0078_platform_worker_effect_receipts_retention_rls.sql",
+      "sha256": "b921aba660707fd2e7e304f65f5c49b92726fa9de8a3e37aacf377e23956ec5e",
+      "securityDefiner": 0,
+      "searchPath": 0,
+      "forceRls": 0,
+      "rlsPolicies": 1,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 3
+    },
+    {
+      "name": "0079_m04_m06_runtime_durability.sql",
+      "sha256": "133fa9002e3a2c630bac60bf756a120eadb094a90f45006216137eb998581e37",
+      "securityDefiner": 0,
+      "searchPath": 0,
+      "forceRls": 3,
+      "rlsPolicies": 8,
+      "restrictivePolicies": 5,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 44
+    },
+    {
+      "name": "0080_plugin_deployment_rollout_windows.sql",
+      "sha256": "0f8c8b38d796489f6b6669ea2b04d3efee27c28208017e83c7aa954a745964a2",
+      "securityDefiner": 1,
+      "searchPath": 1,
+      "forceRls": 0,
+      "rlsPolicies": 0,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 0
     }
   ],
   "requiredDecisions": [
