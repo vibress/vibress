@@ -363,7 +363,7 @@ export function createProductionWorkerRetentionVerifiers(
       return Number.isInteger(pending) && pending === 0;
     },
     resolveAuthoritativeLegalHold: async (tx) => {
-      const res = await tx.query<{ readonly id: string }>(
+      const installRes = await tx.query<{ readonly id: string }>(
         `SELECT id
            FROM public.platform_installations
           WHERE id = $1
@@ -371,8 +371,21 @@ export function createProductionWorkerRetentionVerifiers(
           LIMIT 1`,
         [config.installationId, config.applicationId],
       );
-      // Fail closed if the installation record is missing.
-      return res.rows.length !== 1;
+      if (installRes.rows.length !== 1) {
+        // Fail closed if the installation record is missing.
+        return true;
+      }
+      const holdRes = await tx.query<{ readonly id: string }>(
+        `SELECT id
+           FROM public.platform_tenant_offboarding_jobs
+          WHERE installation_id = $1
+            AND application_id = $2
+            AND tenant_id = $3
+            AND (legal_hold = true OR status = 'BLOCKED_LEGAL_HOLD')
+          LIMIT 1`,
+        [config.installationId, config.applicationId, config.tenantId],
+      );
+      return holdRes.rows.length > 0;
     },
   };
 }

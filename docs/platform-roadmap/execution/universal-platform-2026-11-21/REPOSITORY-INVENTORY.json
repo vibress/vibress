@@ -462,7 +462,7 @@
       "version": "1.2.0",
       "private": true,
       "hasBuildScript": true,
-      "entryKind": "declared-entry",
+      "entryKind": "typescript-source",
       "exportCount": 13,
       "nxTags": [
         "type:platform"
@@ -538,7 +538,7 @@
       "version": "1.2.0",
       "private": true,
       "hasBuildScript": true,
-      "entryKind": "declared-entry",
+      "entryKind": "typescript-source",
       "exportCount": 10,
       "nxTags": [
         "type:platform"
@@ -2314,7 +2314,7 @@
     },
     {
       "packageName": "@vibress/platform-kernel",
-      "entryKind": "declared-entry",
+      "entryKind": "typescript-source",
       "exportCount": 13
     },
     {
@@ -2334,7 +2334,7 @@
     },
     {
       "packageName": "@vibress/schema-engine",
-      "entryKind": "declared-entry",
+      "entryKind": "typescript-source",
       "exportCount": 10
     },
     {

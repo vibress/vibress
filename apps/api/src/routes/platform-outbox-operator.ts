@@ -1,7 +1,13 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, platformInstallations } from "@vibress/database";
+import {
+  auditEvents,
+  getDb,
+  platformInstallations,
+  platformInstallationTenantBindings,
+} from "@vibress/database";
 import { defaultOutboxRepository, type OutboxQuarantineScope } from "@vibress/events";
 import {
   requirePermission,
@@ -9,7 +15,6 @@ import {
   requireStaffSession,
   validateOrigin,
 } from "../middleware/auth";
-import { auditService } from "../services";
 
 const ListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -24,6 +29,7 @@ const ReplayBodySchema = z.object({
 });
 
 async function validateInstallationScope(
+  publicationId: string,
   applicationId?: string,
   installationId?: string,
 ): Promise<boolean> {
@@ -34,12 +40,24 @@ async function validateInstallationScope(
     return false;
   }
   const rows = await getDb()
-    .select({ id: platformInstallations.id })
-    .from(platformInstallations)
+    .select({ id: platformInstallationTenantBindings.id })
+    .from(platformInstallationTenantBindings)
+    .innerJoin(
+      platformInstallations,
+      and(
+        eq(platformInstallations.id, platformInstallationTenantBindings.installationId),
+        eq(
+          platformInstallations.applicationId,
+          platformInstallationTenantBindings.applicationId,
+        ),
+      ),
+    )
     .where(
       and(
-        eq(platformInstallations.id, installationId),
-        eq(platformInstallations.applicationId, applicationId),
+        eq(platformInstallationTenantBindings.installationId, installationId),
+        eq(platformInstallationTenantBindings.applicationId, applicationId),
+        eq(platformInstallationTenantBindings.tenantId, publicationId),
+        isNull(platformInstallationTenantBindings.revokedAt),
       ),
     )
     .limit(1);
@@ -95,6 +113,7 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
         });
       }
       const installAllowed = await validateInstallationScope(
+        publicationId,
         query.data.applicationId,
         query.data.installationId,
       );
@@ -169,6 +188,7 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
         });
       }
       const installAllowed = await validateInstallationScope(
+        publicationId,
         body.data.applicationId,
         body.data.installationId,
       );
@@ -194,9 +214,12 @@ export async function adminOutboxOperatorRoutes(fastify: FastifyInstance): Promi
           actor,
           reason: body.data.reason,
           scope,
-          onRequeued: async (requeuedEvent) => {
-            await auditService.record({
+          onRequeued: async (requeuedEvent, tx) => {
+            await tx.insert(auditEvents).values({
+              id: randomUUID(),
+              publicationId,
               actorUserId: actor,
+              requestId: req.id,
               action: "outbox.quarantined.replayed",
               targetType: "outbox_event",
               targetId: requeuedEvent.id,

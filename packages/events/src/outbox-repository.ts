@@ -16,6 +16,10 @@ export interface OutboxQuarantineScope {
   readonly installationId?: string;
 }
 
+export type OutboxTransaction = Parameters<
+  Parameters<ReturnType<typeof getDb>["transaction"]>[0]
+>[0];
+
 export interface OutboxRepository {
   insert(row: NewOutboxEventRow): Promise<void>;
   /**
@@ -52,7 +56,10 @@ export interface OutboxRepository {
       actor: string;
       reason: string;
       scope?: OutboxQuarantineScope;
-      onRequeued?: (event: OutboxEventRow) => Promise<void>;
+      onRequeued?: (
+        event: OutboxEventRow,
+        tx: OutboxTransaction,
+      ) => Promise<void>;
     },
   ): Promise<OutboxEventRow | null>;
   /** Deletes rows whose fate was decided long ago (retention). */
@@ -191,7 +198,10 @@ export class DrizzleOutboxRepository implements OutboxRepository {
       actor: string;
       reason: string;
       scope?: OutboxQuarantineScope;
-      onRequeued?: (event: OutboxEventRow) => Promise<void>;
+      onRequeued?: (
+        event: OutboxEventRow,
+        tx: OutboxTransaction,
+      ) => Promise<void>;
     },
   ): Promise<OutboxEventRow | null> {
     const actor = opts.actor?.trim();
@@ -234,7 +244,7 @@ export class DrizzleOutboxRepository implements OutboxRepository {
       `);
       const requeued = mapRows(result.rows)[0] ?? null;
       if (requeued && opts.onRequeued) {
-        await opts.onRequeued(requeued);
+        await opts.onRequeued(requeued, tx);
       }
       return requeued;
     });

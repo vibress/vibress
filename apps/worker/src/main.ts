@@ -57,9 +57,13 @@ const deploymentInstallationId = process.env.PLATFORM_INSTALLATION_ID?.trim();
 const deploymentEnvironment = process.env.PLATFORM_ENVIRONMENT?.trim() || process.env.NODE_ENV || "production";
 const deploymentArtifactDigest = process.env.PLATFORM_ARTIFACT_DIGEST?.trim();
 const deploymentVerificationRequired =
-  process.env.NODE_ENV === "production" ||
   process.env.PLATFORM_ROLLOUT_ENFORCE === "true" ||
-  Boolean(verifierDbUrl);
+  Boolean(
+    verifierDbUrl ||
+      deploymentAppManifestPath ||
+      deploymentInstallationId ||
+      deploymentArtifactDigest,
+  );
 
 const verifyDeployment = deploymentVerificationRequired
   ? async () => {
