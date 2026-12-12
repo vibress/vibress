@@ -1,7 +1,7 @@
 # Syntax: docker build -f docker/worker.Dockerfile .
 # Build context must be the repository root.
 
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
+FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS base
 RUN apk upgrade --no-cache && npm install -g pnpm@11.22.0
 WORKDIR /repo
 
@@ -24,7 +24,7 @@ RUN mkdir -p /repo/runtime_node_modules && \
     cp -rL node_modules/.pnpm/node-gyp-build@*/node_modules/node-gyp-build /repo/runtime_node_modules/node-gyp-build
 
 # ---- Runtime: non-root, minimal immutable runtime, hardened container ----
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
+FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS runtime
 ARG VIBRESS_VERSION=1.2.0
 ARG GIT_SHA=HEAD
 ARG BUILD_DATE=""
