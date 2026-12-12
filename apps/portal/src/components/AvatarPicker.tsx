@@ -1,3 +1,4 @@
+import { useId } from "react";
 import {
   AVATAR_REGISTRY,
   MemberAvatarKey,
@@ -17,6 +18,7 @@ export function AvatarPicker({
   disabled = false,
 }: AvatarPickerProps) {
   const { tp } = usePortalLocale();
+  const groupName = useId();
 
   return (
     <div
@@ -28,20 +30,23 @@ export function AvatarPicker({
         const isSelected = selectedKey === item.key;
         const localizedName = tp(item.name);
         return (
-          <button
+          <label
             key={item.key}
-            type="button"
-            role="radio"
-            aria-checked={isSelected}
-            aria-label={tp("{name} avatar", { name: localizedName })}
-            disabled={disabled}
-            onClick={() => onSelect(item.key)}
-            className={`ap-avatar-option ${isSelected ? "is-selected" : ""}`}
+            className={`ap-avatar-option${isSelected ? " is-selected" : ""}${disabled ? " is-disabled" : ""}`}
           >
-            <div className="ap-avatar-preview-wrap">
+            <input
+              type="radio"
+              name={groupName}
+              value={item.key}
+              checked={isSelected}
+              aria-label={tp("{name} avatar", { name: localizedName })}
+              disabled={disabled}
+              onChange={() => onSelect(item.key)}
+            />
+            <span className="ap-avatar-preview-wrap">
               <img
                 src={item.url}
-                alt={localizedName}
+                alt=""
                 className="ap-avatar-preview-img"
                 loading="lazy"
                 decoding="async"
@@ -49,7 +54,7 @@ export function AvatarPicker({
                 height={56}
               />
               {isSelected && (
-                <div className="ap-avatar-check" aria-hidden="true">
+                <span className="ap-avatar-check" aria-hidden="true">
                   <svg
                     width="12"
                     height="12"
@@ -62,11 +67,11 @@ export function AvatarPicker({
                   >
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
-                </div>
+                </span>
               )}
-            </div>
+            </span>
             <span className="ap-avatar-name">{localizedName}</span>
-          </button>
+          </label>
         );
       })}
     </div>

@@ -290,15 +290,28 @@ test.describe("CMS, Studio, Themes & Portal Multi-Engine Acceptance", () => {
       await page.waitForTimeout(500);
     }
 
-    if (verifyUrl) {
-      await page.goto("about:blank");
-      await page.goto(verifyUrl, { waitUntil: "networkidle" });
-      await page.waitForFunction(() => window.location.hash.includes("#/account"), {
-        timeout: 15_000,
-      });
-      await assertNoSeriousA11yViolations(page, "Portal Account AR");
-      await assertNoHorizontalOverflow(page, [320, 390, 1280], "Portal Account AR");
+    if (!verifyUrl) {
+      throw new Error("Portal account acceptance requires a Mailpit sign-in link");
     }
+    await page.goto("about:blank");
+    await page.goto(verifyUrl, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => window.location.hash.includes("#/account"), {
+      timeout: 15_000,
+    });
+
+    const avatarOptions = page.getByRole("radiogroup").getByRole("radio");
+    const firstAvatar = avatarOptions.nth(0);
+    const secondAvatar = avatarOptions.nth(1);
+    await firstAvatar.check();
+    await firstAvatar.focus();
+    await firstAvatar.press("ArrowDown");
+    await expect(secondAvatar).toBeChecked();
+    await expect(secondAvatar).toBeFocused();
+    await secondAvatar.press("Tab");
+    await expect(page.locator("#name")).toBeFocused();
+
+    await assertNoSeriousA11yViolations(page, "Portal Account AR");
+    await assertNoHorizontalOverflow(page, [320, 390, 1280], "Portal Account AR");
 
     await page.goto(`${BASE_URL}/portal/#/plans`, { waitUntil: "networkidle" });
     await page.waitForTimeout(450);
