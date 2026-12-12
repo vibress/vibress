@@ -22,6 +22,7 @@ import {
   type VerifiedScope,
 } from "@vibress/tenancy";
 import { PgInboxStore, processInboxEvent, runPersistedWorkflow } from "@vibress/events";
+import { provisionPlatformRuntimeRole } from "../../packages/database/src/platform-runtime-role";
 
 /**
  * Full Installation Disaster Recovery, Tombstone Non-Resurrection,
@@ -46,6 +47,9 @@ const fixture = {
 };
 
 let pool: Pool;
+let runtimePool: Pool;
+const runtimeRoleName = `dr_rt_${Date.now().toString(36)}`;
+const runtimePassword = `dr_pw_${Date.now().toString(36)}`;
 let queue: Queue;
 const s3Key = `${fixture.tenantActive}/media-dr.bin`;
 
@@ -104,6 +108,30 @@ describe("Full Installation DR, Tombstone Non-Resurrection & Performance Budget"
       connection: getBullMqRedisConnection(),
       ...getQueueIsolationOptions(),
     });
+
+    const provClient = await pool.connect();
+    try {
+      await provisionPlatformRuntimeRole(
+        provClient,
+        { roleName: runtimeRoleName, password: runtimePassword },
+        {
+          version: 2,
+          profile: "full-installation-dr-test",
+          schemas: ["public"],
+          relations: [
+            { schema: "public", relation: "platform_worker_effect_receipts", kind: "table", privileges: ["SELECT", "INSERT", "UPDATE"] },
+          ],
+          sequences: [],
+          functions: [],
+        },
+      );
+    } finally {
+      provClient.release();
+    }
+    const rtUrl = new URL(dbUrl);
+    rtUrl.username = runtimeRoleName;
+    rtUrl.password = runtimePassword;
+    runtimePool = new Pool({ connectionString: rtUrl.toString() });
   }, 20000);
 
   afterAll(async () => {
@@ -113,6 +141,7 @@ describe("Full Installation DR, Tombstone Non-Resurrection & Performance Budget"
       // ignore
     }
     if (queue) await queue.close();
+    if (runtimePool) await runtimePool.end().catch(() => undefined);
     if (pool) {
       await pool.query(`DELETE FROM platform_worker_effect_receipts WHERE installation_id = $1`, [
         fixture.installationId,
@@ -134,13 +163,24 @@ describe("Full Installation DR, Tombstone Non-Resurrection & Performance Budget"
       ]);
       await pool.query(`DELETE FROM platform_installations WHERE id = $1`, [fixture.installationId]);
       await pool.query(`DELETE FROM platform_applications WHERE id = $1`, [fixture.applicationId]);
+      const client = await pool.connect();
+      try {
+        const role = client.escapeIdentifier(runtimeRoleName);
+        await client.query(`DROP OWNED BY ${role}`).catch(() => undefined);
+        await client.query(`DROP ROLE IF EXISTS ${role}`).catch(() => undefined);
+      } finally {
+        client.release();
+      }
       await pool.end();
     }
   });
 
   it("reconciles PG + S3 + Redis/BullMQ + inbox + workflow + receipts + tombstones and measures RTO", async () => {
     const startMs = performance.now();
-    const uow = new TenantUnitOfWork({ connect: () => pool.connect() });
+    const uow = new TenantUnitOfWork(
+      { connect: () => runtimePool.connect() },
+      { expectedDatabaseRole: runtimeRoleName },
+    );
     const scopeActive = scopeFor(fixture.tenantActive);
 
     // 1. Durable receipt & replay idempotency

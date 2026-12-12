@@ -208,7 +208,87 @@ describe("WebhooksService", () => {
       findEndpointById: vi.fn(async () => makeEndpoint({ enabled: false })),
     };
     const service = makeService({ repo: repoWith } as any);
-    const result = await service.deliver("d1");
+    const result = await service.deliver("d1", "e1", "pub_default");
     expect(result.status).toBe("dead_letter");
+  });
+
+  it.each([
+    { endpointId: "e2", publicationId: "pub_alpha" },
+    { endpointId: "e1", publicationId: "pub_beta" },
+  ])(
+    "rejects a delivery when the queued ownership tuple does not match ($endpointId, $publicationId)",
+    async ({ endpointId, publicationId }) => {
+      const repoWith: WebhookRepository = {
+        ...repo,
+        findDeliveryById: vi.fn(async () => makeDelivery()),
+        findEndpointById: vi.fn(async () =>
+          makeEndpoint({ publicationId: "pub_alpha", enabled: false }),
+        ),
+        incrementAttempt: vi.fn(async () => undefined),
+        markDeadLetter: vi.fn(async () => undefined),
+      };
+      const service = makeService({ repo: repoWith });
+
+      await expect(
+        service.deliver("d1", endpointId, publicationId),
+      ).rejects.toMatchObject({ code: "DELIVERY_NOT_FOUND" });
+      expect(repoWith.incrementAttempt).not.toHaveBeenCalled();
+      expect(repoWith.markDeadLetter).not.toHaveBeenCalled();
+    },
+  );
+
+  it("recovers pending deliveries using endpoint ownership from the database", async () => {
+    const delivery = makeDelivery({
+      id: "pending-db-1",
+      endpointId: "endpoint-db",
+    });
+    const repoWith: WebhookRepository = {
+      ...repo,
+      listDeliveries: vi.fn(async () => ({ deliveries: [], total: 0 })),
+      listPendingDeliveries: vi.fn(async () => [delivery]),
+      findEndpointById: vi.fn(async (id) =>
+        id === "endpoint-db"
+          ? makeEndpoint({ id, publicationId: "pub_database" })
+          : null,
+      ),
+    };
+    const dispatcherWith = { enqueue: vi.fn(async () => undefined) };
+    const service = new WebhooksService(repoWith, dispatcherWith);
+
+    await expect(service.retryFailedDeliveries()).resolves.toBe(1);
+
+    expect(repoWith.listPendingDeliveries).toHaveBeenCalledWith(100);
+    expect(repoWith.findEndpointById).toHaveBeenCalledWith("endpoint-db");
+    expect(dispatcherWith.enqueue).toHaveBeenCalledWith(
+      "pending-db-1",
+      "endpoint-db",
+      "pub_database",
+      "recovery",
+    );
+  });
+
+  it("queues a failed delivery as the next attempt number", async () => {
+    const delivery = makeDelivery({ status: "failed", attemptCount: 1 });
+    const repoWith: WebhookRepository = {
+      ...repo,
+      listDeliveries: vi.fn(async () => ({
+        deliveries: [delivery],
+        total: 1,
+      })),
+      findEndpointById: vi.fn(async () =>
+        makeEndpoint({ publicationId: "pub_database" }),
+      ),
+    };
+    const dispatcherWith = { enqueue: vi.fn(async () => undefined) };
+    const service = new WebhooksService(repoWith, dispatcherWith);
+
+    await expect(service.retryFailedDeliveries()).resolves.toBe(1);
+
+    expect(dispatcherWith.enqueue).toHaveBeenCalledWith(
+      "d1",
+      "e1",
+      "pub_database",
+      2,
+    );
   });
 });

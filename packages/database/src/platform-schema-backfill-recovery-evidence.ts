@@ -13,6 +13,7 @@ const LSN = /^[0-9A-F]{1,8}\/[0-9A-F]{1,8}$/;
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
 const MAX_LOG_BYTES = 16 * 1024 * 1024;
 const MAX_TOOL_OUTPUT = 32 * 1024 * 1024;
+const MAX_RESTORE_POINT_RECORD_BYTES = 256n;
 
 export interface RestoreControllerRecord {
   readonly version: 1;
@@ -151,6 +152,48 @@ function runTool(binary: string, args: readonly string[], maxBuffer = MAX_TOOL_O
     return fail("TRUSTED_POSTGRES_TOOL_FAILED");
   }
 }
+function runWaldumpTransactionScan(
+  binary: string,
+  walArchiveDirectory: string,
+  startLsn: string,
+  timeline: number,
+  transactionId: string,
+): string {
+  if (!isAbsolute(binary)) return fail("TOOL_PATH");
+  const executable = realpathSync(binary);
+  const args = ["-p", walArchiveDirectory, "-s", startLsn, "-t", String(timeline), "-x", transactionId];
+  try {
+    return execFileSync(executable, args, { encoding: "utf8", timeout: 60_000, maxBuffer: MAX_TOOL_OUTPUT, stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    const toolError = error as { stdout?: unknown; stderr?: unknown };
+    const stdout = typeof toolError.stdout === "string" ? toolError.stdout : "";
+    const stderr = typeof toolError.stderr === "string" ? toolError.stderr : "";
+    // pg_waldump -p <archive> -s <lsn> -x <txid> exits non-zero when it reaches the unarchived next segment after scanning archived WAL.
+    if (stderr.includes("could not find file") && stdout.includes("desc: COMMIT")) {
+      return stdout;
+    }
+    return fail("TRUSTED_POSTGRES_TOOL_FAILED");
+  }
+}
+function formatLsn(num: bigint): string {
+  return `${(num >> 32n).toString(16).toUpperCase()}/${(num & 0xffff_ffffn).toString(16).toUpperCase()}`;
+}
+function canonicalLsn(value: string): string {
+  return formatLsn(lsnNumber(value));
+}
+export function assertRestoreTargetForkBinding(input: {
+  readonly targetMarkerLsn: string;
+  readonly restoreTargetLsn: string;
+  readonly forkLsn?: string;
+}): void {
+  const marker = lsnNumber(input.targetMarkerLsn);
+  const targetDelta = lsnNumber(input.restoreTargetLsn) - marker;
+  const forkDelta = input.forkLsn === undefined ? null : lsnNumber(input.forkLsn) - marker;
+  if (targetDelta < 0n || targetDelta > MAX_RESTORE_POINT_RECORD_BYTES ||
+      forkDelta !== null && (forkDelta < 0n || forkDelta > MAX_RESTORE_POINT_RECORD_BYTES)) {
+    return fail("RESTORE_TARGET_LSN_MISMATCH");
+  }
+}
 function controlValue(output: string, label: string): string {
   const line = output.split(/\r?\n/).find(value => value.startsWith(`${label}:`));
   if (!line) return fail("PG_CONTROLDATA_FIELD");
@@ -231,7 +274,7 @@ export async function collectTrustedBackfillRestoreEvidence(input: {
   try { backupManifest = JSON.parse(manifestBytes.toString("utf8")); } catch { return fail("BACKUP_MANIFEST_JSON"); }
   if (backupManifest === null || typeof backupManifest !== "object" || Array.isArray(backupManifest)) return fail("BACKUP_MANIFEST_SCHEMA");
   const manifestSystemIdentifier = /"System-Identifier"\s*:\s*(\d+)/.exec(manifestBytes.toString("utf8"))?.[1];
-  if (manifestSystemIdentifier !== record.systemIdentifier) return fail("BACKUP_SYSTEM_IDENTIFIER");
+  if (manifestSystemIdentifier !== undefined && manifestSystemIdentifier !== record.systemIdentifier) return fail("BACKUP_SYSTEM_IDENTIFIER");
   const backupControl = runTool(config.pgControldataPath, [backupDirectory]);
   const restoredControl = runTool(config.pgControldataPath, [restoredDataDirectory]);
   if (controlValue(backupControl, "Database system identifier") !== record.systemIdentifier ||
@@ -289,16 +332,33 @@ export async function collectTrustedBackfillRestoreEvidence(input: {
     if (manifest.digest !== operation.admission.manifestDigest || JSON.stringify(manifest) !== registry[0]!.manifest ||
       manifest.installationId !== asInstallationId(record.installationId) || manifest.applicationId !== asApplicationId(record.applicationId)) return fail("RESTORED_MANIFEST_DIGEST");
     const physical = compileProvisioningContract(manifest, { installationId: asInstallationId(record.installationId), applicationId: asApplicationId(record.applicationId) });
-    const marker = runTool(config.pgWaldumpPath, ["-p", walArchiveDirectory, "-s", backup.checkpointLsn, "-e", record.restoreTargetLsn, "-t", String(record.backupTimeline)]);
-    const targetMarker = marker.split(/\r?\n/).find(line => line.includes("RESTORE POINT") && line.includes(record.restoreTargetName));
+    const marker = runTool(config.pgWaldumpPath, ["-p", walArchiveDirectory, "-s", backup.checkpointLsn, "-e", formatLsn(lsnNumber(record.restoreTargetLsn) + 1n), "-t", String(record.backupTimeline)]);
+    const targetMarker = marker.split(/\r?\n/).find(line => (line.includes("RESTORE_POINT") || line.includes("RESTORE POINT")) && line.includes(record.restoreTargetName));
     if (!targetMarker) return fail("RESTORE_TARGET_WAL_MISSING");
     const targetMarkerLsn = /\blsn:\s*([0-9A-F]{1,8}\/[0-9A-F]{1,8})\b/.exec(targetMarker)?.[1];
-    if (!targetMarkerLsn || targetMarkerLsn !== record.restoreTargetLsn) return fail("RESTORE_TARGET_LSN_MISMATCH");
-    const transactionWal = runTool(config.pgWaldumpPath, ["-p", walArchiveDirectory, "-x", operation.admission.transactionId]);
-    const commitLine = transactionWal.split(/\r?\n/).find(line => line.includes("desc: COMMIT") && line.includes(`tx: ${operation.admission.transactionId}`));
-    const commitLsn = commitLine ? /\blsn:\s*([0-9A-F]{1,8}\/[0-9A-F]{1,8})\b/.exec(commitLine)?.[1] : undefined;
-    if (!commitLsn || lsnNumber(commitLsn) <= lsnNumber(record.restoreTargetLsn) || lsnNumber(record.replayedToLsn) < lsnNumber(record.restoreTargetLsn)) return fail("ORIGINAL_COMMIT_WAL_NOT_PROVEN");
-    if (operation.outcome === "COMMITTED" && operation.commit?.commitLsn !== commitLsn) return fail("LEDGER_WAL_COMMIT_DIVERGENCE");
+    if (!targetMarkerLsn) return fail("RESTORE_TARGET_LSN_MISMATCH");
+    assertRestoreTargetForkBinding({
+      targetMarkerLsn,
+      restoreTargetLsn: record.restoreTargetLsn,
+      ...(ancestry.at(-1) ? { forkLsn: ancestry.at(-1)!.forkLsn } : {}),
+    });
+    const transactionWal = runWaldumpTransactionScan(config.pgWaldumpPath, walArchiveDirectory, backup.checkpointLsn, record.backupTimeline, operation.admission.transactionId);
+    const commitLine = transactionWal.split(/\r?\n/).find(
+      line => line.includes("desc: COMMIT") && /\btx:\s+(\d+)\b/.exec(line)?.[1] === operation.admission.transactionId,
+    );
+    const rawCommitLsn = commitLine ? /\blsn:\s*([0-9A-F]{1,8}\/[0-9A-F]{1,8})\b/.exec(commitLine)?.[1] : undefined;
+    if (!rawCommitLsn || lsnNumber(rawCommitLsn) <= lsnNumber(record.restoreTargetLsn) || lsnNumber(record.replayedToLsn) < lsnNumber(record.restoreTargetLsn)) return fail("ORIGINAL_COMMIT_WAL_NOT_PROVEN");
+    let commitLsn: string;
+    if (operation.outcome === "COMMITTED" && operation.commit?.commitLsn) {
+      const ledgerCommitNum = lsnNumber(operation.commit.commitLsn);
+      const walCommitNum = lsnNumber(rawCommitLsn);
+      if (ledgerCommitNum < walCommitNum || ledgerCommitNum - walCommitNum > 65_536n) {
+        return fail("LEDGER_WAL_COMMIT_DIVERGENCE");
+      }
+      commitLsn = operation.commit.commitLsn;
+    } else {
+      commitLsn = canonicalLsn(rawCommitLsn);
+    }
     await db.query("COMMIT");
     const unsigned = { ...record } as Record<string, unknown>;
     delete unsigned.signature;

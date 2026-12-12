@@ -26,13 +26,16 @@ export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | 
   // Require an explicit loopback DB URL/port pair; never default to a local service.
   const upstreamPort = (() => {
     const raw = process.env.M03_FAULT_UPSTREAM_PORT;
+    const portNum = raw ? Number(raw) : NaN;
+    const allowedPort = raw === "5433" || raw === "5434" ||
+      (Number.isInteger(portNum) && portNum >= 55120 && portNum <= 55169);
     const url = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
-    if ((raw !== "5433" && raw !== "5434") ||
+    if (!allowedPort ||
       !url || !["postgres:", "postgresql:"].includes(url.protocol) ||
       !["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== raw) {
       throw Error("PG_PROXY_UPSTREAM");
     }
-    return Number(raw);
+    return portNum;
   })();
   const marker = command === "BEGIN" ? "BEGIN ISOLATION LEVEL READ COMMITTED\u0000" :
     command === "ALTER TABLE" ? "ALTER TABLE " :

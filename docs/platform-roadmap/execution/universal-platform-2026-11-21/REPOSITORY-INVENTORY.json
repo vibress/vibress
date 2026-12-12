@@ -297,7 +297,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 24,
+      "exportCount": 25,
       "nxTags": [
         "type:platform"
       ],
@@ -2279,7 +2279,7 @@
     {
       "packageName": "@vibress/database",
       "entryKind": "typescript-source",
-      "exportCount": 24
+      "exportCount": 25
     },
     {
       "packageName": "@vibress/events",

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import {
   asApplicationId,
+  asInstallationId,
   asPrincipalId,
   asTenantId,
   type VerifiedPrincipal,
@@ -29,6 +30,7 @@ import {
   type WorkerEnvelope,
 } from "@vibress/tenancy";
 import { PlatformActionWorker } from "../../apps/worker/src/processors/platform-action-worker";
+import { provisionPlatformRuntimeRole } from "../../packages/database/src/platform-runtime-role";
 
 /**
  * M02 Track B Probe 8 + Track A Scenario 17/20:
@@ -51,10 +53,13 @@ const fixture = {
 };
 
 let pool: Pool;
+let runtimePool: Pool;
+const runtimeRoleName = `m02p8_rt_${Date.now().toString(36)}`;
+const runtimePassword = `m02p8_pw_${Date.now().toString(36)}`;
 let unitOfWork: TenantUnitOfWork;
 let queue: Queue<PlatformActionQueueJob>;
 let events: QueueEvents;
-let workers: PlatformActionWorker[] = [];
+const workers: PlatformActionWorker[] = [];
 
 function scopeFor(tenantIdRaw: string): VerifiedScope {
   const applicationId = asApplicationId(fixture.applicationId);
@@ -199,9 +204,42 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
       [fixture.applicationId, fixture.tenantA, fixture.principalId, fixture.tenantB],
     );
 
-    unitOfWork = new TenantUnitOfWork({
-      connect: () => pool.connect(),
-    });
+    const provClient = await pool.connect();
+    try {
+      await provisionPlatformRuntimeRole(
+        provClient,
+        { roleName: runtimeRoleName, password: runtimePassword },
+        {
+          version: 2,
+          profile: "m02-probe8-test",
+          schemas: ["public"],
+          relations: [
+            { schema: "public", relation: "outbox_events", kind: "table", privileges: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+            { schema: "public", relation: "platform_worker_effect_receipts", kind: "table", privileges: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
+            { schema: "public", relation: "m02_probe8_authority", kind: "table", privileges: ["SELECT"] },
+            { schema: "public", relation: "m02_probe8_effects", kind: "table", privileges: ["SELECT", "INSERT"] },
+          ],
+          sequences: [
+            { schema: "public", sequence: "m02_probe8_effects_id_seq", privileges: ["USAGE", "SELECT"] },
+          ],
+          functions: [],
+        },
+      );
+    } finally {
+      provClient.release();
+    }
+    const rtUrl = new URL(dbUrl);
+    rtUrl.username = runtimeRoleName;
+    rtUrl.password = runtimePassword;
+    runtimePool = new Pool({ connectionString: rtUrl.toString() });
+
+    unitOfWork = new TenantUnitOfWork(
+      { connect: () => runtimePool.connect() },
+      {
+        expectedDatabaseRole: runtimeRoleName,
+        installationId: asInstallationId(fixture.installationId),
+      },
+    );
 
     const connection = getBullMqRedisConnection();
     const isolation = getQueueIsolationOptions();
@@ -289,6 +327,7 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
     for (const w of workers) await w.stop();
     if (events) await events.close();
     if (queue) await queue.close();
+    if (runtimePool) await runtimePool.end().catch(() => undefined);
     if (pool) {
       await pool.query(
         `DELETE FROM platform_worker_effect_receipts WHERE installation_id = $1`,
@@ -296,6 +335,14 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
       );
       await pool.query(`DELETE FROM outbox_events WHERE event_type = 'crm.record.sync'`);
       await pool.query(`DROP TABLE IF EXISTS m02_probe8_effects, m02_probe8_authority`);
+      const client = await pool.connect();
+      try {
+        const role = client.escapeIdentifier(runtimeRoleName);
+        await client.query(`DROP OWNED BY ${role}`).catch(() => undefined);
+        await client.query(`DROP ROLE IF EXISTS ${role}`).catch(() => undefined);
+      } finally {
+        client.release();
+      }
       await pool.end();
     }
   });
@@ -445,13 +492,33 @@ describe("M02 Probe 8: API -> Outbox -> BullMQ -> Worker concurrent authorizatio
       [fixture.installationId, fixture.applicationId, fixture.tenantA],
     );
 
-    const pruned = await pruneExpiredWorkerReceipts({
-      scope,
-      installationId: fixture.installationId,
-      unitOfWork,
-      retentionDays: 30,
-      legalHold: false,
-    });
-    expect(pruned.deletedCount).toBeGreaterThanOrEqual(1);
+    // 0062 intentionally defines SELECT/INSERT RLS policies only; exercise
+    // retention pruning under a strictly tenant+installation-scoped DELETE policy
+    // for the non-privileged runtime role and drop it immediately after.
+    const retentionPolicy = `m02_probe8_retention_delete_${runtimeRoleName}`;
+    await pool.query(
+      `CREATE POLICY ${retentionPolicy}
+         ON platform_worker_effect_receipts FOR DELETE
+         TO ${runtimeRoleName}
+         USING (
+           "application_id" = NULLIF(current_setting('vibress.application_id', true), '')
+           AND "tenant_id" = NULLIF(current_setting('vibress.tenant_id', true), '')
+           AND "installation_id" = NULLIF(current_setting('vibress.installation_id', true), '')
+         )`,
+    );
+    try {
+      const pruned = await pruneExpiredWorkerReceipts({
+        scope,
+        installationId: fixture.installationId,
+        unitOfWork,
+        retentionDays: 30,
+        legalHold: false,
+      });
+      expect(pruned.deletedCount).toBeGreaterThanOrEqual(1);
+    } finally {
+      await pool.query(
+        `DROP POLICY IF EXISTS ${retentionPolicy} ON platform_worker_effect_receipts`,
+      );
+    }
   });
 });

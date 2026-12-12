@@ -97,6 +97,23 @@ export {
 export { seedDatabase, SYSTEM_ROLES, SYSTEM_PERMISSIONS } from "./seed";
 export { seedFixturePost, TARGET_POST_ID } from "./seed-fixture-post";
 export * from "./transaction";
+export {
+  buildRestoreControllerObservationFromEvidence,
+  computeBackfillDatabaseJournalDigest,
+  computeBackfillOperationReceiptDigest,
+  computeBackfillPlanDigest,
+  computeBackfillProgressDigest,
+  computeBackfillRowsDigest,
+  executeBackfillRecoveryRepair,
+  executeTransactionalBackfill,
+  signRestoreControllerRecord,
+  type BackfillRecoveryRepairResult,
+  type BackfillRepairAuthorization,
+  type ExecuteBackfillRecoveryRepairInput,
+  type TargetRowObservation,
+  type TransactionalBackfillInput,
+  type TransactionalBackfillResult,
+} from "./platform-schema-backfill-recovery-writer";
 export { checkDatabaseSchemaReady, assertDatabaseSchemaReady } from "./schema-safety";
 export {
   PostgresReadyV2AuthorityFence,

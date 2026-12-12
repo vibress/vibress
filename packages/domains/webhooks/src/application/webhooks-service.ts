@@ -17,7 +17,12 @@ export class WebhookDomainError extends Error {
 }
 
 export interface DeliveryDispatcher {
-  enqueue(deliveryId: string, endpointId: string, publicationId?: string): Promise<void>;
+  enqueue(
+    deliveryId: string,
+    endpointId: string,
+    publicationId?: string,
+    attemptNumber?: number | "recovery",
+  ): Promise<void>;
 }
 
 const MAX_RETRIES = 5;
@@ -201,11 +206,20 @@ export class WebhooksService {
    */
   async deliver(
     deliveryId: string,
+    expectedEndpointId: string,
+    expectedPublicationId: string,
   ): Promise<{ status: string; responseStatus: number | null }> {
     const delivery = await this.getDeliveryWithEndpoint(deliveryId);
     if (!delivery)
       throw new WebhookDomainError("DELIVERY_NOT_FOUND", "Delivery not found");
     const { deliveryRow, endpoint } = delivery;
+
+    if (
+      deliveryRow.endpointId !== expectedEndpointId ||
+      endpoint.publicationId !== expectedPublicationId
+    ) {
+      throw new WebhookDomainError("DELIVERY_NOT_FOUND", "Delivery not found");
+    }
 
     if (!endpoint.enabled) {
       await this.repo.markDeadLetter(deliveryRow.id, "endpoint disabled");
@@ -264,6 +278,7 @@ export class WebhooksService {
         deliveryRow.id,
         endpoint.id,
         endpoint.publicationId,
+        attempt + 1,
       );
       return { status: "failed", responseStatus: null };
     }
@@ -280,7 +295,7 @@ export class WebhooksService {
   }
 
   /**
-   * Re-enqueues failed deliveries for retry (bounded maintenance op).
+   * Re-enqueues failed and pending deliveries for recovery (bounded maintenance op).
    * When provided, publicationId scopes the maintenance scan to one publication.
    * Idempotent: retries reuse the same event identity.
    */
@@ -312,9 +327,32 @@ export class WebhooksService {
           delivery.id,
           delivery.endpointId,
           endpoint.publicationId,
+          delivery.attemptCount + 1,
         );
         retried++;
       }
+    }
+
+    for (const delivery of await this.repo.listPendingDeliveries(100)) {
+      if (delivery.attemptCount >= MAX_RETRIES) continue;
+
+      const endpoint = await this.repo.findEndpointById(delivery.endpointId);
+      if (!endpoint) {
+        await this.repo.markDeadLetter(
+          delivery.id,
+          "webhook endpoint not found",
+        );
+        continue;
+      }
+      if (publicationId && endpoint.publicationId !== publicationId) continue;
+
+      await this.dispatcher.enqueue(
+        delivery.id,
+        delivery.endpointId,
+        endpoint.publicationId,
+        "recovery",
+      );
+      retried++;
     }
     return retried;
   }

@@ -32,10 +32,32 @@ class BullMqDispatcher {
     return this.queue;
   }
 
-  async enqueue(deliveryId: string, endpointId: string, publicationId?: string): Promise<void> {
+  async enqueue(
+    deliveryId: string,
+    endpointId: string,
+    publicationId?: string,
+    attemptNumber?: number | "recovery",
+  ): Promise<void> {
     const pubId = publicationId || "pub_default";
+    const queue = this.getQueue();
+    const baseJobId = `delivery-${deliveryId}`;
+    const jobId =
+      attemptNumber === "recovery"
+        ? `${baseJobId}-recovery`
+        : attemptNumber === undefined
+          ? baseJobId
+          : `${baseJobId}-attempt-${attemptNumber}`;
+    if (attemptNumber === "recovery") {
+      const current = await queue.getJob(baseJobId);
+      if (current && (await current.getState()) !== "failed") return;
+    }
+    const existing = await queue.getJob(jobId);
+    if (existing) {
+      if ((await existing.getState()) !== "failed") return;
+      await existing.remove();
+    }
     await enqueueTraced(
-      this.getQueue(),
+      queue,
       "deliver",
       {
         scope: "publication",
@@ -44,7 +66,7 @@ class BullMqDispatcher {
         endpointId,
       },
       {
-        jobId: `delivery-${deliveryId}`,
+        jobId,
         removeOnComplete: true,
         removeOnFail: 1000,
       },
@@ -68,8 +90,18 @@ export class WebhookDeliveryWorker {
   constructor(private readonly recoveryFence?: RecoveryFenceChecker) {
     const repo = new DrizzleWebhookRepository();
     this.webhooksService = new WebhooksService(repo, {
-      enqueue: (deliveryId, endpointId, publicationId) =>
-        this.dispatcher.enqueue(deliveryId, endpointId, publicationId),
+      enqueue: (
+        deliveryId,
+        endpointId,
+        publicationId,
+        attemptNumber,
+      ) =>
+        this.dispatcher.enqueue(
+          deliveryId,
+          endpointId,
+          publicationId,
+          attemptNumber,
+        ),
     });
   }
 
@@ -80,8 +112,25 @@ export class WebhookDeliveryWorker {
         if (this.recoveryFence) {
           await this.recoveryFence.assertWritable();
         }
-        assertJobScope(job.data);
-        await this.webhooksService.deliver(job.data.deliveryId);
+        const scope = assertJobScope(job.data);
+        const deliveryId =
+          typeof job.data.deliveryId === "string"
+            ? job.data.deliveryId.trim()
+            : "";
+        const endpointId =
+          typeof job.data.endpointId === "string"
+            ? job.data.endpointId.trim()
+            : "";
+        if (scope.scope !== "publication" || !deliveryId || !endpointId) {
+          throw new Error(
+            "Webhook delivery job must include a publication, delivery, and endpoint",
+          );
+        }
+        await this.webhooksService.deliver(
+          deliveryId,
+          endpointId,
+          scope.publicationId,
+        );
       }),
       {
         connection: getBullMqRedisConnection(),

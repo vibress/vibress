@@ -462,7 +462,7 @@ describe("tenant unit of work against PostgreSQL", () => {
   it("sets the authenticated installation identifier transaction-locally", async () => {
     const installationId = asInstallationId("w1-installation-a");
     const uow = new TenantUnitOfWork(runtimePool, {
-      expectedDatabaseRole: runtimeRole,
+      expectedDatabaseRole: roleName,
       installationId,
     });
     const observed = await uow.run(scopeFor(tenantA), async (tx) => {

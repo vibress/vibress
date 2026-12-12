@@ -341,10 +341,32 @@ export async function closeWebhookQueue(): Promise<void> {
 export const webhooksService = new WebhooksService(
   new DrizzleWebhookRepository(),
   {
-    enqueue: async (deliveryId: string, endpointId: string, publicationId?: string) => {
+    enqueue: async (
+      deliveryId: string,
+      endpointId: string,
+      publicationId?: string,
+      attemptNumber?: number | "recovery",
+    ) => {
       const pubId = publicationId || "pub_default";
+      const queue = getWebhookQueue();
+      const baseJobId = `delivery-${deliveryId}`;
+      const jobId =
+        attemptNumber === "recovery"
+          ? `${baseJobId}-recovery`
+          : attemptNumber === undefined
+            ? baseJobId
+            : `${baseJobId}-attempt-${attemptNumber}`;
+      if (attemptNumber === "recovery") {
+        const current = await queue.getJob(baseJobId);
+        if (current && (await current.getState()) !== "failed") return;
+      }
+      const existing = await queue.getJob(jobId);
+      if (existing) {
+        if ((await existing.getState()) !== "failed") return;
+        await existing.remove();
+      }
       await enqueueTraced(
-        getWebhookQueue(),
+        queue,
         "deliver",
         {
           scope: "publication",
@@ -353,7 +375,7 @@ export const webhooksService = new WebhooksService(
           endpointId,
         },
         {
-          jobId: `delivery-${deliveryId}`,
+          jobId,
           removeOnComplete: true,
           removeOnFail: 1000,
         },

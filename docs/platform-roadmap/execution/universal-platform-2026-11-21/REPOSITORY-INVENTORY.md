@@ -36,7 +36,7 @@
 | @vibress/api-contracts | typescript-source | 22 |
 | @vibress/cache | typescript-source | 6 |
 | @vibress/config | typescript-source | 9 |
-| @vibress/database | typescript-source | 24 |
+| @vibress/database | typescript-source | 25 |
 | @vibress/events | typescript-source | 10 |
 | @vibress/i18n | typescript-source | 12 |
 | @vibress/observability | typescript-source | 19 |

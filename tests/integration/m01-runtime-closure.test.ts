@@ -26,6 +26,8 @@ import {
   PlatformOidcPrincipalResolver,
   PostgresApplicationRegistryStore,
 } from "@vibress/database";
+import { provisionPlatformRuntimeRole } from "../../packages/database/src/platform-runtime-role";
+import { REFERENCE_CRM_RUNTIME_PRIVILEGE_CONTRACT } from "../../packages/database/src/platform-runtime-privilege-contract";
 import { createReferenceServer } from "../../apps/platform-reference/src/server";
 import {
   createReferenceApplication,
@@ -40,6 +42,9 @@ import {
 } from "../../apps/platform-reference/src/topology";
 
 let pool: Pool;
+let runtimePool: Pool;
+const runtimeRoleName = `m01_rt_${Date.now().toString(36)}`;
+const runtimePassword = `m01_pw_${Date.now().toString(36)}`;
 let jwksServer: Server;
 let issuerUrl: string;
 let privateKey: KeyObject;
@@ -80,11 +85,37 @@ describe("M01-E04/E05/E07/E08 runtime integration closure", () => {
     await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
     const addr = jwksServer.address() as { port: number };
     issuerUrl = `http://127.0.0.1:${addr.port}`;
+
+    const client = await pool.connect();
+    try {
+      await provisionPlatformRuntimeRole(
+        client,
+        { roleName: runtimeRoleName, password: runtimePassword },
+        REFERENCE_CRM_RUNTIME_PRIVILEGE_CONTRACT,
+      );
+    } finally {
+      client.release();
+    }
+    const rtUrl = new URL(dbUrl);
+    rtUrl.username = runtimeRoleName;
+    rtUrl.password = runtimePassword;
+    runtimePool = new Pool({ connectionString: rtUrl.toString() });
   });
 
   afterAll(async () => {
     if (jwksServer) await new Promise<void>((resolve) => jwksServer.close(() => resolve()));
-    if (pool) await pool.end();
+    if (runtimePool) await runtimePool.end().catch(() => undefined);
+    if (pool) {
+      const client = await pool.connect();
+      try {
+        const role = client.escapeIdentifier(runtimeRoleName);
+        await client.query(`DROP OWNED BY ${role}`).catch(() => undefined);
+        await client.query(`DROP ROLE IF EXISTS ${role}`).catch(() => undefined);
+      } finally {
+        client.release();
+      }
+      await pool.end();
+    }
   });
 
   it("M01-E05: preserves two-publication CMS strangler compatibility (pub_alpha, pub_beta, pub_default)", async () => {
@@ -193,7 +224,9 @@ describe("M01-E04/E05/E07/E08 runtime integration closure", () => {
         ]),
         policyVersion: "m01-v1",
         kernelVersion: "1.2.0",
-        unitOfWork: new TenantUnitOfWork(pool),
+        unitOfWork: new TenantUnitOfWork(runtimePool, {
+          expectedDatabaseRole: runtimeRoleName,
+        }),
         oidc,
         membershipResolver,
       });
