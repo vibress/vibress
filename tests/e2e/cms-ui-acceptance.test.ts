@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import axe from "axe-core";
 
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || process.env.BASE_URL || "http://127.0.0.1:55185";
-const MAILPIT_URL = process.env.MAILPIT_URL || "http://127.0.0.1:55184";
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || process.env.BASE_URL || "http://localhost:7777";
+const MAILPIT_URL = process.env.MAILPIT_URL || "http://127.0.0.1:8025";
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || "owner@example.com";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || "OwnerPass123!";
 

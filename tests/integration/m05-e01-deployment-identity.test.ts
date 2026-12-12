@@ -32,6 +32,11 @@ let lockfilePath: string;
 let verifierConnectionString: string;
 let apiUrl: string;
 let workerUrl: string;
+let provenanceFile: string;
+let provenanceSigFile: string;
+let provenancePubFile: string;
+let provenanceSignerSha256: string;
+let provenancePayload: string;
 
 function setEnv(name: string, value: string): void {
   if (!originalEnv.has(name)) originalEnv.set(name, process.env[name]);
@@ -103,6 +108,39 @@ async function makeSignedV2Lockfile(): Promise<void> {
   setEnv("VIBRESS_TRUSTED_PLUGIN_PUBLIC_KEY_FILE", publicKeyPath);
   setEnv("VIBRESS_TRUSTED_PLUGIN_SIGNATURE_FILE", signaturePath);
   setEnv("VIBRESS_TRUSTED_PLUGIN_REQUIRE_SIGNATURE", "1");
+}
+
+async function provisionArtifactProvenance(): Promise<void> {
+  const directory = await mkdtemp(path.join(tmpdir(), "vibress-m05-e01-prov-"));
+  temporaryDirectories.push(directory);
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const publicKeyPem = publicKey.export({ format: "pem", type: "spki" }).toString();
+  const signerSha256 = computePublicKeySha256(publicKeyPem);
+  const registration = await new PostgresApplicationRegistryStore(adminPool).load(VIBRESS_CORE_APPLICATION.id);
+  if (!registration) throw new Error("M05-E01 registry registration unavailable for provenance payload");
+  const payload = JSON.stringify({
+    schemaVersion: 1,
+    applicationId: VIBRESS_CORE_APPLICATION.id,
+    environment: ENVIRONMENT,
+    artifactDigest: ARTIFACT_DIGEST,
+    manifestDigest: registration.manifestDigest,
+    buildId: "build-2026-12-06",
+    sourceCommit: "1234567abcdef",
+    builtAt: new Date().toISOString(),
+  });
+  const sigBase64 = sign(null, Buffer.from(payload, "utf8"), privateKey).toString("base64");
+  provenanceFile = path.join(directory, "provenance.json");
+  provenanceSigFile = path.join(directory, "provenance.sig");
+  provenancePubFile = path.join(directory, "provenance.pub.pem");
+  await writeFile(provenanceFile, payload);
+  await writeFile(provenanceSigFile, sigBase64);
+  await writeFile(provenancePubFile, publicKeyPem);
+  provenancePayload = payload;
+  provenanceSignerSha256 = signerSha256;
+  setEnv("PLATFORM_ARTIFACT_PROVENANCE_FILE", provenanceFile);
+  setEnv("PLATFORM_ARTIFACT_PROVENANCE_SIGNATURE_FILE", provenanceSigFile);
+  setEnv("PLATFORM_ARTIFACT_PROVENANCE_PUBLIC_KEY_FILE", provenancePubFile);
+  setEnv("PLATFORM_EXPECTED_ARTIFACT_PROVENANCE_SIGNER_SHA256", signerSha256);
 }
 
 function productionEnvironment(
@@ -339,6 +377,7 @@ describe("M05-E01 normal deployment identity composition", () => {
   it("starts the real API and Worker compositions with the same production-shaped identity", async () => {
     const storage = await mkdtemp(path.join(tmpdir(), "vibress-m05-e01-services-"));
     temporaryDirectories.push(storage);
+    await provisionArtifactProvenance();
     const apiEnv = productionEnvironment(
       57881, storage, requiredEnv("VIBRESS_DISPOSABLE_RUNTIME_DATABASE_URL"),
     );
@@ -389,48 +428,20 @@ describe("M05-E01 normal deployment identity composition", () => {
     setEnv("PLATFORM_ENVIRONMENT", ENVIRONMENT);
     setEnv("PLATFORM_ARTIFACT_DIGEST", ARTIFACT_DIGEST);
     setEnv("VIBRESS_INSTALLATION_ID", INSTALLATION_ID);
-    const provDir = await mkdtemp(path.join(tmpdir(), "vibress-m05-e01-prov-"));
-    temporaryDirectories.push(provDir);
-    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const publicKeyPem = publicKey.export({ format: "pem", type: "spki" }).toString();
-    const signerSha256 = computePublicKeySha256(publicKeyPem);
-    const registration = await new PostgresApplicationRegistryStore(adminPool).load(VIBRESS_CORE_APPLICATION.id);
-    expect(registration).not.toBeNull();
-    const provenancePayload = JSON.stringify({
-      schemaVersion: 1,
-      applicationId: VIBRESS_CORE_APPLICATION.id,
-      environment: ENVIRONMENT,
-      artifactDigest: ARTIFACT_DIGEST,
-      manifestDigest: registration!.manifestDigest,
-      buildId: "build-2026-12-06",
-      sourceCommit: "1234567abcdef",
-      builtAt: new Date().toISOString(),
-    });
-    const sigBase64 = sign(null, Buffer.from(provenancePayload, "utf8"), privateKey).toString("base64");
-    const provFile = path.join(provDir, "provenance.json");
-    const sigFile = path.join(provDir, "provenance.sig");
-    const pubFile = path.join(provDir, "provenance.pub.pem");
-    await writeFile(provFile, provenancePayload);
-    await writeFile(sigFile, sigBase64);
-    await writeFile(pubFile, publicKeyPem);
-
-    setEnv("PLATFORM_ARTIFACT_PROVENANCE_FILE", provFile);
-    setEnv("PLATFORM_ARTIFACT_PROVENANCE_SIGNATURE_FILE", sigFile);
-    setEnv("PLATFORM_ARTIFACT_PROVENANCE_PUBLIC_KEY_FILE", pubFile);
-    setEnv("PLATFORM_EXPECTED_ARTIFACT_PROVENANCE_SIGNER_SHA256", signerSha256);
-
     const verified = await resolveUnifiedModuleDeployment(runtimePool);
     expect(verified?.artifactDigest).toBe(ARTIFACT_DIGEST);
 
     // Revoked signer is denied
-    setEnv("PLATFORM_REVOKED_ARTIFACT_PROVENANCE_SIGNERS", signerSha256);
+    setEnv("PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL", verifierConnectionString);
+    setEnv("PLATFORM_REVOKED_ARTIFACT_PROVENANCE_SIGNERS", provenanceSignerSha256);
     await expect(resolveUnifiedModuleDeployment(runtimePool)).rejects.toThrow(/revoked/);
     setEnv("PLATFORM_REVOKED_ARTIFACT_PROVENANCE_SIGNERS", "");
 
     // Tampered provenance payload is denied
-    await writeFile(provFile, provenancePayload.replace("build-2026-12-06", "tampered-build"));
+    setEnv("PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL", verifierConnectionString);
+    await writeFile(provenanceFile, provenancePayload.replace("build-2026-12-06", "tampered-build"));
     await expect(resolveUnifiedModuleDeployment(runtimePool)).rejects.toThrow(/signature verification failed/);
-    await writeFile(provFile, provenancePayload);
+    await writeFile(provenanceFile, provenancePayload);
 
     // Mixed-binary rolling rollout window allows previous artifact digest while active, then denies once closed
     const oldArtifactDigest = "c".repeat(64);
