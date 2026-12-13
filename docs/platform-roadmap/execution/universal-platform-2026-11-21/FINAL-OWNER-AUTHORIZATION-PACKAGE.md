@@ -46,3 +46,5 @@ Agent 01 prepared this package. No human approval, specialist sign-off, independ
 - **Independent Agent 06 review:** `PASS` for the frozen candidate (and each intermediate delta) by a separate reviewer session; Agent 06 did not author the corrections.
 
 **Posture unchanged:** `PRODUCTION_NO_GO`, `RISK_ACCEPTANCE_NONE`, `RELEASE_AUTHORIZATION_PENDING`. No merge into `main`, no package publication, and no production deployment were performed; pushes to `readiness/production-go` were for CI/M03 validation only. Green CI/M03/M08 and Agent 06 acceptance are technical evidence, **not** release authorization. All fourteen decisions above remain pending Project Owner action.
+
+**Supersession note (2026-12-13):** The evidence addendum above describes predecessor code candidate `cd1bcb03` / frozen record `c66405c7`. A mandatory correction candidate (M02-E11 inert retention completion, D2 version-fallback reconciliation, D1–D8 register recording) supersedes it; see `FINAL-OWNER-APPROVAL-PACKAGE-2026-12-13.md` and the D1–D8 addendum in `FINAL-OWNER-DECISION-REGISTER.md`. Posture and pending decisions above are unaffected.

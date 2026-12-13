@@ -1839,11 +1839,11 @@
     ]
   },
   "migrations": {
-    "count": 78,
-    "journalEntries": 78,
-    "latestTag": "0080_plugin_deployment_rollout_windows",
-    "journalLatestTag": "0080_plugin_deployment_rollout_windows",
-    "digest": "82a442a8043936d3dfd31c47bba7c90bb76c654157f1e819a6675a1ea07f7fa8",
+    "count": 79,
+    "journalEntries": 79,
+    "latestTag": "0081_tenant_offboarding_journal",
+    "journalLatestTag": "0081_tenant_offboarding_journal",
+    "digest": "7c5f8340aafb5b2cb1c667cffa280ac052c906e1f3736802585a005f81a14580",
     "journalFileMissingTags": [],
     "journalFileExtraTags": [],
     "files": [
@@ -2236,6 +2236,11 @@
         "name": "0080_plugin_deployment_rollout_windows.sql",
         "bytes": 2850,
         "sha256": "0f8c8b38d796489f6b6669ea2b04d3efee27c28208017e83c7aa954a745964a2"
+      },
+      {
+        "name": "0081_tenant_offboarding_journal.sql",
+        "bytes": 521,
+        "sha256": "a0f52bfecc1e08db0fdf4527df2082d738667e6d404b2095de82a6112466c4f2"
       }
     ]
   },

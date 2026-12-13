@@ -268,11 +268,14 @@ describe("Full Installation DR, Tombstone Non-Resurrection & Performance Budget"
       installationId: fixture.installationId,
       scope: scopeFor(fixture.tenantDeleted),
       legalHold: false,
+      executeDestructive: true,
+      destructiveAuthorization: { approvedBy: "dr-test-harness", reason: "integration test execution" },
       reason: "dr tombstone check",
       surfaces: ["POSTGRES", "OBJECT_STORAGE", "QUEUE"],
       exportSqlRows: async () => ({ rows: 0 }),
       deleteSqlTenantData: async () => {},
       purgeQueueJobs: async () => 0,
+      deleteS3Prefix: async () => 0,
     });
     expect(offboard.backupErasureClaim).toBe("NOT_CLAIMED");
     await expect(

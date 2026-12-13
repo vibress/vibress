@@ -120,6 +120,9 @@ describe("M02 Track C: persisted PostgreSQL + BullMQ tenant offboarding & tombst
       installationId: fixture.installationId,
       scope,
       legalHold: false,
+      legalHoldRelease: { releasedBy: "counsel-test", reason: "hold lifted for test" },
+      executeDestructive: true,
+      destructiveAuthorization: { approvedBy: "m02-test-harness", reason: "integration test execution" },
       reason: "customer offboarding",
       surfaces: ["POSTGRES", "QUEUE"],
       exportSqlRows: async () => {

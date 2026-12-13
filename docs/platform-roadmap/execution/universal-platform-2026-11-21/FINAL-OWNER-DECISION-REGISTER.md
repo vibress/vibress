@@ -163,3 +163,44 @@ The Project Owner's in-session execution directive selected M03 D-01 Option B, D
 - **Permitted After Approval:** Controlled staging testing if Option (B) is later selected.
 - **Remains Prohibited:** Enabling M04 Batch 03 in production without `G2` and `G7`.
 - **Remaining Verification:** Staging `G2` negative field/row/count/export/SSR tests under non-owner role.
+
+---
+
+## Project Owner Release Delivery decisions D1–D8 (2026-12-13)
+
+Recorded under `GOV-AMEND-2026-11-30-V1`. These are Project Owner direction records for the Core GA scope (M00–M08);
+they authorize preparation and the approvals expressly given below. No production privilege change, publication,
+merge, spend beyond D7's cap, or production GO is effected by this recording alone.
+
+- **D1 — Safeguards preserved; accountability assignments identified (pending designation).** All legal, privacy,
+  retention and operational safeguards remain in force. **Outstanding human accountability assignments (exact):**
+  (1) privacy/GDPR offboarding execution owner; (2) security incident-response/on-call owner; (3) key-revocation
+  owner; (4) organizational IdP operations owner; (5) worker-receipt retention/legal-hold policy owner;
+  (6) customer-facing support commitments owner. Named humans/delegates are **not yet designated** — this remains
+  the gating item for hosted operation. Mandatory retention functionality (`M02-E11`) was completed **inertly**
+  (execution authorization gate, authoritative legal hold with release record, per-surface journal, backup-pending
+  status; destructive callbacks remain opt-in and unwired in production, `backupErasureClaim: "NOT_CLAIMED"`).
+- **D2 — Unified `1.2.0` baseline APPROVED, subject to compatibility verification.** Verification executed:
+  `node scripts/verify-sdk-compatibility.mjs` passes after reconciling the `1.0.0` fallbacks
+  (`compose.prod.yml`, `.env.example`, `infrastructure/env.prod.example` → `1.2.0`) and regenerating
+  `SDK-COMPATIBILITY-INVENTORY.json`. No conflicting `v1.0.0` tag is authorized. GA tag remains subject to D8.
+- **D3 — Technical direction APPROVED (R26 · R35 · F-012 · M03) under GOV-AMEND.** Permanent policy text is
+  approved as direction; **actual production privilege/grant changes remain subject to explicit authorization**
+  (change ticket + negative tests). Migration `0061` stays byte-immutable; no `SUPERUSER`/`BYPASSRLS`.
+- **D4 — APPROVED. Feature holds preserved.** `M04 Batch 03 Runtime` remains `DISABLED` (503), `DELTA-08`
+  disabled, `P07-RC-C` disabled; M09–M12 remain frozen.
+- **D5 — Prepare signed `1.2.0-rc.x` SDK/OCI artifacts; present inventory for authorization.** Preparation only
+  (candidate-distribution rehearsal + inventory); publication requires separate authorization. Known blockers
+  recorded: version-identity equality (`tag == package version`), all-private manifests, unset trust pins.
+- **D6 — Prepare controlled merge into `main`.** Preparation only; execution requires pre-merge requirements plus
+  explicit merge authorization recorded here. **Not executed** (D8 pending).
+- **D7 — Disposable perf/DR infrastructure spend authorized up to USD 5 total**, pricing to be verified before
+  provisioning. External ASVS audit and developer-trial spending require separate quotations and approval.
+  No cloud credentials are available in the execution environment; no spend incurred.
+- **D8 — Final production GO remains PENDING mandatory acceptance.** `PRODUCTION_NO_GO` ·
+  `RISK_ACCEPTANCE_NONE` · `RELEASE_AUTHORIZATION_PENDING` maintained. Consolidated decision text:
+  `FINAL-OWNER-APPROVAL-PACKAGE-2026-12-13.md`; ledger reconciliation:
+  `RELEASE-LEDGER-RECONCILIATION-2026-12-13.md`; preparation manifest: `RELEASE-PREPARATION-2026-12-13.md`.
+
+**Posture unchanged:** `PRODUCTION_NO_GO`, `RISK_ACCEPTANCE_NONE`, `RELEASE_AUTHORIZATION_PENDING`,
+`backupErasureClaim: "NOT_CLAIMED"`. No merge, publication, production privilege change, or deployment performed.

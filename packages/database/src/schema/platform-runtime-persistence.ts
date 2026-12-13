@@ -21,6 +21,8 @@ export const platformTenantOffboardingJobs = pgTable("platform_tenant_offboardin
   legalHold: boolean("legal_hold").notNull().default(false),
   exportManifestDigest: text("export_manifest_digest"),
   surfacesJson: jsonb("surfaces_json").notNull().default([]),
+  journalEntriesJson: jsonb("journal_entries_json").notNull().default([]),
+  legalHoldReleaseJson: jsonb("legal_hold_release_json"),
   backupErasureClaim: text("backup_erasure_claim").notNull().default("NOT_CLAIMED"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

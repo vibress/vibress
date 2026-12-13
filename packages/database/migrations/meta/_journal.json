@@ -547,6 +547,13 @@
       "when": 1796340000007,
       "tag": "0080_plugin_deployment_rollout_windows",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796340000008,
+      "tag": "0081_tenant_offboarding_journal",
+      "breakpoints": true
     }
   ]
 }
