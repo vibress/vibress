@@ -151,6 +151,17 @@ async function awaitQuiescentLab(cluster: Client, observer: Client, database: st
   for (let i = 0; i < 40 && await count() !== 0; i++) {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
+  // The recovery fence also requires zero prepared transactions; a supervisor
+  // two-phase commit can outlive its backend, so drain prepared state too.
+  const preparedCount = async () => Number((await cluster.query<{ prepared: string }>(
+    "SELECT count(*)::text AS prepared FROM pg_prepared_xacts WHERE database = $1",
+    [database],
+  )).rows[0]?.prepared ?? -1);
+  for (let i = 0; i < 40 && await preparedCount() !== 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  const prepared = await preparedCount();
+  if (prepared !== 0) throw Error("disposable lab " + database + " is not quiescent: " + prepared + " prepared transaction(s) remain");
   const others = await count();
   if (others !== 0) throw Error("disposable lab " + database + " is not quiescent: " + others + " backend(s) remain");
 }
