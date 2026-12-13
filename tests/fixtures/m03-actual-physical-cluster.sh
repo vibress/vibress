@@ -129,7 +129,23 @@ restore)
    [[ ! -f "$r/backup/pg_wal/$1" ]] || { echo "target WAL was included in base backup; negative scenario cannot prove absence" >&2; exit 1; }
    cp -a "$r/backup" "$r/missing"
    mkdir "$r/incomplete-archive"
-   for f in "$r/archive/"*; do [[ "$(basename "$f")" == "$1" ]] || cp "$f" "$r/incomplete-archive/"; done
+   # Exclude the target segment and its predecessor. pg_create_restore_point
+   # returns the end-of-record LSN, so when the record ends at a segment
+   # boundary pg_walfile_name names the NEXT segment while the record lies
+   # in the previous one; excluding only $1 then lets recovery reach the
+   # target. Excluding every segment from prev($1) onward guarantees the
+   # missing cluster cannot reach the target.
+   target_timeline=${1:0:8}
+   target_index=$((16#${1:8}))
+   prev_index=$((target_index - 1))
+   for f in "$r/archive/"*; do
+     b=$(basename "$f")
+     if [[ "$b" =~ ^[0-9A-F]{24}$ && "${b:0:8}" == "$target_timeline" ]]; then
+       if (( 16#${b:8} < prev_index )); then cp "$f" "$r/incomplete-archive/"; fi
+     else
+       cp "$f" "$r/incomplete-archive/"
+     fi
+   done
    cat >> "$r/missing/postgresql.auto.conf" <<BAD
 archive_mode = off
 hot_standby = off
