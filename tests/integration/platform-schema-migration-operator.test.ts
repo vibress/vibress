@@ -5016,8 +5016,10 @@ it("M03-REGISTRY-01: signed committed registry provenance, pure physical plannin
     dataDigests:{[lab.table]:createHash("sha256").update(JSON.stringify(data.map(x=>x.value))).digest("hex")}};
   const attest=(value:typeof evidence)=>sign(null,registryAcceptanceMessage(value),recoveryAdminKeys.privateKey).toString("base64url");
   await Promise.all([lab.operator.end(),lab.runtime.end()]);
-  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
+  // Fence before draining so no pool can reconnect in the window before the
+  // recovery observer asserts quiescence.
   await cluster.query("ALTER DATABASE "+cluster.escapeIdentifier(lab.name)+" ALLOW_CONNECTIONS false");
+  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
   try{
     const good=await verifyExperimentalRegistry(lab.dbAdmin,evidence,attest(evidence),recoveryAdminKeys.publicKey,authority);
     expect(good).toMatchObject({lifecycle:"VERIFIED_COMMITTED",revisionDigest:target.digest,operationId:req.operationId});
@@ -5181,8 +5183,10 @@ it("M03-INT-04: signed wrong previous digest must not become valid during real q
     dataDigests:{[lab.table]:createHash("sha256").update(JSON.stringify(data.map(x=>x.value))).digest("hex")}};
   const attest=(value:typeof evidence)=>sign(null,registryAcceptanceMessage(value),recoveryAdminKeys.privateKey).toString("base64url");
   await Promise.all([lab.operator.end(),lab.runtime.end()]);
-  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
+  // Fence before draining so no pool can reconnect in the window before the
+  // recovery observer asserts quiescence.
   await cluster.query("ALTER DATABASE "+cluster.escapeIdentifier(lab.name)+" ALLOW_CONNECTIONS false");
+  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
   try{
     const good=await verifyExperimentalRegistry(lab.dbAdmin,evidence,attest(evidence),recoveryAdminKeys.publicKey,authority);
     expect(good).toMatchObject({lifecycle:"VERIFIED_COMMITTED",revisionDigest:target.digest,operationId:req.operationId});
