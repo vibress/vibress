@@ -228,7 +228,7 @@ test.describe("CMS, Studio, Themes & Portal Multi-Engine Acceptance", () => {
           [`${themeId} EN`, "/", "ltr"],
           [`${themeId} AR`, "/ar", "rtl"],
         ] as const) {
-          await page.goto(`${BASE_URL}${path}`, { waitUntil: "networkidle" });
+          await page.goto(`${BASE_URL}${path}`, { waitUntil: "domcontentloaded" });
           const dir = await page.evaluate(() => document.documentElement.dir);
           if (expectedDir === "rtl") {
             expect(dir, `Expected RTL dir on ${localeLabel}`).toBe("rtl");
