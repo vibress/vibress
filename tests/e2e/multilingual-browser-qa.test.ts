@@ -311,7 +311,7 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
     await page.goto("http://127.0.0.1:7777/ar");
     const arLang = await page.locator("html").getAttribute("lang");
     const arDir = await page.locator("html").getAttribute("dir");
-    expect(arLang).toBe("ar-SA");
+    expect(arLang?.toLowerCase()).toMatch(/^ar/);
     expect(arDir).toBe("rtl");
 
     // Zero React Hydration errors

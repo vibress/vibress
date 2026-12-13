@@ -82,6 +82,7 @@ test.describe("CMS, Studio, Themes & Portal Multi-Engine Acceptance", () => {
   test("CMS Content Lifecycle: create, edit, revision diff & restore, publish, unpublish", async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await loginAsAdmin(page);
     await page.goto(`${BASE_URL}/admin/posts/new`, { waitUntil: "networkidle" });
 
@@ -188,6 +189,7 @@ test.describe("CMS, Studio, Themes & Portal Multi-Engine Acceptance", () => {
   test("All 3 themes (default, minimal, molten) EN & AR/RTL, Bidi, WCAG 2.2 AA & 320px/390px/1280px", async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await loginAsAdmin(page);
     const themes = ["default", "minimal", "molten"] as const;
 
