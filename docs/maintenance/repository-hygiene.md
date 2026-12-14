@@ -18,13 +18,15 @@ node scripts/pack-starter-theme.js --output /tmp/vibress-theme-starter.zip
 
 The three generated theme `.zip` binaries (`content/vibress-theme-starter.zip`, `content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip`, and `VIBRESS_THEME_DESIGNER_PACKAGE.zip`) are no longer tracked in Core git history and are forbidden by `scripts/__tests__/repository-hygiene.test.ts`.
 
-Raw-file consumers (`raw.githubusercontent.com/vibress/vibress/main/...`) must migrate to verified GitHub Release assets (with companion SHA-256 checksums) once published:
+Raw-file consumers (`raw.githubusercontent.com/vibress/vibress/main/...`) must migrate to the verified GitHub Release assets (with companion SHA-256 checksums):
 
-| Retired Core Raw Path | Authoritative Release Asset URL |
-| :--- | :--- |
-| `content/vibress-theme-starter.zip` | `https://github.com/vibress/vibress/releases/latest/download/vibress-theme-starter.zip` (or build locally via `node scripts/pack-starter-theme.js --output <path>`) |
-| `content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip` | `https://github.com/vibress/themes/releases/latest/download/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip` |
-| `VIBRESS_THEME_DESIGNER_PACKAGE.zip` | `https://github.com/vibress/themes/releases/latest/download/VIBRESS_THEME_DESIGNER_PACKAGE.zip` |
+| Retired Core Raw Path | Authoritative Release Asset URL | Verified SHA-256 |
+| :--- | :--- | :--- |
+| `content/vibress-theme-starter.zip` | `https://github.com/vibress/vibress/releases/download/v1.1.0/vibress-theme-starter.zip` (or build locally via `node scripts/pack-starter-theme.js --output <path>`) | `077339c4d522accb81ff780b98b37879c5a3c6d87972bf8bf3300c856c4eed5c` |
+| `content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip` | `https://github.com/vibress/themes/releases/download/v1.1.0/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip` | `80f535ef2298875520172c8ba6de0b5654fd70bfd75f97fa307cbddaa535b043` |
+| `VIBRESS_THEME_DESIGNER_PACKAGE.zip` | `https://github.com/vibress/themes/releases/download/v1.1.0/VIBRESS_THEME_DESIGNER_PACKAGE.zip` | `237766c4530b2ef20af7143853a32085d4de4bf69464fdf2ea5d7c609615b626` |
+
+Companion `vibress/themes` `v1.1.0` checksum manifest: `https://github.com/vibress/themes/releases/download/v1.1.0/SHA256SUMS` (built from `vibress/themes@791adfd4e39d3ef04c5f7d38f10a993fd984ed85`).
 
 - **Test decoupling:** All automated unit, contract, API E2E, and browser E2E test suites generate deterministic synthetic or source-built theme ZIPs in `os.tmpdir()` (via `scripts/pack-starter-theme.js --output` or in-memory `JSZip` fixtures) rather than reading committed `.zip` binaries from git.
 - **Deterministic packaging:** `scripts/pack-starter-theme.js` sorts entries lexicographically and applies a fixed UTC timestamp so repeated builds of `content/theme-starter/` produce byte-identical archives.
