@@ -63,14 +63,20 @@ jobs:
             if (sdkPkg.version !== expectedVersion) {
               throw new Error(`@vibress/plugin-sdk version (${sdkPkg.version}) != tag version (${expectedVersion})`);
             }
-            for (const dir of fs.readdirSync("packages")) {
-              if (dir === "plugin-sdk") continue;
-              const p = path.join("packages", dir, "package.json");
-              if (!fs.existsSync(p)) continue;
-              const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
-              if (pkg.private !== true) throw new Error(`Internal package ${pkg.name} must remain private: true`);
+            const rootPkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            if (rootPkg.private !== true) throw new Error("Root package.json must remain private: true");
+            const roots = ["apps", "packages", "packages/domains"];
+            for (const base of roots) {
+              if (!fs.existsSync(base)) continue;
+              for (const dir of fs.readdirSync(base)) {
+                const rel = path.join(base, dir, "package.json");
+                if (rel === path.join("packages", "plugin-sdk", "package.json")) continue;
+                if (!fs.existsSync(rel)) continue;
+                const pkg = JSON.parse(fs.readFileSync(rel, "utf8"));
+                if (pkg.private !== true) throw new Error(`Internal package ${pkg.name || rel} must remain private: true`);
+              }
             }
-            console.log(`Allowlist verified: only @vibress/plugin-sdk@${expectedVersion} is public.`);
+            console.log(`Allowlist verified across apps/*, packages/*, packages/domains/*: only @vibress/plugin-sdk@${expectedVersion} is public.`);
           '
       - name: Build, pack, and verify clean external consumer
         run: |
@@ -135,18 +141,51 @@ jobs:
           node-version: "24.22.3"
           registry-url: "https://registry.npmjs.org"
           cache: "pnpm"
-      - name: Verify protected environment SHA pins
+      - name: Verify protected environment SHA pins & Core RC acceptance evidence
         env:
+          GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           APPROVED_SHA: ${{ vars.NPM_APPROVED_SHA }}
           ENVIRONMENT_SHA: ${{ vars.NPM_ENVIRONMENT_APPROVED_SHA }}
+          CORE_RC_AGENT06_REVIEW_VERDICT: ${{ vars.CORE_RC_AGENT06_REVIEW_VERDICT }}
+          CORE_RC_AGENT06_REVIEW_SHA: ${{ vars.CORE_RC_AGENT06_REVIEW_SHA }}
+          VIBRESS_RELEASE_TRUST_FILE: ${{ vars.VIBRESS_RELEASE_TRUST_FILE }}
+          VIBRESS_RELEASE_TRUST_SHA256: ${{ vars.VIBRESS_RELEASE_TRUST_SHA256 }}
+          VIBRESS_RELEASE_EVIDENCE_DIR: ${{ vars.VIBRESS_RELEASE_EVIDENCE_DIR }}
           REF_PROTECTED: ${{ github.ref_protected }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$REF_PROTECTED" = "true"
+          printf '%s' "$GITHUB_SHA" | grep -Eq '^[0-9a-f]{40}$'
           test "$GITHUB_SHA" = "$EXPECTED_SHA"
           test "$GITHUB_SHA" = "$APPROVED_SHA"
           test "$GITHUB_SHA" = "$ENVIRONMENT_SHA"
+          printf '%s' "$RELEASE_TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$'
+          test "$(node -p 'require("./packages/plugin-sdk/package.json").version')" = "${RELEASE_TAG#v}"
+          TREE_SHA="$(git rev-parse "${GITHUB_SHA}^{tree}")"
+          CHECKS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --paginate)"
+          VIBRESS_CORE_RC_EVIDENCE_JSON="$(CHECKS_JSON="$CHECKS_JSON" TREE_SHA="$TREE_SHA" node -e '
+            const payload = JSON.parse(process.env.CHECKS_JSON || "{}");
+            const runs = Array.isArray(payload.check_runs) ? payload.check_runs : [];
+            const passed = runs.filter((r) => r.conclusion === "success").map((r) => r.name);
+            const m03 = runs.filter((r) => /M03/i.test(r.name || ""));
+            const m03Passed = m03.filter((r) => r.conclusion === "success").length;
+            const m03Failed = m03.filter((r) => r.conclusion && r.conclusion !== "success").length;
+            console.log(JSON.stringify({
+              schemaVersion: 1,
+              scope: "1_core_cms_framework_ga_m00_m08",
+              commit: process.env.GITHUB_SHA,
+              tree: process.env.TREE_SHA,
+              agent06ReviewVerdict: process.env.CORE_RC_AGENT06_REVIEW_VERDICT || "",
+              agent06ReviewSha: process.env.CORE_RC_AGENT06_REVIEW_SHA || "",
+              passedChecks: passed,
+              m03PassedCount: m03Passed,
+              m03FailedCount: m03Failed,
+            }));
+          ')"
+          export VIBRESS_CORE_RC_EVIDENCE_JSON
+          node scripts/evaluate-release-gates.mjs --scope=1_core_cms_framework_ga_m00_m08 --require-rc
       - name: Publish @vibress/plugin-sdk RC via npm Trusted Publishing (OIDC + provenance, rc dist-tag only)
         run: |
           pnpm install --frozen-lockfile --ignore-scripts

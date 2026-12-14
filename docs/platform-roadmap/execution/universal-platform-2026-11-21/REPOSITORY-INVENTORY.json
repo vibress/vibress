@@ -258,7 +258,7 @@
     {
       "directory": "packages/cli",
       "packageName": "@vibress/cli",
-      "version": "1.2.0",
+      "version": "1.2.0-rc.1",
       "private": true,
       "hasBuildScript": true,
       "entryKind": "none",
@@ -498,7 +498,7 @@
     {
       "directory": "packages/plugin-sdk",
       "packageName": "@vibress/plugin-sdk",
-      "version": "1.2.0",
+      "version": "1.2.0-rc.1",
       "private": false,
       "hasBuildScript": true,
       "entryKind": "declared-entry",

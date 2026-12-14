@@ -106,12 +106,15 @@ jobs:
       - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
       - name: Verify protected environment SHA pin & canonical release authority
         env:
+          GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           APPROVED_SHA: ${{ vars.GHCR_APPROVED_SHA }}
           ENVIRONMENT_SHA: ${{ vars.GHCR_ENVIRONMENT_APPROVED_SHA }}
           GHCR_PUBLISH_ENABLED: ${{ vars.GHCR_PUBLISH_ENABLED }}
           GHCR_CORE_RC_PUBLISH_ENABLED: ${{ vars.GHCR_CORE_RC_PUBLISH_ENABLED }}
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
+          CORE_RC_AGENT06_REVIEW_VERDICT: ${{ vars.CORE_RC_AGENT06_REVIEW_VERDICT }}
+          CORE_RC_AGENT06_REVIEW_SHA: ${{ vars.CORE_RC_AGENT06_REVIEW_SHA }}
           VIBRESS_RELEASE_TRUST_FILE: ${{ vars.VIBRESS_RELEASE_TRUST_FILE }}
           VIBRESS_RELEASE_TRUST_SHA256: ${{ vars.VIBRESS_RELEASE_TRUST_SHA256 }}
           VIBRESS_RELEASE_EVIDENCE_DIR: ${{ vars.VIBRESS_RELEASE_EVIDENCE_DIR }}
@@ -121,15 +124,29 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/ghcr-publish-admission.mjs admit
           if [ "$RELEASE_CHANNEL" = "core-rc" ]; then
-            node -e '
-              const { execFileSync } = require("node:child_process");
-              const raw = execFileSync("node", ["scripts/evaluate-release-gates.mjs", "--scope=1_core_cms_framework_ga_m00_m08"], { encoding: "utf8" });
-              const report = JSON.parse(raw);
-              if (!report.candidate || report.candidate.dirty !== false) throw new Error("Core RC requires clean candidate tree");
-              if (report.candidate.commit !== process.env.GITHUB_SHA) throw new Error("Core RC candidate SHA mismatch");
-              if (!Array.isArray(report.ledgerErrors) || report.ledgerErrors.length > 0) throw new Error("Core RC ledger validation failed");
-              console.log("Core M00-M08 RC gate check passed (posture remains PRODUCTION_NO_GO until GA D8).");
-            '
+            TREE_SHA="$(git rev-parse "${GITHUB_SHA}^{tree}")"
+            CHECKS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --paginate)"
+            VIBRESS_CORE_RC_EVIDENCE_JSON="$(CHECKS_JSON="$CHECKS_JSON" TREE_SHA="$TREE_SHA" node -e '
+              const payload = JSON.parse(process.env.CHECKS_JSON || "{}");
+              const runs = Array.isArray(payload.check_runs) ? payload.check_runs : [];
+              const passed = runs.filter((r) => r.conclusion === "success").map((r) => r.name);
+              const m03 = runs.filter((r) => /M03/i.test(r.name || ""));
+              const m03Passed = m03.filter((r) => r.conclusion === "success").length;
+              const m03Failed = m03.filter((r) => r.conclusion && r.conclusion !== "success").length;
+              console.log(JSON.stringify({
+                schemaVersion: 1,
+                scope: "1_core_cms_framework_ga_m00_m08",
+                commit: process.env.GITHUB_SHA,
+                tree: process.env.TREE_SHA,
+                agent06ReviewVerdict: process.env.CORE_RC_AGENT06_REVIEW_VERDICT || "",
+                agent06ReviewSha: process.env.CORE_RC_AGENT06_REVIEW_SHA || "",
+                passedChecks: passed,
+                m03PassedCount: m03Passed,
+                m03FailedCount: m03Failed,
+              }));
+            ')"
+            export VIBRESS_CORE_RC_EVIDENCE_JSON
+            node scripts/evaluate-release-gates.mjs --scope=1_core_cms_framework_ga_m00_m08 --require-rc
           else
             node scripts/evaluate-release-gates.mjs --scope=4_complete_universal_platform_m00_m12 --require-go
           fi
@@ -232,6 +249,7 @@ jobs:
           RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
+          printf '%s' "$RECOVERY_RUN_ID" | grep -Eq '^[0-9]+$'
           mkdir -p "${{ runner.temp }}/recovery"
           gh run download "$RECOVERY_RUN_ID" \
             --name "vibress-release-assets-${RELEASE_TAG}" \
@@ -294,7 +312,7 @@ jobs:
       - name: Attest build provenance (CLI archive)
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
-          subject-path: ${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip
+          subject-path: ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip
       - name: Persist immutable signed asset set before external publication
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -315,6 +333,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
         run: |
           node scripts/release-publisher.mjs publish \
             "$RELEASE_TAG" \
