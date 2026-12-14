@@ -3,11 +3,11 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "4d843f9d28f009c9a44c1cd84463eb41260c4f2e337f69c5208222e9f4f9aca4"
+      "sha256": "efc7d17ec6f0e2a249d80c4a02e4429de4d89f306817b06bfa9b49ccef6fb65c"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
-      "sha256": "006a9604ab55299de00adafd6843781ce6e1642e8a1b2e387d622f7bf9e6b9f3"
+      "sha256": "93f3364dff62d0d12e6e74ed452f16cfe61620b9bf96ca8a98c4993694122207"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
@@ -342,6 +342,7 @@
       "https://github.com/vibress/vibress/actions/runs/48963545725"
     ],
     "referencedSourcePaths": [
+      "apps/admin/src/components/editor/CollaborativeVibressStudio.tsx",
       "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx",
       "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
       "apps/api/src/plugins/plugin-host.ts",
@@ -476,7 +477,6 @@
       "packages/plugin-sdk/src/cli.ts",
       "packages/plugin-sdk/src/index.ts",
       "packages/schema-engine/src",
-      "packages/studio-core/src/index.ts",
       "packages/tenancy/src/__tests__/lifecycle.test.ts",
       "packages/tenancy/src/index.ts",
       "packages/tenancy/src/lifecycle.ts",
