@@ -31,7 +31,7 @@ import {
   buildIsolatedPreviewConfig,
   syncVisualWithCode,
   type VisualAppIr,
-} from "@vibress/studio-core";
+} from "@vibress/api-contracts";
 
 const s3Provider = new S3StorageProvider({
   providerType: "minio",

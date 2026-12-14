@@ -20,3 +20,4 @@ export * from "./extension-native-data";
 export * from "./extension-native-workflow";
 export * from "./avatars";
 export * from "./visual-builder";
+export * from "./visual-app-ir";

@@ -3,11 +3,11 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "5a78c9b58781b8b1d096a86677bf0b53c9e6ee88a0994d49d33e0531b38564bc"
+      "sha256": "4d843f9d28f009c9a44c1cd84463eb41260c4f2e337f69c5208222e9f4f9aca4"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
-      "sha256": "1dc4932600e3dadf04e4c8f5cf4689224e158d7cc27517034671032235f1cfaa"
+      "sha256": "006a9604ab55299de00adafd6843781ce6e1642e8a1b2e387d622f7bf9e6b9f3"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
@@ -440,6 +440,7 @@
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-M00-M02.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE1-WAVE2-INTEGRATION-REPORT.md",
+      "packages/api-contracts/src/visual-app-ir.ts",
       "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
       "packages/database/migrations/0078_platform_worker_effect_receipts_retention_rls.sql",
       "packages/database/src",
@@ -476,7 +477,6 @@
       "packages/plugin-sdk/src/index.ts",
       "packages/schema-engine/src",
       "packages/studio-core/src/index.ts",
-      "packages/studio-core/src/visual-app-ir.ts",
       "packages/tenancy/src/__tests__/lifecycle.test.ts",
       "packages/tenancy/src/index.ts",
       "packages/tenancy/src/lifecycle.ts",

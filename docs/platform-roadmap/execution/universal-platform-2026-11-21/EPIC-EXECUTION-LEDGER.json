@@ -6396,7 +6396,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -6448,7 +6448,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -6500,7 +6500,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -6600,7 +6600,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -7036,7 +7036,7 @@
           "packages/studio-core/src/index.ts",
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx",
-          "packages/studio-core/src/visual-app-ir.ts"
+          "packages/api-contracts/src/visual-app-ir.ts"
         ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",

@@ -24,7 +24,7 @@ import {
   StudioMigrationError,
   createEmptyStudioDocument,
 } from "@vibress/studio-core";
-import { logForensicEvent, extractDocStats } from "@vibress/studio-utils";
+import { logForensicEvent, extractDocStats } from "../lib/forensic-logger";
 import { MediaPicker } from "./MediaPicker";
 
 import { Button } from "./ui/button";
