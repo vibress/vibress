@@ -1,7 +1,7 @@
 # Vibress Architecture Documentation
 
 > [!NOTE]
-> **Public Documentation Cutover:** Public user, operator, theme, and developer guides (`docs/administration/`, `docs/deployment/`, `docs/developer/`, and `docs/themes/`) have moved to [`vibress/docs`](https://github.com/vibress/docs/tree/main/guides). Each directory in Core now contains a concise bilingual (`EN`/`AR`) `README.md` pointer while all internal architecture, security, database, and governance documentation remains in Core.
+> **Public Documentation Cutover:** Public user, operator, theme, and developer guides (`docs/administration/`, `docs/deployment/`, `docs/developer/`, and `docs/themes/`) are published on the live bilingual documentation site at [**https://vibress.github.io/docs/**](https://vibress.github.io/docs/) ([English](https://vibress.github.io/docs/en/getting-started.html) · [العربية](https://vibress.github.io/docs/ar/getting-started.html)) and maintained in the [`vibress/docs`](https://github.com/vibress/docs) source repository ([`guides/`](https://github.com/vibress/docs/tree/main/guides)). Each directory in Core now contains a concise bilingual (`EN`/`AR`) `README.md` pointer while all internal architecture, security, database, and governance documentation remains in Core.
 
 Vibress is a modern publishing, membership, newsletter, analytics, and extensibility platform inspired by the architectural strengths of Ghost while avoiding legacy coupling.
 

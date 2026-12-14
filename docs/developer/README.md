@@ -1,8 +1,9 @@
 # Developer SDK Guides · أدلة المطورين وحزم التطوير
 
-Public developer SDK guides (Plugin SDK, Theme SDK, Compatibility & Versioning, and sample plugin/theme manifests) have moved to the dedicated [`vibress/docs`](https://github.com/vibress/docs/tree/main/guides/developer) repository.
+Public developer SDK guides (Plugin SDK, Theme SDK, Compatibility & Versioning, and sample plugin/theme manifests) are published on the live documentation site at [**https://vibress.github.io/docs/**](https://vibress.github.io/docs/) and maintained in the dedicated [`vibress/docs`](https://github.com/vibress/docs) repository.
 
-- **Developer Guides:** [`vibress/docs/guides/developer`](https://github.com/vibress/docs/tree/main/guides/developer)
+- **Live Documentation Site:** [Vibress Docs](https://vibress.github.io/docs/) ([Developers — EN](https://vibress.github.io/docs/en/developers.html) · [المطورون — AR](https://vibress.github.io/docs/ar/developers.html))
+- **Source Repository:** [`vibress/docs/guides/developer`](https://github.com/vibress/docs/tree/main/guides/developer)
   - `plugin-sdk.md` · `theme-sdk.md` · `compatibility-versioning.md`
   - `examples/` (sample plugin & starter theme manifests)
 - **Standalone Plugin & App Examples:** [`vibress/plugins`](https://github.com/vibress/plugins) · [`vibress/examples`](https://github.com/vibress/examples)
@@ -13,4 +14,4 @@ Core (`vibress/vibress`) remains authoritative for `@vibress/plugin-sdk`, `@vibr
 
 ## بالعربية
 
-انتقلت أدلة تطوير الإضافات والثيمات وسياسة التوافق والإصدارات إلى مستودع التوثيق الرسمي [`vibress/docs`](https://github.com/vibress/docs/tree/main/guides/developer). يبقى مستودع Core المرجع المعتمد لعقود البرمجة وحزم SDK والتحقق من التوافق.
+تُنشر أدلة تطوير الإضافات والثيمات وسياسة التوافق والإصدارات على موقع التوثيق الرسمي [https://vibress.github.io/docs/](https://vibress.github.io/docs/) ([دليل المطورين](https://vibress.github.io/docs/ar/developers.html)) وتُدار مصادرها في مستودع [`vibress/docs`](https://github.com/vibress/docs/tree/main/guides/developer). يبقى مستودع Core المرجع المعتمد لعقود البرمجة وحزم SDK والتحقق من التوافق.
