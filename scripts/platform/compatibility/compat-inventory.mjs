@@ -35,7 +35,7 @@ export function buildCompatibilityInventory(root) {
   const pluginSdk = readJson(root, "packages/plugin-sdk/package.json");
   const schemaEngine = readJson(root, "packages/schema-engine/package.json");
   const journal = readJson(root, "packages/database/migrations/meta/_journal.json");
-  const consumerFile = path.join(root, "examples/external-crm-consumer/src/app.ts");
+  const consumerFile = path.join(root, "tests/fixtures/external-crm-consumer/src/app.ts");
 
   const observed = {
     hostVersion: rootPkg?.version ?? null,

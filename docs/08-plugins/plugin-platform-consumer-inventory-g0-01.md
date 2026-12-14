@@ -24,7 +24,7 @@
    - `apps/admin` renders host-owned Native UI (`NativeExtensionAdminView`, `PluginsPage`, `PluginsPanel`, `TrustedPluginInstaller`).
    - `apps/worker` consumes admitted event receipts via `pluginEventLedger`.
    - `apps/web` renders public extension routes (`/extensions/[pluginId]/[viewId]`) via theme integration.
-   - `examples/plugins/hello-public` serves as the standalone public SDK reference plugin.
+   - `tests/fixtures/plugins/hello-public` serves as the Core offline public SDK reference plugin fixture (canonical standalone example in `vibress/plugins`).
 
 ---
 
@@ -48,7 +48,7 @@
 | [`apps/admin/src/components/platform/NativeExtensionAdminView.tsx`](../../apps/admin/src/components/platform/NativeExtensionAdminView.tsx) | Native Renderer | API client | Active UI (Default-Off) | Host-rendered declarative Native UI component |
 | [`apps/worker/src/processors/plugin-event-worker.ts`](../../apps/worker/src/processors/plugin-event-worker.ts) | Event Processor | `@vibress/domains/plugins` | Active Runtime | BullMQ event processor with ledger deduplication |
 | [`apps/web/src/lib/public-extension-client.ts`](../../apps/web/src/lib/public-extension-client.ts) | Web Client | API client | Active Web | Fetches public extension views for SSR |
-| [`examples/plugins/hello-public/src/index.ts`](../../examples/plugins/hello-public/src/index.ts) | Reference Plugin | `@vibress/plugin-sdk` | Independent Example | Complies with public SDK boundaries |
+| [`tests/fixtures/plugins/hello-public/src/index.ts`](../../tests/fixtures/plugins/hello-public/src/index.ts) | Reference Plugin Fixture | `@vibress/plugin-sdk` | Offline Contract Fixture | Complies with public SDK boundaries (canonical example in `vibress/plugins`) |
 | [`tests/integration/platform-packages.test.ts`](../../tests/integration/platform-packages.test.ts) | Contract Test | `@vibress/plugin-core` | Test-Only | Verifies package builds; non-runtime |
 | [`tests/integration/plugin-security-boundary.test.ts`](../../tests/integration/plugin-security-boundary.test.ts) | Security Test | `@vibress/plugin-core` | Test-Only | Verifies deprecation of `node:vm` |
 

@@ -27,7 +27,7 @@ const CAPABILITIES = [
   ["CAP-07", "PostgreSQL tenant isolation", "UNIVERSAL_PLATFORM", "packages/tenancy/src/scope.ts", "IMPLEMENTED_RESTRICTED"],
   ["CAP-08", "Workers and Outbox", "EXISTING_HOST_CMS", "apps/worker/src/processors", "REUSE_BASELINE"],
   ["CAP-09", "Published public SDK and CLI", "PLANNED", "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-03-M07-M08.md", "NOT_EVIDENCED"],
-  ["CAP-10", "External CRM consumer", "UNIVERSAL_PLATFORM", "examples/external-crm-consumer/src/app.ts", "PACKED_PROOF_ONLY"],
+  ["CAP-10", "External CRM consumer", "UNIVERSAL_PLATFORM", "tests/fixtures/external-crm-consumer/src/app.ts", "PACKED_PROOF_ONLY"],
   ["CAP-11", "Visual Builder", "PLANNED", "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-04-M09-M10.md", "NOT_EVIDENCED"],
   ["CAP-12", "AI-native development", "PLANNED", "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-04-M09-M10.md", "NOT_EVIDENCED"],
   ["CAP-13", "Cloud control plane", "PLANNED", "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-05-M11-M12.md", "NOT_EVIDENCED"],

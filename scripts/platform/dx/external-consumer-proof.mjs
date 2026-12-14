@@ -12,7 +12,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
-export const CONSUMER_FIXTURE = "examples/external-crm-consumer/src/app.ts";
+export const CONSUMER_FIXTURE = "tests/fixtures/external-crm-consumer/src/app.ts";
 export const KERNEL_PACKAGE_DIR = "packages/platform-kernel";
 
 const IMPORT_PATTERN =

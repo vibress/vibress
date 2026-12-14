@@ -1302,7 +1302,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "examples/external-crm-consumer/src/app.ts",
+          "tests/fixtures/external-crm-consumer/src/app.ts",
           "scripts/platform/dx/external-consumer-proof.mjs",
           "scripts/verify-external-consumer.mjs",
           "scripts/__tests__/external-consumer-proof.test.mjs",

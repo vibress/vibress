@@ -85,7 +85,7 @@ Every historical ticket and deliverable is evaluated against four distinct, non-
 | `PLUG-UPD-06` | Data-preserving retirement & purge | **Implemented** | **Verified** | **Incomplete** | **Pending G3** | [`packages/domains/plugins/src/application/plugins-service.ts`](../../packages/domains/plugins/src/application/plugins-service.ts) |
 | `PLUG-SDK-01` | Canonical public SDK package | **Implemented** | **Verified** | **Private** | **Pending G3** | [`packages/plugin-sdk`](../../packages/plugin-sdk) |
 | `PLUG-SDK-02` | Versioned schemas & ABI negotiation | **Implemented** | **Verified** | N/A | **Pending G3** | [`packages/plugin-sdk/src/index.ts`](../../packages/plugin-sdk/src/index.ts) |
-| `PLUG-SDK-03` | Standalone example & contract test harness | **Implemented** | **Verified** | N/A | **Pending G3** | [`examples/plugins/hello-public`](../../examples/plugins/hello-public) |
+| `PLUG-SDK-03` | Standalone example & contract test harness | **Implemented** | **Verified** | N/A | **Pending G3** | [`tests/fixtures/plugins/hello-public`](../../tests/fixtures/plugins/hello-public) (canonical example in `vibress/plugins`) |
 | `PLUG-SDK-04` | Deterministic packaging & signing CLI | **Implemented** | **Verified** | N/A | **Pending G3** | [`packages/plugin-sdk/src/cli.ts`](../../packages/plugin-sdk/src/cli.ts) |
 | `PLUG-SDK-05` | Comprehensive developer documentation | **Implemented** | **Verified** | N/A | **Pending G3** | [`docs/developer/plugin-sdk.md`](../developer/plugin-sdk.md) |
 

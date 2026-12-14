@@ -158,7 +158,7 @@ describe("M00-E03 architecture boundary contract", () => {
   });
 
   it("keeps the external CRM consumer on the public kernel contract only", () => {
-    const file = path.join(ROOT, "examples/external-crm-consumer/src/app.ts");
+    const file = path.join(ROOT, "tests/fixtures/external-crm-consumer/src/app.ts");
     expect(fs.existsSync(file)).toBe(true);
     const body = fs.readFileSync(file, "utf8");
     const specs = [...body.matchAll(IMPORT_PATTERN)].map((match) => match[1]);
