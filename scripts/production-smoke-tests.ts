@@ -101,7 +101,7 @@ async function runSmokeTests() {
       name: "10. Stripe Webhook HMAC Security Gate",
       url: `${baseUrl}/api/webhooks/v1/billing/stripe`,
       method: "POST",
-      expectedStatus: [400, 401], // Rejects forged / unsigned payload
+      expectedStatus: [400, 401, 503], // Rejects forged / unsigned payload (or 503 when Stripe billing is unconfigured)
     },
   ];
 

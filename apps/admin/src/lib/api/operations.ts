@@ -70,8 +70,16 @@ export interface AdminIntegrityCheck {
   detail?: string;
 }
 
+export interface AdminStaffSettingsCapabilities {
+  billing?: {
+    enabled: boolean;
+    provider: string;
+  };
+}
+
 export async function getStaffSettingsApi(): Promise<{
   namespaces: Array<{ namespace: string; settings: AdminSettingValue[] }>;
+  capabilities?: AdminStaffSettingsCapabilities;
 }> {
   return apiRequest("/settings");
 }

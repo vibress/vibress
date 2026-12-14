@@ -123,4 +123,14 @@ if [ -e "$TAMPERED_DIR" ]; then
   exit 1
 fi
 
+echo "10. Installer and production compose files do not require synthetic Stripe credentials"
+if grep -Eq 'STRIPE_SECRET_KEY=|STRIPE_WEBHOOK_SECRET=' "$INSTALLER"; then
+  echo "install.sh must not generate synthetic Stripe credentials in .env" >&2
+  exit 1
+fi
+if grep -Eq 'STRIPE_(SECRET_KEY|WEBHOOK_SECRET):.*\:\?' "${ROOT_DIR}/compose.prod.yml" "${ROOT_DIR}/compose.dist.yml"; then
+  echo "compose.prod.yml and compose.dist.yml must keep Stripe credentials optional" >&2
+  exit 1
+fi
+
 echo "All installer verification matrix checks passed."

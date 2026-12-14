@@ -176,6 +176,14 @@ export class BillingService {
       };
     }
 
+    // Paid flow: fail closed when no billing provider is configured
+    if (this.deps.provider.isConfigured === false) {
+      throw new BillingDomainError(
+        "BILLING_NOT_CONFIGURED",
+        "Billing provider is not configured",
+      );
+    }
+
     // Paid flow: ensure customer mapping
     let billingCustomer = await this.deps.customerRepo.findByMemberId(
       member.id,
@@ -280,10 +288,21 @@ export class BillingService {
     return { id: subscription.id };
   }
 
+  isConfigured(): boolean {
+    return this.deps.provider.isConfigured !== false;
+  }
+
   async createBillingPortalSession(memberId: string): Promise<{ url: string }> {
     const member = await this.deps.memberRepository.findById(memberId);
     if (!member)
       throw new BillingDomainError("BILLING_AUTH_REQUIRED", "Member not found");
+
+    if (this.deps.provider.isConfigured === false) {
+      throw new BillingDomainError(
+        "BILLING_NOT_CONFIGURED",
+        "Billing provider is not configured",
+      );
+    }
 
     const billingCustomer = await this.deps.customerRepo.findByMemberId(
       member.id,
@@ -313,9 +332,28 @@ export class BillingService {
     providerName: string,
     rawPayload: string | Buffer,
     signatureHeader: string | null | undefined,
-  ): Promise<{ processed: boolean; status: number }> {
+  ): Promise<{
+    processed: boolean;
+    status: number;
+    errorCode?: string;
+    errorMessage?: string;
+  }> {
+    if (this.deps.provider.isConfigured === false) {
+      return {
+        processed: false,
+        status: 503,
+        errorCode: "BILLING_NOT_CONFIGURED",
+        errorMessage: "Billing provider is not configured",
+      };
+    }
+
     if (this.deps.provider.name !== providerName) {
-      return { processed: false, status: 404 };
+      return {
+        processed: false,
+        status: 404,
+        errorCode: "PROVIDER_NOT_FOUND",
+        errorMessage: "Unknown billing provider",
+      };
     }
 
     const verified = await this.deps.provider.verifyWebhookSignature(
@@ -323,7 +361,12 @@ export class BillingService {
       signatureHeader,
     );
     if (!verified) {
-      return { processed: false, status: 400 };
+      return {
+        processed: false,
+        status: 400,
+        errorCode: "WEBHOOK_SIGNATURE_INVALID",
+        errorMessage: "Invalid webhook signature",
+      };
     }
 
     const event = await this.deps.provider.parseWebhookEvent(rawPayload);

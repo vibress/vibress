@@ -65,7 +65,9 @@ import {
   DrizzleBillingWebhookEventRepository,
   DrizzleBillingEventRepository,
   BillingService,
+  BillingProvider,
   StripeBillingProvider,
+  UnconfiguredBillingProvider,
 } from "@vibress/billing";
 import {
   DrizzleNewsletterRepository,
@@ -411,10 +413,15 @@ export const analyticsOverviewService = new AnalyticsOverviewService(
 );
 export const searchService = new SearchService(new DrizzleSearchRepository());
 
-export const billingProvider = new StripeBillingProvider({
-  secretKey: config.billing.stripeSecretKey || "sk_test_missing",
-  webhookSecret: config.billing.stripeWebhookSecret || "",
-});
+export const billingProvider: BillingProvider =
+  config.billing.enabled &&
+  config.billing.stripeSecretKey &&
+  config.billing.stripeWebhookSecret
+    ? new StripeBillingProvider({
+        secretKey: config.billing.stripeSecretKey,
+        webhookSecret: config.billing.stripeWebhookSecret,
+      })
+    : new UnconfiguredBillingProvider();
 
 export let billingService = new BillingService({
   provider: billingProvider,
