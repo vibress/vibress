@@ -165,9 +165,9 @@ jobs:
           printf '%s' "$RELEASE_TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$'
           test "$(node -p 'require("./packages/plugin-sdk/package.json").version')" = "${RELEASE_TAG#v}"
           TREE_SHA="$(git rev-parse "${GITHUB_SHA}^{tree}")"
-          CHECKS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --paginate --slurp)"
-          VIBRESS_CORE_RC_EVIDENCE_JSON="$(CHECKS_JSON="$CHECKS_JSON" TREE_SHA="$TREE_SHA" node -e '
-            const pages = JSON.parse(process.env.CHECKS_JSON || "[]");
+          VIBRESS_CORE_RC_EVIDENCE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --paginate --slurp | TREE_SHA="$TREE_SHA" node -e '
+            const fs = require("node:fs");
+            const pages = JSON.parse(fs.readFileSync(0, "utf8") || "[]");
             const rawRuns = Array.isArray(pages) ? pages.flatMap((p) => Array.isArray(p.check_runs) ? p.check_runs : []) : [];
             const latestByName = new Map();
             for (const r of rawRuns) {
@@ -177,7 +177,8 @@ jobs:
             }
             const runs = [...latestByName.values()];
             const passed = runs.filter((r) => r.conclusion === "success").map((r) => r.name);
-            const m03 = runs.filter((r) => /M03/i.test(r.name || ""));
+            const m03Re = /^(physical \(PHY-M03-|normative-|process-death |disposable$|keycloak-live$|c01-logical-restore$)/;
+            const m03 = runs.filter((r) => m03Re.test(r.name || ""));
             const m03Passed = m03.filter((r) => r.conclusion === "success").length;
             const m03Failed = m03.filter((r) => r.conclusion !== "success").length;
             console.log(JSON.stringify({
