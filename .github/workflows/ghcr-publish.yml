@@ -29,6 +29,11 @@ on:
         required: false
         type: string
         default: ""
+      cli_archive_sha256:
+        description: Required 64-hex SHA-256 digest of the verified vibress/cli archive handoff (for fresh publish runs)
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -65,7 +70,6 @@ jobs:
           node --test scripts/test-verify-detached-release-authority.mjs
           node --test scripts/test-verify-release-trust-snapshot.mjs
           python3 -B scripts/test-check-container-release-admission.py
-          python3 -B scripts/test-package-cli.py
           node scripts/ghcr-publish-admission.mjs admit
 
   validate-oci-and-sboms:
@@ -267,20 +271,21 @@ jobs:
       - name: Build and sign complete release assets (fresh run)
         if: inputs.recovery_run_id == ''
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
+          CLI_ARCHIVE_SHA256: ${{ inputs.cli_archive_sha256 }}
         run: |
           CERT_REF_PATTERN='^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$'
           if [ "$RELEASE_CHANNEL" = "core-rc" ]; then
             CERT_REF_PATTERN='^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$'
           fi
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --filter @vibress/cli build
-          python3 -B scripts/package-cli.py \
-            --core . \
-            --version "${RELEASE_TAG#v}" \
-            --revision "$GITHUB_SHA" \
-            --output "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+          printf '%s' "$CLI_ARCHIVE_SHA256" | grep -Eq '^[0-9a-f]{64}$'
+          gh release download "$RELEASE_TAG" \
+            --repo vibress/cli \
+            --pattern "vibress-cli-${RELEASE_TAG}.zip" \
+            --dir "${{ runner.temp }}"
+          printf '%s  %s\n' "$CLI_ARCHIVE_SHA256" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip" | sha256sum -c -
           cosign sign-blob --yes \
             --output-certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
             --output-signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \

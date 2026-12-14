@@ -12,9 +12,9 @@
 ## Summary
 
 - Applications: 6
-- Packages: 69
-- Private packages: 68
-- Packages with a build script: 42
+- Packages: 68
+- Private packages: 67
+- Packages with a build script: 41
 - Migrations: 79 (journal 79, latest 0081_tenant_offboarding_journal)
 - Migration digest: `7c5f8340aafb5b2cb1c667cffa280ac052c906e1f3736802585a005f81a14580`
 - Boundary violations: 0
