@@ -210,9 +210,9 @@ describe("All Themes Comments Contract & Integration Verification", () => {
     });
   });
 
-  describe("3. Morrowe Magazine Theme Comments Integration", () => {
-    const morroweDir = path.resolve(__dirname, "../../../../content/morrowe-magazine");
-    const morroweFiles = loadDirectoryFiles(morroweDir);
+  describe("3. Magazine Theme Fixture Comments Integration", () => {
+    const magazineFixtureDir = path.resolve(__dirname, "fixtures/magazine-theme");
+    const morroweFiles = loadDirectoryFiles(magazineFixtureDir);
 
     it("renders post.liquid with official {% comments %} mount and magazine styling", async () => {
       const engine = createLiquidThemeEngine({
