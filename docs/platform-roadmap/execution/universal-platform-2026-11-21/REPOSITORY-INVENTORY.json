@@ -17,7 +17,7 @@
         "preview",
         "typecheck"
       ],
-      "sourceFileCount": 190,
+      "sourceFileCount": 191,
       "sourceImportCount": 1051,
       "dependencies": [
         "@vibress/api-contracts",
@@ -49,7 +49,7 @@
         "typecheck"
       ],
       "sourceFileCount": 94,
-      "sourceImportCount": 621,
+      "sourceImportCount": 620,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -219,7 +219,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 22,
+      "exportCount": 23,
       "nxTags": [
         "type:platform"
       ],
@@ -659,7 +659,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "declared-entry",
-      "exportCount": 17,
+      "exportCount": 16,
       "nxTags": [
         "type:platform"
       ],
@@ -897,7 +897,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "declared-entry",
-      "exportCount": 8,
+      "exportCount": 7,
       "nxTags": [
         "type:platform"
       ],
@@ -2252,7 +2252,7 @@
     {
       "packageName": "@vibress/api-contracts",
       "entryKind": "typescript-source",
-      "exportCount": 22
+      "exportCount": 23
     },
     {
       "packageName": "@vibress/cache",
@@ -2332,7 +2332,7 @@
     {
       "packageName": "@vibress/studio-core",
       "entryKind": "declared-entry",
-      "exportCount": 17
+      "exportCount": 16
     },
     {
       "packageName": "@vibress/studio-html",
@@ -2382,7 +2382,7 @@
     {
       "packageName": "@vibress/studio-utils",
       "entryKind": "declared-entry",
-      "exportCount": 8
+      "exportCount": 7
     },
     {
       "packageName": "@vibress/tenancy",

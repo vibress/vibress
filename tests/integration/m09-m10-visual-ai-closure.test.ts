@@ -12,7 +12,7 @@ import {
   type VisualActionBindingIr,
   type VisualAppIr,
   type VisualTableIr,
-} from "@vibress/studio-core";
+} from "@vibress/api-contracts";
 import { runAgentEvaluationHarness, type AgentEvalTask } from "@vibress/platform-kernel";
 
 let pool: Pool;

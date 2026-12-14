@@ -1,3 +1,12 @@
+interface ForensicDocNode {
+  text?: unknown;
+  children?: unknown;
+}
+
+interface ForensicDocumentLike {
+  root?: ForensicDocNode | null;
+}
+
 export function hashString(str: string): string {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -11,24 +20,28 @@ export function countWordsInText(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
-export function extractDocStats(doc: any): { childCount: number; wordCount: number; hash: string } {
-  if (!doc || !doc.root) {
+export function extractDocStats(doc: unknown): { childCount: number; wordCount: number; hash: string } {
+  if (!doc || typeof doc !== "object") {
     return { childCount: 0, wordCount: 0, hash: "empty" };
   }
-  const children = doc.root.children || [];
+  const root = (doc as ForensicDocumentLike).root;
+  if (!root || typeof root !== "object") {
+    return { childCount: 0, wordCount: 0, hash: "empty" };
+  }
+  const children = Array.isArray(root.children) ? root.children : [];
   const childCount = children.length;
-  
-  // Extract all text content
-  const extractText = (node: any): string => {
-    if (!node) return "";
-    let t = node.text || "";
-    if (node.children && Array.isArray(node.children)) {
-      t += " " + node.children.map(extractText).join(" ");
+
+  const extractText = (node: unknown): string => {
+    if (!node || typeof node !== "object") return "";
+    const record = node as ForensicDocNode;
+    let t = typeof record.text === "string" ? record.text : "";
+    if (Array.isArray(record.children)) {
+      t += " " + record.children.map(extractText).join(" ");
     }
     return t;
   };
-  
-  const text = extractText(doc.root);
+
+  const text = extractText(root);
   const wordCount = countWordsInText(text);
   const jsonStr = JSON.stringify(doc);
   const hash = hashString(jsonStr);

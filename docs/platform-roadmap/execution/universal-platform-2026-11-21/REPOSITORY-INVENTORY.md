@@ -33,7 +33,7 @@
 
 | Package | Entry | Exports |
 | --- | --- | --- |
-| @vibress/api-contracts | typescript-source | 22 |
+| @vibress/api-contracts | typescript-source | 23 |
 | @vibress/cache | typescript-source | 6 |
 | @vibress/config | typescript-source | 9 |
 | @vibress/database | typescript-source | 25 |
@@ -49,7 +49,7 @@
 | @vibress/storage-core | typescript-source | 6 |
 | @vibress/storage-s3 | typescript-source | 3 |
 | @vibress/studio-cards | declared-entry | 45 |
-| @vibress/studio-core | declared-entry | 17 |
+| @vibress/studio-core | declared-entry | 16 |
 | @vibress/studio-html | declared-entry | 1 |
 | @vibress/studio-markdown | declared-entry | 2 |
 | @vibress/studio-nodes | declared-entry | 2 |
@@ -59,7 +59,7 @@
 | @vibress/studio-serializer | declared-entry | 2 |
 | @vibress/studio-testing | declared-entry | 3 |
 | @vibress/studio-transforms | declared-entry | 1 |
-| @vibress/studio-utils | declared-entry | 8 |
+| @vibress/studio-utils | declared-entry | 7 |
 | @vibress/tenancy | typescript-source | 11 |
 | @vibress/theme-core | typescript-source | 6 |
 | @vibress/themes-registry | typescript-source | 14 |

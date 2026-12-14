@@ -40,7 +40,6 @@ import {
   type DocumentResourceLimits,
 } from "@vibress/studio-core";
 import { serializeStudioDocument } from "@vibress/studio-serializer";
-import { logForensicEvent, extractDocStats } from "@vibress/studio-utils";
 import { StudioUploadContext, StudioUploadApi } from "./upload-context";
 import { StudioMediaContext, StudioMediaRequest } from "./media-context";
 import { CollaborationConfig } from "./collaboration/types";
@@ -335,11 +334,6 @@ export function VibressStudio({
 
   const initialEditorState = useMemo<string | null>(() => {
     const initialDoc = initialDocRef.current;
-    logForensicEvent("INITIAL_CONFIG_EDITOR_STATE", {
-      hasInitialDoc: !!initialDoc,
-      childCount: initialDoc?.root?.children?.length ?? 0,
-      stats: initialDoc ? extractDocStats(initialDoc) : null,
-    });
     if (
       initialDoc &&
       initialDoc.root &&
@@ -604,12 +598,6 @@ export function VibressStudio({
                           resourceLimits,
                           acceptedDocument.current,
                         );
-                        const stats = extractDocStats(studioDoc);
-                        logForensicEvent("AFTER_SERIALIZE", {
-                          childCount: stats.childCount,
-                          wordCount: stats.wordCount,
-                          hash: stats.hash,
-                        });
                         lastEditorRoot.current = rootJson;
                         dirty.current = true;
                         setSnapshotError(null);
