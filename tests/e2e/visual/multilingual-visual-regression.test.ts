@@ -553,6 +553,7 @@ test.describe("Multilingual & RTL Visual Regression Suite", () => {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: vp.width, height: vp.height });
         const response = await page.goto(surface.path, { waitUntil: "load" });
+        await page.waitForLoadState("networkidle").catch(() => {});
         expect(response?.status()).toBe(surface.status);
         expect(new URL(page.url()).pathname).toBe(new URL(surface.path).pathname);
         await expect(page.locator("body")).toContainText(surface.content);
