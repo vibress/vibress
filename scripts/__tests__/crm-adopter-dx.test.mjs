@@ -50,10 +50,10 @@ describe("CRM developer-adoption baseline (M00-E13)", () => {
     expect(first.referenceAppRoutes).toBeGreaterThan(0);
   });
 
-  it("records packaging as unavailable while packages are private", () => {
+  it("records only the approved public SDK allowlist package as publishable", () => {
     const readiness = measureLocalReadiness(repoRoot);
-    expect(readiness.publicPackages).toBe(0);
-    expect(readiness.packedPublicConsumerAvailable).toBe(false);
+    expect(readiness.publicPackages).toBe(1);
+    expect(readiness.packedPublicConsumerAvailable).toBe(true);
   });
 
   it("renders stable JSON without absolute paths or percentages", () => {

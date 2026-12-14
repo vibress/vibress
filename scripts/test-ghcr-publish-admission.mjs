@@ -35,6 +35,48 @@ test('disables latest tag update for prerelease tags and dry-run rehearsals', ()
   );
 });
 
+test('admits Core M00-M08 RC release with separate RC authorization and never updates latest', () => {
+  const res = verifyPublishAdmission({
+    ...BASE_ENV,
+    ref: 'refs/heads/readiness/production-go',
+    publishEnabled: 'false',
+    rcPublishEnabled: 'true',
+    releaseChannel: 'core-rc',
+    releaseTag: 'v1.2.0-rc.1',
+    packageVersion: '1.2.0-rc.1',
+  });
+  assert.equal(res.mode, 'core-rc');
+  assert.equal(res.releaseChannel, 'core-rc');
+  assert.equal(res.requiredGateScope, '1_core_cms_framework_ga_m00_m08');
+  assert.equal(res.updateLatestTag, false);
+});
+
+test('core-rc channel rejects stable GA tags and requires separate RC enablement', () => {
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        rcPublishEnabled: 'true',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v1.2.0',
+        packageVersion: '1.2.0',
+      }),
+    /prerelease -rc\.N/,
+  );
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'true',
+        rcPublishEnabled: 'false',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v1.2.0-rc.1',
+        packageVersion: '1.2.0-rc.1',
+      }),
+    /GHCR_CORE_RC_PUBLISH_ENABLED/,
+  );
+});
+
 test('fails closed on missing approval, unprotected ref, mismatched SHA, version mismatch, or mutable tag', () => {
   assert.throws(() => verifyPublishAdmission({ ...BASE_ENV, publishEnabled: 'false' }), /GHCR_PUBLISH_ENABLED/);
   assert.throws(() => verifyPublishAdmission({ ...BASE_ENV, refProtected: 'false' }), /unprotected ref/);

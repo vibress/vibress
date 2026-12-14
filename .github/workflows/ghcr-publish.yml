@@ -8,9 +8,17 @@ on:
         required: true
         type: string
       release_tag:
-        description: Semver release tag (e.g. v1.2.0 or v1.2.0-rc.1)
+        description: Semver release tag (e.g. v1.2.0-rc.1 for core-rc, or v1.2.0 for ga)
         required: true
         type: string
+      release_channel:
+        description: Release channel (core-rc for Core M00-M08 prerelease; ga for Universal Platform M00-M12 GA)
+        required: false
+        type: choice
+        default: core-rc
+        options:
+          - core-rc
+          - ga
       dry_run:
         description: Rehearsal mode (validates admission & signing locally without pushing to GHCR)
         required: false
@@ -45,6 +53,8 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           APPROVED_SHA: ${{ vars.GHCR_APPROVED_SHA }}
           GHCR_PUBLISH_ENABLED: ${{ vars.GHCR_PUBLISH_ENABLED }}
+          GHCR_CORE_RC_PUBLISH_ENABLED: ${{ vars.GHCR_CORE_RC_PUBLISH_ENABLED }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           DRY_RUN: "true"
         run: |
@@ -64,7 +74,13 @@ jobs:
 
   publish:
     needs: [admission, validate-oci-and-sboms]
-    if: github.repository == 'vibress/vibress' && github.ref == 'refs/heads/main' && !inputs.dry_run && vars.GHCR_PUBLISH_ENABLED == 'true'
+    if: >-
+      github.repository == 'vibress/vibress' &&
+      !inputs.dry_run &&
+      (
+        (inputs.release_channel == 'ga' && github.ref == 'refs/heads/main' && vars.GHCR_PUBLISH_ENABLED == 'true') ||
+        (inputs.release_channel == 'core-rc' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/readiness/production-go') && vars.GHCR_CORE_RC_PUBLISH_ENABLED == 'true')
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment:
@@ -94,6 +110,8 @@ jobs:
           APPROVED_SHA: ${{ vars.GHCR_APPROVED_SHA }}
           ENVIRONMENT_SHA: ${{ vars.GHCR_ENVIRONMENT_APPROVED_SHA }}
           GHCR_PUBLISH_ENABLED: ${{ vars.GHCR_PUBLISH_ENABLED }}
+          GHCR_CORE_RC_PUBLISH_ENABLED: ${{ vars.GHCR_CORE_RC_PUBLISH_ENABLED }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
           VIBRESS_RELEASE_TRUST_FILE: ${{ vars.VIBRESS_RELEASE_TRUST_FILE }}
           VIBRESS_RELEASE_TRUST_SHA256: ${{ vars.VIBRESS_RELEASE_TRUST_SHA256 }}
           VIBRESS_RELEASE_EVIDENCE_DIR: ${{ vars.VIBRESS_RELEASE_EVIDENCE_DIR }}
@@ -102,7 +120,19 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/ghcr-publish-admission.mjs admit
-          node scripts/evaluate-release-gates.mjs --scope=4_complete_universal_platform_m00_m12 --require-go
+          if [ "$RELEASE_CHANNEL" = "core-rc" ]; then
+            node -e '
+              const { execFileSync } = require("node:child_process");
+              const raw = execFileSync("node", ["scripts/evaluate-release-gates.mjs", "--scope=1_core_cms_framework_ga_m00_m08"], { encoding: "utf8" });
+              const report = JSON.parse(raw);
+              if (!report.candidate || report.candidate.dirty !== false) throw new Error("Core RC requires clean candidate tree");
+              if (report.candidate.commit !== process.env.GITHUB_SHA) throw new Error("Core RC candidate SHA mismatch");
+              if (!Array.isArray(report.ledgerErrors) || report.ledgerErrors.length > 0) throw new Error("Core RC ledger validation failed");
+              console.log("Core M00-M08 RC gate check passed (posture remains PRODUCTION_NO_GO until GA D8).");
+            '
+          else
+            node scripts/evaluate-release-gates.mjs --scope=4_complete_universal_platform_m00_m12 --require-go
+          fi
       - name: Log in to GHCR with short-lived GITHUB_TOKEN
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -136,6 +166,7 @@ jobs:
       - name: Push immutable digests (no tag overwrite), sign, attest SBOMs, & read back
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
         run: |
           python3 -B scripts/prepare-oci-promotion.py \
             "${{ runner.temp }}/scanned-oci" \
@@ -177,9 +208,14 @@ jobs:
               targets = [ref] + [f"{repo}@{m['digest']}" for m in img["manifests"]]
               for target in targets:
                   subprocess.run(["cosign", "sign", "--yes", target], check=True)
+                  cert_ref_pattern = (
+                      "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$"
+                      if os.environ.get("RELEASE_CHANNEL") == "core-rc"
+                      else "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$"
+                  )
                   subprocess.run([
                       "cosign", "verify",
-                      "--certificate-identity-regexp", "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$",
+                      "--certificate-identity-regexp", cert_ref_pattern,
                       "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
                       target,
                   ], check=True)
@@ -205,7 +241,12 @@ jobs:
         if: inputs.recovery_run_id == ''
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
         run: |
+          CERT_REF_PATTERN='^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$'
+          if [ "$RELEASE_CHANNEL" = "core-rc" ]; then
+            CERT_REF_PATTERN='^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$'
+          fi
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm --filter @vibress/cli build
           python3 -B scripts/package-cli.py \
@@ -220,7 +261,7 @@ jobs:
           cosign verify-blob \
             --certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
             --signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
-            --certificate-identity-regexp "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$" \
+            --certificate-identity-regexp "$CERT_REF_PATTERN" \
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
             "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
 

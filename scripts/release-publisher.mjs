@@ -325,6 +325,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
         execFileSync('gh', ['release', 'download', tag, '--pattern', name, '--dir', dir], { stdio: 'inherit' });
       },
       createRelease: (tag, assetPaths) => {
+        const prereleaseFlags = tag.includes('-') ? ['--prerelease', '--latest=false'] : [];
         execFileSync(
           'gh',
           [
@@ -332,6 +333,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
             'create',
             tag,
             ...assetPaths,
+            ...prereleaseFlags,
             '--target',
             expectedSha,
             '--title',

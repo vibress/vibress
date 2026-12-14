@@ -10,7 +10,7 @@
     "kernelVersion": "1.2.0",
     "kernelPrivate": true,
     "pluginSdkVersion": "1.2.0",
-    "pluginSdkPrivate": true,
+    "pluginSdkPrivate": false,
     "schemaEngineVersion": "1.2.0",
     "schemaEnginePrivate": true,
     "composeVersionFallback": "${VIBRESS_VERSION:-1.2.0}",
@@ -34,9 +34,9 @@
       "pass": true
     },
     {
-      "id": "PLUGIN-SDK-PRIVATE",
-      "expected": true,
-      "actual": true,
+      "id": "PLUGIN-SDK-PUBLIC-ALLOWLIST",
+      "expected": false,
+      "actual": false,
       "pass": true
     },
     {

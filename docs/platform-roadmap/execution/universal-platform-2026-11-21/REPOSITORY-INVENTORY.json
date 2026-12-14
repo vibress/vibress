@@ -499,7 +499,7 @@
       "directory": "packages/plugin-sdk",
       "packageName": "@vibress/plugin-sdk",
       "version": "1.2.0",
-      "private": true,
+      "private": false,
       "hasBuildScript": true,
       "entryKind": "declared-entry",
       "exportCount": 42,
@@ -1824,8 +1824,8 @@
   "summary": {
     "applications": 6,
     "packages": 72,
-    "privatePackages": 72,
-    "publicPackages": 0,
+    "privatePackages": 71,
+    "publicPackages": 1,
     "builtPackages": 42
   },
   "dependencyBoundaries": {
