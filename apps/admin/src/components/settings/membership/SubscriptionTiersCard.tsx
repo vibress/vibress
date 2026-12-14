@@ -5,7 +5,8 @@ import { SettingsModalPortal } from "../SettingsModalPortal";
 import { Button } from "../../ui/button";
 import { Badge } from "../../ui/badge";
 import { Input } from "../../ui/input";
-import { CreditCard, CheckCircle2, Plus, X, RefreshCw } from "lucide-react";
+import { CreditCard, CheckCircle2, AlertCircle, Plus, X, RefreshCw } from "lucide-react";
+import { useAdminLocale } from "../../../lib/admin-locale";
 import {
   listProductsApi,
   createProductApi,
@@ -14,13 +15,16 @@ import {
 
 interface SubscriptionTiersCardProps {
   currency?: string | undefined;
+  stripeConnected?: boolean | undefined;
   isHighlighted?: boolean | undefined;
 }
 
 export const SubscriptionTiersCard: React.FC<SubscriptionTiersCardProps> = ({
   currency = "USD",
+  stripeConnected = false,
   isHighlighted,
 }) => {
+  const { tr } = useAdminLocale();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [loading, setLoading] = useState(false);
@@ -87,10 +91,25 @@ export const SubscriptionTiersCard: React.FC<SubscriptionTiersCardProps> = ({
           currentValue={
             <div className="flex items-center gap-1.5 font-mono text-xs">
               <Badge variant="secondary" className="gap-1">
-                <CheckCircle2 className="h-3 w-3 text-emerald-500" /> Stripe
-                Connected
+                {stripeConnected ? (
+                  <>
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="h-3 w-3 text-emerald-500"
+                    />
+                    <span>{tr("Stripe connected")}</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle
+                      aria-hidden="true"
+                      className="h-3 w-3 text-muted-foreground"
+                    />
+                    <span>{tr("Stripe not configured")}</span>
+                  </>
+                )}
               </Badge>
-              <span className="text-muted-foreground">•</span>
+              <span aria-hidden="true" className="text-muted-foreground">•</span>
               <span className="text-foreground font-semibold">
                 {activeCount} {activeCount === 1 ? "Tier" : "Tiers"} ({currency}
                 )
@@ -112,21 +131,57 @@ export const SubscriptionTiersCard: React.FC<SubscriptionTiersCardProps> = ({
           <div className="w-full max-w-2xl bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between p-5 border-b border-border/60 bg-muted/20">
               <div className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-primary" />
+                <CreditCard aria-hidden="true" className="h-4 w-4 text-primary" />
                 <h3 className="text-sm font-bold text-foreground">
-                  Membership Tiers & Stripe Billing
+                  {tr("Membership tiers & Stripe billing")}
                 </h3>
+                <Badge variant="secondary" className="gap-1 text-[11px]">
+                  {stripeConnected ? (
+                    <>
+                      <CheckCircle2
+                        aria-hidden="true"
+                        className="h-3 w-3 text-emerald-500"
+                      />
+                      <span>{tr("Stripe connected")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="h-3 w-3 text-muted-foreground"
+                      />
+                      <span>{tr("Stripe not configured")}</span>
+                    </>
+                  )}
+                </Badge>
               </div>
               <button
                 type="button"
+                aria-label={tr("Close")}
                 onClick={() => setIsModalOpen(false)}
                 className="text-muted-foreground hover:text-foreground p-1 rounded-md cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                <X aria-hidden="true" className="h-4 w-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4">
+              {!stripeConnected && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-xl border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground text-start"
+                >
+                  <AlertCircle
+                    aria-hidden="true"
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                  />
+                  <p>
+                    {tr(
+                      "Stripe is not configured on this server. Free memberships remain available; configure Stripe credentials in the server environment to enable paid checkouts.",
+                    )}
+                  </p>
+                </div>
+              )}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-semibold text-foreground">

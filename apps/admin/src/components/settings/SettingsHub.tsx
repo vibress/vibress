@@ -448,6 +448,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
             <SettingsPermissionGate permission="billing.manage" can={can}>
               <SubscriptionTiersCard
                 currency={membership.settings.currency}
+                stripeConnected={membership.settings.stripeConnected}
                 isHighlighted={highlightedCardId === "subscription-tiers"}
               />
             </SettingsPermissionGate>

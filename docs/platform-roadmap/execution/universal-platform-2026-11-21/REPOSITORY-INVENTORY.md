@@ -71,7 +71,7 @@
 | @vibress/audit | typescript-source | 4 |
 | @vibress/auth | typescript-source | 9 |
 | @vibress/authors | typescript-source | 4 |
-| @vibress/billing | typescript-source | 7 |
+| @vibress/billing | typescript-source | 8 |
 | @vibress/comments | typescript-source | 4 |
 | @vibress/content-modeler | typescript-source | 3 |
 | @vibress/email | typescript-source | 6 |

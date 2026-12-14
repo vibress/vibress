@@ -53,10 +53,6 @@ services:
       CORS_ORIGINS: http://localhost:8899
       VIBRESS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       NEWSLETTER_UNSUBSCRIBE_SECRET: setup-e2e-unsub-secret
-      # Disposable fixture, not a credential: production mode requires a
-      # live-mode prefix and the setup wizard never calls Stripe.
-      STRIPE_SECRET_KEY: sk_live_setup_e2e_fixture
-      STRIPE_WEBHOOK_SECRET: whsec_setup_e2e
       SMTP_HOST: 127.0.0.1
       SMTP_PORT: "1025"
       SMTP_FROM: Vibress <no-reply@vibress.local>

@@ -67,7 +67,7 @@ describe("Typed configuration", () => {
     }
   });
 
-  it("rejects production without required secrets and origins", () => {
+  it("rejects production without required secrets and origins (while keeping Stripe optional)", () => {
     expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(ConfigError);
 
     try {
@@ -77,12 +77,106 @@ describe("Typed configuration", () => {
       const issues = (err as ConfigError).issues.join("\n");
       expect(issues).toContain("VIBRESS_ENCRYPTION_KEY");
       expect(issues).toContain("NEWSLETTER_UNSUBSCRIBE_SECRET");
-      expect(issues).toContain("STRIPE_SECRET_KEY");
-      expect(issues).toContain("STRIPE_WEBHOOK_SECRET");
       expect(issues).toContain("CORS_ORIGINS");
       expect(issues).toContain("VIBRESS_SETUP_TOKEN");
-      expect(issues).toContain("STRIPE_WEBHOOK_SECRET");
+      expect(issues).not.toContain("STRIPE_SECRET_KEY");
+      expect(issues).not.toContain("STRIPE_WEBHOOK_SECRET");
     }
+  });
+
+  it("allows production without any Stripe credentials (billing disabled)", () => {
+    const config = loadConfig({
+      NODE_ENV: "production",
+      SITE_URL: "https://www.example.com",
+      VIBRESS_ENCRYPTION_KEY:
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      NEWSLETTER_UNSUBSCRIBE_SECRET: "newsletter-prod-secret",
+      CORS_ORIGINS: "https://admin.example.com,https://portal.example.com",
+      VIBRESS_SETUP_TOKEN: "prod-setup-token-0123456789abcdef0123456789abcdef",
+    });
+
+    expect(config.isProduction).toBe(true);
+    expect(config.billing.enabled).toBe(false);
+    expect(config.billing.stripeSecretKey).toBeNull();
+    expect(config.billing.stripeWebhookSecret).toBeNull();
+
+    // Empty strings are normalized to absent and also boot with billing disabled.
+    const emptyStripeConfig = loadConfig({
+      NODE_ENV: "production",
+      SITE_URL: "https://www.example.com",
+      VIBRESS_ENCRYPTION_KEY:
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      NEWSLETTER_UNSUBSCRIBE_SECRET: "newsletter-prod-secret",
+      CORS_ORIGINS: "https://admin.example.com,https://portal.example.com",
+      VIBRESS_SETUP_TOKEN: "prod-setup-token-0123456789abcdef0123456789abcdef",
+      STRIPE_SECRET_KEY: "",
+      STRIPE_WEBHOOK_SECRET: "   ",
+    });
+    expect(emptyStripeConfig.billing.enabled).toBe(false);
+  });
+
+  it("fails closed on partial or placeholder Stripe credentials and normalizes trimmed values in production", () => {
+    const baseProdEnv: Record<string, string> = {
+      NODE_ENV: "production",
+      SITE_URL: "https://www.example.com",
+      VIBRESS_ENCRYPTION_KEY:
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      NEWSLETTER_UNSUBSCRIBE_SECRET: "newsletter-prod-secret",
+      CORS_ORIGINS: "https://admin.example.com,https://portal.example.com",
+      VIBRESS_SETUP_TOKEN: "prod-setup-token-0123456789abcdef0123456789abcdef",
+    };
+
+    // Partial: STRIPE_SECRET_KEY without STRIPE_WEBHOOK_SECRET
+    expect(() =>
+      loadConfig({ ...baseProdEnv, STRIPE_SECRET_KEY: "sk_live_real" }),
+    ).toThrow(/STRIPE_WEBHOOK_SECRET must be a Stripe webhook signing secret/);
+
+    // Partial: STRIPE_WEBHOOK_SECRET without STRIPE_SECRET_KEY
+    expect(() =>
+      loadConfig({ ...baseProdEnv, STRIPE_WEBHOOK_SECRET: "whsec_real" }),
+    ).toThrow(/STRIPE_SECRET_KEY must be a live-mode key/);
+
+    // Placeholders or empty suffix fail closed
+    for (const badKey of [
+      "sk_live_",
+      "sk_live_placeholder",
+      "sk_live_change_me",
+      "sk_live_your_key",
+      "rk_live_replace_me",
+    ]) {
+      expect(() =>
+        loadConfig({
+          ...baseProdEnv,
+          STRIPE_SECRET_KEY: badKey,
+          STRIPE_WEBHOOK_SECRET: "whsec_real",
+        }),
+      ).toThrow(/STRIPE_SECRET_KEY must be a live-mode key/);
+    }
+
+    for (const badSecret of [
+      "whsec_",
+      "whsec_placeholder",
+      "whsec_change_me",
+      "whsec_your_secret",
+    ]) {
+      expect(() =>
+        loadConfig({
+          ...baseProdEnv,
+          STRIPE_SECRET_KEY: "sk_live_real",
+          STRIPE_WEBHOOK_SECRET: badSecret,
+        }),
+      ).toThrow(/STRIPE_WEBHOOK_SECRET must be a Stripe webhook signing secret/);
+    }
+
+    // Valid rk_live_ + whsec_ with surrounding whitespace succeeds and stores trimmed values
+    const enabled = loadConfig({
+      ...baseProdEnv,
+      STRIPE_SECRET_KEY: "  rk_live_valid_key_123  ",
+      STRIPE_WEBHOOK_SECRET: "  whsec_valid_secret_123  ",
+    });
+    expect(enabled.billing.enabled).toBe(true);
+    expect(enabled.billing.stripeSecretKey).toBe("rk_live_valid_key_123");
+    expect(enabled.billing.stripeWebhookSecret).toBe("whsec_valid_secret_123");
   });
 
   it("rejects test-mode Stripe keys, malformed webhook secrets, and non-HTTPS origins in production", () => {

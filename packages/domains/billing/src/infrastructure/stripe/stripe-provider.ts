@@ -25,15 +25,16 @@ export interface StripeAdapterOptions {
 
 export class StripeBillingProvider implements BillingProvider {
   readonly name = "stripe" as const;
+  readonly isConfigured = true;
   private stripe: Stripe;
   private webhookSecret: string;
 
   constructor(
     options: StripeAdapterOptions,
-    stripe: Stripe = new Stripe(options.secretKey),
+    stripe: Stripe = new Stripe(options.secretKey.trim()),
   ) {
     this.stripe = stripe;
-    this.webhookSecret = options.webhookSecret;
+    this.webhookSecret = options.webhookSecret.trim();
   }
 
   async createCustomer(input: BillingCreateCustomerInput): Promise<string> {
