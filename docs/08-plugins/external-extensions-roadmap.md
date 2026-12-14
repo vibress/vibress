@@ -85,7 +85,7 @@ Within phases, run independent contract/test/docs work concurrently where possib
 
 ## Approval milestone
 
-The architectural RFC is [accepted for implementation](EXTENSION_RFC_APPROVAL.md), with binding invariants recorded in [ADR](../adr/2026-10-19-external-extension-host-vnext.md). `EXT-001..004` is now the **next authorized implementation phase**. Detailed SDK ABI/manifest/schema remains provisional and requires its own reviewed conformance sample before implementation tickets are marked complete. No stable external plugin API or production readiness is implied.
+The architectural RFC is [accepted for implementation](EXTENSION_RFC_APPROVAL.md), with binding invariants recorded in [ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md). `EXT-001..004` is now the **next authorized implementation phase**. Detailed SDK ABI/manifest/schema remains provisional and requires its own reviewed conformance sample before implementation tickets are marked complete. No stable external plugin API or production readiness is implied.
 
 ## Definition of done (every ticket)
 

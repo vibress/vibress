@@ -31,7 +31,7 @@
 
 ## Baseline disclaimer
 
-The [2026-11-13 Vibress Security Review](../../SECURITY-REVIEW.md) recommends **conditional launch**, records disabled RLS, incomplete external staging/edge verification and no independent penetration test. [Studio readiness](https://github.com/AbdullahZaher/vibress-studio/blob/main/docs/production-readiness.md) likewise does not certify production. This roadmap must not be presented as remediation already executed.
+The [2026-11-13 Vibress Security Review](../archive/SECURITY-REVIEW.md) recommends **conditional launch**, records disabled RLS, incomplete external staging/edge verification and no independent penetration test. [Studio readiness](https://github.com/AbdullahZaher/vibress-studio/blob/main/docs/production-readiness.md) likewise does not certify production. This roadmap must not be presented as remediation already executed.
 
 ## GA acceptance
 

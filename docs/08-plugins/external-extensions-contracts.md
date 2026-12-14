@@ -30,7 +30,7 @@
 }
 ```
 
-**Illustration only:** release metadata field names, capability strings, host API vNext major value and SDK method signatures require **EXT-004 schema and conformance approval**. The approved architectural principles are in the [ADR](../adr/2026-10-19-external-extension-host-vnext.md). `artifactRef` is an identity resolved **only from an operator-trusted external lockfile or detached signed envelope**, whose SHA-256 covers the *final archive bytes*. The archive must not claim its own archive digest from inside itself (circular checksum). See [package and UI RFC](external-extensions-package-and-ui.md).
+**Illustration only:** release metadata field names, capability strings, host API vNext major value and SDK method signatures require **EXT-004 schema and conformance approval**. The approved architectural principles are in the [ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md). `artifactRef` is an identity resolved **only from an operator-trusted external lockfile or detached signed envelope**, whose SHA-256 covers the *final archive bytes*. The archive must not claim its own archive digest from inside itself (circular checksum). See [package and UI RFC](external-extensions-package-and-ui.md).
 
 ### Manifest validation requirements
 

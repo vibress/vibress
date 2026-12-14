@@ -22,8 +22,11 @@
     "16-checklists"
   ],
   "decisions": [
+    "2026-10-19-external-extension-host-vnext.md",
     "ADR-011-development-ports.md",
     "ADR-012-transaction-strategy.md",
+    "STEP_E_COLLABORATION_ARCHITECTURE.md",
+    "STEP_F_PLUGIN_RUNTIME_ARCHITECTURE.md",
     "analytics-search-automation-boundary.md",
     "billing-provider-boundary.md",
     "community-boundary.md",

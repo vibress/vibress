@@ -2,7 +2,7 @@
 
 **Decision:** **APPROVED FOR IMPLEMENTATION (architecture and invariants only)**  
 **Recorded:** 2026-10-19  
-**Binding ADR:** [Trusted external extension host vNext](../adr/2026-10-19-external-extension-host-vnext.md)  
+**Binding ADR:** [Trusted external extension host vNext](../14-decisions/2026-10-19-external-extension-host-vnext.md)  
 **Implementation status:** NOT IMPLEMENTED on `main`. Public SDK contract and production readiness are **NOT** certified.  
 **Approval authority:** Project-requested architectural adoption recorded in docs; **independent named human reviewer signatures are not claimed**.
 

@@ -163,4 +163,4 @@ Every milestone requires typed public contracts; CI/build/typecheck; integration
 
 ## Evidence separation
 
-Existing [CMS roadmap](../13-roadmap/implementation-phases.md), [plugin platform v3 plan](../08-plugins/plugin-platform-master-roadmap-v3.md), [dependency rules](../01-architecture/dependency-rules.md), [2026-11-13 security review](../../SECURITY-REVIEW.md), and [Studio readiness](https://github.com/AbdullahZaher/vibress-studio/blob/main/docs/production-readiness.md) remain authoritative for their own decisions and historical status. This master plan does **not** rewrite them or claim their gates are closed.
+Existing [CMS roadmap](../13-roadmap/implementation-phases.md), [plugin platform v3 plan](../08-plugins/plugin-platform-master-roadmap-v3.md), [dependency rules](../01-architecture/dependency-rules.md), [2026-11-13 security review](../archive/SECURITY-REVIEW.md), and [Studio readiness](https://github.com/AbdullahZaher/vibress-studio/blob/main/docs/production-readiness.md) remain authoritative for their own decisions and historical status. This master plan does **not** rewrite them or claim their gates are closed.

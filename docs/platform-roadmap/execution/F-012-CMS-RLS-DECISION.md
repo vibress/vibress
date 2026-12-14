@@ -56,7 +56,7 @@ rollout still starts from a single-installation deployment.
   without routing every CMS query through a verified scope would fail closed and
   break the CMS, not secure it.
 - The security review still records RLS as disabled by design and lists runtime
-  RLS behavior as unverified ([SECURITY-REVIEW.md](../../../SECURITY-REVIEW.md),
+  RLS behavior as unverified ([SECURITY-REVIEW.md](../../archive/SECURITY-REVIEW.md),
   F-012).
 - Enabling RLS and changing grants requires explicit DB-owner authorization,
   which has not been given.
@@ -121,7 +121,7 @@ variables are inspected.
 
 ## Evidence index
 
-- [SECURITY-REVIEW.md](../../../SECURITY-REVIEW.md) — F-012 role separation
+- [SECURITY-REVIEW.md](../../archive/SECURITY-REVIEW.md) — F-012 role separation
   applied, RLS evaluated and deferred, runtime RLS unverified.
 - [ADR-PLAT-003](adr/ADR-PLAT-003-tenant-transaction-rls.md) — tenant contract and
   its open blockers (R26, non-superuser deployment owner, views, independent
