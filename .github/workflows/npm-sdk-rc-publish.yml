@@ -128,6 +128,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,14 +165,21 @@ jobs:
           printf '%s' "$RELEASE_TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$'
           test "$(node -p 'require("./packages/plugin-sdk/package.json").version')" = "${RELEASE_TAG#v}"
           TREE_SHA="$(git rev-parse "${GITHUB_SHA}^{tree}")"
-          CHECKS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --paginate)"
+          CHECKS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --paginate --slurp)"
           VIBRESS_CORE_RC_EVIDENCE_JSON="$(CHECKS_JSON="$CHECKS_JSON" TREE_SHA="$TREE_SHA" node -e '
-            const payload = JSON.parse(process.env.CHECKS_JSON || "{}");
-            const runs = Array.isArray(payload.check_runs) ? payload.check_runs : [];
+            const pages = JSON.parse(process.env.CHECKS_JSON || "[]");
+            const rawRuns = Array.isArray(pages) ? pages.flatMap((p) => Array.isArray(p.check_runs) ? p.check_runs : []) : [];
+            const latestByName = new Map();
+            for (const r of rawRuns) {
+              if (!r || typeof r.name !== "string") continue;
+              const prev = latestByName.get(r.name);
+              if (!prev || (typeof r.id === "number" && r.id > (prev.id ?? -1))) latestByName.set(r.name, r);
+            }
+            const runs = [...latestByName.values()];
             const passed = runs.filter((r) => r.conclusion === "success").map((r) => r.name);
             const m03 = runs.filter((r) => /M03/i.test(r.name || ""));
             const m03Passed = m03.filter((r) => r.conclusion === "success").length;
-            const m03Failed = m03.filter((r) => r.conclusion && r.conclusion !== "success").length;
+            const m03Failed = m03.filter((r) => r.conclusion !== "success").length;
             console.log(JSON.stringify({
               schemaVersion: 1,
               scope: "1_core_cms_framework_ga_m00_m08",
