@@ -19,7 +19,6 @@ import {
   withMockEnv,
 } from "../helpers/testing";
 import { validatePluginManifest, VibressPlugin } from "@vibress/plugin-core";
-import { cn, designTokens } from "@vibress/ui";
 import { createTranslator } from "@vibress/i18n";
 
 describe("Platform Packages Suite (H7)", () => {
@@ -245,19 +244,6 @@ describe("Platform Packages Suite (H7)", () => {
         },
       };
       expect(plugin.manifest.id).toBe("test-plugin");
-    });
-  });
-
-  describe("@vibress/ui", () => {
-    it("joins classnames cleanly", () => {
-      expect(cn("btn", false, "btn-primary", null, undefined, "px-4")).toBe(
-        "btn btn-primary px-4",
-      );
-    });
-
-    it("provides design token definitions", () => {
-      expect(designTokens.colors.semantic.success).toBe("#10b981");
-      expect(designTokens.radii.full).toBe("9999px");
     });
   });
 

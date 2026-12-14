@@ -8,13 +8,20 @@ Vibress is a self-hostable, upgradeable CMS. Never infer that a file is disposab
 - `scripts/media-storage-audit.json` is a local point-in-time inventory; aggregate findings are documented at [the historical media summary](../audits/media-storage-2026-09-19-summary.md).
 - `content/theme-starter/` is the canonical starter theme source. `content/vibress-theme-starter.zip` is its existing distribution contract. Do not remove that stable path without a migration plan.
 - The Theme Designer Package (`VIBRESS_THEME_DESIGNER_PACKAGE/`), Morrowe Magazine theme sources (`themes/morrowe-magazine/`), and their packaging scripts now live in the companion `vibress/themes` repository.
-- To regenerate the starter theme distribution in Core:
+- To regenerate the starter theme distribution deterministically in Core (optionally to a custom `--output` path):
 
 ```sh
 node scripts/pack-starter-theme.js
+node scripts/pack-starter-theme.js --output /tmp/vibress-theme-starter.zip
 ```
 
-`VIBRESS_THEME_DESIGNER_PACKAGE.zip`, `content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip`, and `content/vibress-theme-starter.zip` remain tracked in Core for compatibility with existing raw-file consumers during the publication freeze; a future change may retire the companion ZIP paths only after verified release assets are published.
+`VIBRESS_THEME_DESIGNER_PACKAGE.zip`, `content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip`, and `content/vibress-theme-starter.zip` remain tracked in Core for compatibility with existing raw-file consumers during `RELEASE_PUBLICATION_FROZEN`.
+
+### Tracked ZIP raw-URL deprecation & migration readiness
+
+- **Test decoupling complete:** All automated unit, contract, API E2E, and browser E2E test suites generate deterministic synthetic or source-built theme ZIPs in `os.tmpdir()` (via `scripts/pack-starter-theme.js --output` or in-memory `JSZip` fixtures) rather than reading the 3 committed `.zip` binaries from git.
+- **Deterministic packaging:** `scripts/pack-starter-theme.js` sorts entries lexicographically and applies a fixed UTC timestamp so repeated builds of `content/theme-starter/` produce byte-identical archives.
+- **Freeze & retirement gate:** Do **not** untrack the 3 committed `.zip` files while `RELEASE_PUBLICATION_FROZEN` is active. Once publication freeze lifts and verified GitHub Release assets are published with checksums, raw-URL consumers can migrate to release asset URLs and the 3 tracked `.zip` files can be removed without breaking any test suite (updating only the retention list in `scripts/__tests__/repository-hygiene.test.ts`).
 - Built-in theme CSS and JS are served directly from canonical `apps/web/src/themes/*` sources via `apps/web/src/app/theme-assets/[...path]/route.ts` (no duplicated CSS/JS copies under `apps/web/public/theme-assets/`).
 - `/theme-assets/student.html` is served via a Next.js `beforeFiles` rewrite in `apps/web/next.config.mjs` to canonical `apps/web/public/student.html`.
 - Canonical brand assets live in `assets/brand/` (and Admin uses the inline `VibressBrandMark` component); do not track duplicate copies under `apps/admin/src/assets/images/`.

@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { validateAndExtractThemeZip } from "../zip-validator";
 import { createLiquidThemeEngine } from "../theme-engine";
@@ -13,10 +15,26 @@ import type {
 } from "../view-models";
 
 describe("Starter Theme Contract & Consistency Test", () => {
-  const starterZipPath = path.resolve(
+  const packScriptPath = path.resolve(
     __dirname,
-    "../../../../content/vibress-theme-starter.zip",
+    "../../../../scripts/pack-starter-theme.js",
   );
+  let tmpDir: string;
+  let starterZipPath: string;
+
+  beforeAll(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibress-starter-contract-"));
+    starterZipPath = path.join(tmpDir, "vibress-theme-starter.zip");
+    execFileSync(process.execPath, [packScriptPath, "--output", starterZipPath], {
+      stdio: "pipe",
+    });
+  });
+
+  afterAll(() => {
+    if (tmpDir) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 
   const mockSite: SiteViewModel = {
     title: "Vibress Chronicle",

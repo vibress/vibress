@@ -2234,15 +2234,6 @@ importers:
         specifier: ^5.5.3
         version: 5.9.3
 
-  packages/ui:
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.5
-        version: 26.6.5
-      typescript:
-        specifier: ^5.5.3
-        version: 5.9.3
-
   packages/utils:
     devDependencies:
       '@types/node':

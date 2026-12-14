@@ -976,20 +976,6 @@
       ]
     },
     {
-      "directory": "packages/ui",
-      "packageName": "@vibress/ui",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": false,
-      "entryKind": "typescript-source",
-      "exportCount": 2,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [],
-      "dependents": []
-    },
-    {
       "directory": "packages/utils",
       "packageName": "@vibress/utils",
       "version": "1.2.0",
@@ -1790,8 +1776,8 @@
   ],
   "summary": {
     "applications": 6,
-    "packages": 70,
-    "privatePackages": 69,
+    "packages": 69,
+    "privatePackages": 68,
     "publicPackages": 1,
     "builtPackages": 42
   },
@@ -2398,11 +2384,6 @@
       "packageName": "@vibress/themes-registry",
       "entryKind": "typescript-source",
       "exportCount": 14
-    },
-    {
-      "packageName": "@vibress/ui",
-      "entryKind": "typescript-source",
-      "exportCount": 2
     },
     {
       "packageName": "@vibress/utils",
