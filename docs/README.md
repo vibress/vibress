@@ -1,5 +1,8 @@
 # Vibress Architecture Documentation
 
+> [!NOTE]
+> **Public Documentation Transition (`RELEASE_PUBLICATION_FROZEN`):** Public user, operator, theme, and developer guides (`docs/administration/`, `docs/deployment/`, `docs/developer/`, and `docs/themes/`) are now mirrored into [`vibress/docs`](https://github.com/vibress/docs) (`vibress/docs#2`). Under the current publication freeze, these guides are intentionally **retained in Core** so live `SELF_HOSTING.md`, operator runbooks, and bilingual links remain intact until public hosting for `vibress/docs` is separately authorized.
+
 Vibress is a modern publishing, membership, newsletter, analytics, and extensibility platform inspired by the architectural strengths of Ghost while avoiding legacy coupling.
 
 The system is designed as a **TypeScript modular monolith** with strong domain boundaries, a separate editor product called **Vibress Studio**, and a plugin ecosystem for storage, integrations, editor extensions, analytics, and payments.

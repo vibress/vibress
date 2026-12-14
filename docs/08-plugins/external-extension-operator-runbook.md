@@ -119,8 +119,8 @@ malware-free code, independent reproducible builds or process isolation.
 
    A nonzero exit rejects the release; this check does **not** import or
    execute plugin code. The runtime independently checks the digest before
-   each new load. The example extension source and conformance test are
-   located in `examples/plugins/hello-public`.
+   each new load. The Core offline conformance fixture is located in
+   `tests/fixtures/plugins/hello-public` (canonical standalone example in `vibress/plugins`).
 4. Back up PostgreSQL and persistent storage with the existing signed backup
    procedure. Save an operator-controlled snapshot of the **matching**
    lockfile, package bytes and encryption key outside the CMS content tree.

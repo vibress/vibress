@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = process.cwd();
-const FIXTURE = path.join(ROOT, "examples/external-crm-consumer/src/app.ts");
+const FIXTURE = path.join(ROOT, "tests/fixtures/external-crm-consumer/src/app.ts");
 const IMPORT_PATTERN =
   /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']([^"']+)["']/g;
 const ALLOWED = new Set(["@vibress/platform-kernel"]);

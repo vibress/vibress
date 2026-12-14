@@ -3,11 +3,11 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "a49b729c481decfba1795c4586749c08f6dad5b40fcf6a903705ac02d37c4333"
+      "sha256": "5a78c9b58781b8b1d096a86677bf0b53c9e6ee88a0994d49d33e0531b38564bc"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
-      "sha256": "03d9bcd8773ef38c18fed03a55eb04d3078df8315e7e8de5c0ed8217e68ca376"
+      "sha256": "791c0e1837ffca04e487f90545baa5430bc57576a7a8e5a0999a5f1736efb0eb"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
@@ -295,7 +295,7 @@
     },
     {
       "path": "scripts/__tests__/crm-adopter-dx.test.mjs",
-      "sha256": "1d96317555fedfc61a38d4ad0e0d121fc05491bb51d9fcef2ba97941f0b612b3",
+      "sha256": "0e257ec9abb0b42944c8860dbc6e2fd8089ff7555f19c577c67beb71049c3bdd",
       "negativeCases": true
     },
     {
@@ -310,7 +310,7 @@
     },
     {
       "path": "tests/architecture/m00-boundary-contract.test.ts",
-      "sha256": "5d1b0004bde10847677bb49be70f4b36a1afe94e817876ab840c2b738b41d0c5",
+      "sha256": "196de6e0bd5c60332af931e2e2dc7b5484b6000c062de6407f613572ffd75c8f",
       "negativeCases": true
     },
     {
@@ -440,7 +440,6 @@
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-M00-M02.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE1-WAVE2-INTEGRATION-REPORT.md",
-      "examples/external-crm-consumer/src/app.ts",
       "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
       "packages/database/migrations/0078_platform_worker_effect_receipts_retention_rls.sql",
       "packages/database/src",
@@ -515,6 +514,7 @@
       "tests/architecture/m00-boundary-contract.test.ts",
       "tests/e2e-platform/reference-app.spec.ts",
       "tests/fixtures/cms-studio/fixture-pack.ts",
+      "tests/fixtures/external-crm-consumer/src/app.ts",
       "tests/integration/c01-legacy-cms-publication-identity.test.ts",
       "tests/integration/documentation-truth.test.ts",
       "tests/integration/dr-e2e-recovery-drill.test.ts",

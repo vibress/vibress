@@ -97,7 +97,7 @@
       "id": "CAP-10",
       "name": "External CRM consumer",
       "category": "UNIVERSAL_PLATFORM",
-      "evidence": "examples/external-crm-consumer/src/app.ts",
+      "evidence": "tests/fixtures/external-crm-consumer/src/app.ts",
       "evidencePresent": true,
       "status": "PACKED_PROOF_ONLY",
       "generallyAvailable": false
