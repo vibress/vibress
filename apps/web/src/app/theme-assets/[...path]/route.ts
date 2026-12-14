@@ -370,6 +370,42 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const { path: segments } = await params;
+
+  // Serve canonical shared Studio cards stylesheet directly from src/themes/shared.
+  if (
+    segments &&
+    segments.length === 2 &&
+    segments[0] === "shared" &&
+    segments[1] === "studio-cards.css"
+  ) {
+    const sharedCandidates = [
+      path.join(process.cwd(), "src", "themes", "shared", "studio-cards.css"),
+      path.join(process.cwd(), "apps", "web", "src", "themes", "shared", "studio-cards.css"),
+    ];
+    let sharedAssetPath: string | null = null;
+    for (const candidate of sharedCandidates) {
+      const safePath = resolveContainedThemeAsset(path.dirname(candidate), candidate);
+      if (safePath) {
+        sharedAssetPath = safePath;
+        break;
+      }
+    }
+    if (!sharedAssetPath) {
+      return new NextResponse("Asset Not Found", {
+        status: 404,
+        headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
+      });
+    }
+    const css = await fs.promises.readFile(sharedAssetPath, "utf-8");
+    const cacheControl =
+      process.env.NODE_ENV === "production"
+        ? "public, max-age=3600, stale-while-revalidate=86400"
+        : "no-cache, no-store, must-revalidate";
+    return new NextResponse(css, {
+      headers: themeAssetResponseHeaders("text/css; charset=utf-8", cacheControl),
+    });
+  }
+
   if (!segments || segments.length < 3) {
     return new NextResponse("Not found", { 
       status: 404,

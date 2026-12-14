@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="{{ site.locale | default: 'en' }}" dir="{{ site.direction | default: 'ltr' }}">
+<body>
+  <article class="mr-article">
+    <header class="mr-article-header">
+      <h1>{{ post.title | escape }}</h1>
+      {% if site.comments_enabled and post.comment_count != nil %}
+        <a href="#comments" class="mr-article-comments-link">{{ post.comment_count }}</a>
+      {% endif %}
+    </header>
+    <div class="mr-article-body">{{ post.html }}</div>
+    {% if site.comments_enabled %}
+      <section id="comments" class="mr-comments-wrap">
+        <h2>{{ 'post.comments' | t }}</h2>
+        {% comments %}
+      </section>
+    {% endif %}
+  </article>
+  {% include 'footer' %}
+</body>
+</html>

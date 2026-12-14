@@ -97,15 +97,13 @@ temp/
 .lms-source/
 
 # ============================================================
-# Content Uploads & Local Themes (Preserve Starter & Morrowe Themes)
+# Content Uploads & Local Themes (Preserve Starter & Frozen Release ZIPs)
 # ============================================================
 /content/*
 !/content/.gitkeep
 !/content/theme-starter/
 !/content/theme-starter/**
 !/content/vibress-theme-starter.zip
-!/content/morrowe-magazine/
-!/content/morrowe-magazine/**
 !/content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip
 apps/api/content/*
 !apps/api/content/.gitkeep
@@ -119,5 +117,3 @@ infrastructure/data/
 .claude/
 admin-ui-design-review-*/
 skills-lock.json
-# Generated into the designer distribution from the canonical starter ZIP
-/VIBRESS_THEME_DESIGNER_PACKAGE/vibress-theme-starter.zip

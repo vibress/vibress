@@ -17,6 +17,16 @@ const nextConfig = {
   ],
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../../"),
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/theme-assets/student.html",
+          destination: "/student.html",
+        },
+      ],
+    };
+  },
 };
 
 export default nextConfig;

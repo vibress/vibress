@@ -77,7 +77,7 @@ PR #77 merged into `main` the following increments:
 published-only extension locales and SEO ([EXT-302B](extension-public-views-ext302a.md)),
 a Host-owned `extension` theme slot with safe fallback
 ([sample Liquid template](examples/extension.liquid)),
-an independent [SDK reference plugin](../../examples/plugins/hello-public/README.md),
+an independent [SDK reference plugin](../../examples/README.md) (canonical source in `vibress/plugins`; Core offline test fixture in [`tests/fixtures/plugins/hello-public/src/index.ts`](../../tests/fixtures/plugins/hello-public/src/index.ts)),
 and an operator-side [release preflight / recovery runbook](external-extension-operator-runbook.md).
 The merged implementation also adds optional **detached Ed25519 operator lockfile approval**,
 with shared runtime/CLI signature verification, pre-listen API preflight,
