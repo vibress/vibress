@@ -126,29 +126,73 @@ function parseJournal(raw: unknown, surfaces: readonly LifecycleSurface[]): read
  * never complete here (`BACKUP_RETENTION_PENDING`); `backupErasureClaim`
  * stays `NOT_CLAIMED`. No production caller wires this today.
  */
+async function withScopedTx<T>(
+  pool: OffboardingDbPool,
+  installationId: string,
+  applicationId: string,
+  tenantId: string,
+  work: (client: OffboardingDbClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT set_config('vibress.application_id', $1, true),
+              set_config('vibress.tenant_id', $2, true),
+              set_config('vibress.installation_id', $3, true)`,
+      [applicationId, tenantId, installationId],
+    );
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function executePersistedTenantOffboarding(
   options: PersistedOffboardingOptions,
 ): Promise<PersistedOffboardingResult> {
   assertVerifiedScope(options.scope);
   const { pool, installationId, scope } = options;
+  if (!scope.authorization.permissions.includes("tenant.offboard")) {
+    throw new LifecycleContractError("tenant offboarding requires the tenant.offboard permission");
+  }
+  if (options.legalHold && options.legalHoldRelease) {
+    throw new LifecycleContractError("cannot simultaneously assert and release a legal hold");
+  }
   const jobId = `offboard:${installationId}:${scope.applicationId}:${scope.tenantId}`;
 
-  const existingTombstone = await pool.query<{ digest: string }>(
-    `SELECT digest FROM platform_tenant_tombstones
-      WHERE installation_id = $1 AND application_id = $2 AND tenant_id = $3`,
-    [installationId, scope.applicationId, scope.tenantId],
+  const { existingTombstone, existing } = await withScopedTx(
+    pool,
+    installationId,
+    scope.applicationId,
+    scope.tenantId,
+    async (client) => {
+      const tombstoneRes = await client.query<{ digest: string }>(
+        `SELECT digest FROM platform_tenant_tombstones
+          WHERE installation_id = $1 AND application_id = $2 AND tenant_id = $3`,
+        [installationId, scope.applicationId, scope.tenantId],
+      );
+      const jobRes = await client.query<StoredJobRow>(
+        `SELECT status, legal_hold, journal_entries_json, legal_hold_release_json
+           FROM platform_tenant_offboarding_jobs WHERE id = $1`,
+        [jobId],
+      );
+      return {
+        existingTombstone: tombstoneRes.rows[0],
+        existing: jobRes.rows[0],
+      };
+    },
   );
-  if (existingTombstone.rows[0]) {
+  if (existingTombstone) {
     throw new LifecycleContractError(
-      `tenant ${scope.tenantId} is already tombstoned (${existingTombstone.rows[0].digest.slice(0, 12)})`,
+      `tenant ${scope.tenantId} is already tombstoned (${existingTombstone.digest.slice(0, 12)})`,
     );
   }
-
-  const existing = (await pool.query<StoredJobRow>(
-    `SELECT status, legal_hold, journal_entries_json, legal_hold_release_json
-       FROM platform_tenant_offboarding_jobs WHERE id = $1`,
-    [jobId],
-  )).rows[0];
 
   const counts = await options.exportSqlRows();
   const manifest = buildExportManifest(scope, {
@@ -198,32 +242,34 @@ export async function executePersistedTenantOffboarding(
   }
 
   const persistJob = async (status: string, entries: readonly OffboardingJournalEntry[]): Promise<void> => {
-    await pool.query(
-      `INSERT INTO platform_tenant_offboarding_jobs
-         (id, installation_id, application_id, tenant_id, requested_by, status, legal_hold, export_manifest_digest, surfaces_json, journal_entries_json, legal_hold_release_json, backup_erasure_claim)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, 'NOT_CLAIMED')
-       ON CONFLICT (id) DO UPDATE
-         SET status = EXCLUDED.status,
-             legal_hold = EXCLUDED.legal_hold,
-             export_manifest_digest = EXCLUDED.export_manifest_digest,
-             surfaces_json = EXCLUDED.surfaces_json,
-             journal_entries_json = EXCLUDED.journal_entries_json,
-             legal_hold_release_json = COALESCE(EXCLUDED.legal_hold_release_json, platform_tenant_offboarding_jobs.legal_hold_release_json),
-             updated_at = now()`,
-      [
-        jobId,
-        installationId,
-        scope.applicationId,
-        scope.tenantId,
-        scope.principal.id,
-        status,
-        effectiveHold,
-        manifest.digest,
-        JSON.stringify(options.surfaces),
-        JSON.stringify(entries),
-        releaseRecord === null ? null : JSON.stringify(releaseRecord),
-      ],
-    );
+    await withScopedTx(pool, installationId, scope.applicationId, scope.tenantId, async (client) => {
+      await client.query(
+        `INSERT INTO platform_tenant_offboarding_jobs
+           (id, installation_id, application_id, tenant_id, requested_by, status, legal_hold, export_manifest_digest, surfaces_json, journal_entries_json, legal_hold_release_json, backup_erasure_claim)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, 'NOT_CLAIMED')
+         ON CONFLICT (id) DO UPDATE
+           SET status = EXCLUDED.status,
+               legal_hold = EXCLUDED.legal_hold,
+               export_manifest_digest = EXCLUDED.export_manifest_digest,
+               surfaces_json = EXCLUDED.surfaces_json,
+               journal_entries_json = EXCLUDED.journal_entries_json,
+               legal_hold_release_json = COALESCE(EXCLUDED.legal_hold_release_json, platform_tenant_offboarding_jobs.legal_hold_release_json),
+               updated_at = now()`,
+        [
+          jobId,
+          installationId,
+          scope.applicationId,
+          scope.tenantId,
+          scope.principal.id,
+          status,
+          effectiveHold,
+          manifest.digest,
+          JSON.stringify(options.surfaces),
+          JSON.stringify(entries),
+          releaseRecord === null ? null : JSON.stringify(releaseRecord),
+        ],
+      );
+    });
   };
 
   if (effectiveHold) {
@@ -339,9 +385,7 @@ export async function executePersistedTenantOffboarding(
     reason: options.reason,
   });
 
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  await withScopedTx(pool, installationId, scope.applicationId, scope.tenantId, async (client) => {
     await client.query(
       `INSERT INTO platform_tenant_tombstones
          (installation_id, application_id, tenant_id, reason, digest, backup_erasure_claim)
@@ -355,13 +399,7 @@ export async function executePersistedTenantOffboarding(
         WHERE id = $1`,
       [jobId, finalStatus, JSON.stringify(journal)],
     );
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 
   return Object.freeze({
     jobId,
@@ -380,10 +418,12 @@ export async function assertPersistedNotTombstoned(
   applicationId: string,
   tenantId: string,
 ): Promise<void> {
-  const res = await pool.query<{ digest: string }>(
-    `SELECT digest FROM platform_tenant_tombstones
-      WHERE installation_id = $1 AND application_id = $2 AND tenant_id = $3`,
-    [installationId, applicationId, tenantId],
+  const res = await withScopedTx(pool, installationId, applicationId, tenantId, (client) =>
+    client.query<{ digest: string }>(
+      `SELECT digest FROM platform_tenant_tombstones
+        WHERE installation_id = $1 AND application_id = $2 AND tenant_id = $3`,
+      [installationId, applicationId, tenantId],
+    ),
   );
   if (res.rows[0]) {
     throw new LifecycleContractError(

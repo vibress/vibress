@@ -6,6 +6,7 @@ import {
   type VerifiedPrincipal,
 } from "@vibress/platform-kernel";
 import {
+  assertPersistedNotTombstoned,
   executePersistedTenantOffboarding,
   type OffboardingDbPool,
 } from "../offboarding-orchestrator";
@@ -264,5 +265,35 @@ describe("persisted offboarding orchestrator (M02-E11 inert hardening)", () => {
     });
     await expect(executePersistedTenantOffboarding(again)).rejects.toThrow(/already tombstoned/);
     expect(again.deleteSqlTenantData).not.toHaveBeenCalled();
+  });
+
+  it("sets transaction-scoped RLS context on offboarding and tombstone queries", async () => {
+    const pool = new FakePool();
+    await executePersistedTenantOffboarding(baseOptions(pool));
+    await assertPersistedNotTombstoned(pool, INSTALLATION, applicationId, tenantId);
+    const setConfigCalls = pool.queries.filter((q) => q.includes("set_config('vibress.application_id'"));
+    expect(setConfigCalls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("rejects unauthorized dry-run and legal-hold release without tenant.offboard", async () => {
+    const pool = new FakePool();
+    await executePersistedTenantOffboarding(baseOptions(pool, { legalHold: true }));
+    const unauthDryRun = baseOptions(pool, {
+      scope: scopeWith(["customers.read"]),
+      legalHold: false,
+      legalHoldRelease: { releasedBy: "unauthorized-user", reason: "attempt bypass" },
+    });
+    await expect(executePersistedTenantOffboarding(unauthDryRun)).rejects.toThrow(/tenant\.offboard/);
+    expect(pool.jobRow().legal_hold).toBe(true);
+  });
+
+  it("fails closed when legalHold=true and legalHoldRelease are supplied together", async () => {
+    const pool = new FakePool();
+    const contradictory = baseOptions(pool, {
+      legalHold: true,
+      legalHoldRelease: { releasedBy: "counsel-1", reason: "contradictory" },
+    });
+    await expect(executePersistedTenantOffboarding(contradictory)).rejects.toThrow(/simultaneously/);
+    expect(pool.jobs.size).toBe(0);
   });
 });
