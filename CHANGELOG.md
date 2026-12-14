@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0-rc.2] - Unreleased Candidate (RELEASE_PUBLICATION_FROZEN)
+
+### Summary
+Release Candidate 2 prepares a clean, Stripe-optional self-hosted CMS installation, consolidated ecosystem repository boundaries, and separated Core host-only modules from embedded Studio packages. Publication remains frozen pending explicit Project Owner authorization.
+
+### Fixed
+- **Stripe-Free Installation & Optional Billing (PR #257)**: Production startup, migrations, setup wizard, publishing, and free memberships work with zero Stripe credentials (`billing.enabled = false`, `UnconfiguredBillingProvider`). Partial, malformed, test-mode, or placeholder Stripe configs fail closed. Admin settings UI reflects authoritative `capabilities.billing.enabled` with EN/AR translations and RTL support.
+- **Built-In Theme Asset Drift & Canonical Serving (PR #261)**: Eliminated stale/drifted `molten.css` and `casper.css` copies under `apps/web/public/theme-assets/`; all built-in theme CSS/JS URLs and `/theme-assets/shared/studio-cards.css` serve directly from canonical `apps/web/src/themes/*`, and `/theme-assets/student.html` rewrites to `/student.html`.
+- **Visual Regression Hydration Stability**: Awaited `networkidle` before full-page screenshot capture in `tests/e2e/visual/multilingual-visual-regression.test.ts` so async `CommentSection` hydration settles deterministically.
+
+### Changed
+- **Ecosystem Consolidation & Core Hygiene (PRs #258, #259, #260, #261, #262, #263)**:
+  - Removed unused deprecated `@vibress/files` and `@vibress/ui` packages; consolidated `@vibress/testing` into `tests/helpers/testing.ts` (`78` → `75` workspace packages).
+  - Consolidated production smoke runners onto `scripts/production-smoke-tests.mjs` and converted `scripts/backup-database.sh` / `scripts/restore-database.sh` into thin backward-compatible wrappers with legacy path-prefixed `.sha256` support in `scripts/restore.sh`.
+  - Transferred Morrowe Magazine & Theme Designer Kit to `vibress/themes`, public plugin/CRM examples to `vibress/plugins` & `vibress/examples`, public guides to `vibress/docs`, and reconciled Studio bidi/IME fixes into `vibress/studio`.
+  - Separated Core host-only `visual-app-ir.ts` (`@vibress/api-contracts`) and `forensic-logger.ts` (`apps/admin`) out of embedded `packages/studio-*`.
+  - Decoupled Core theme/ZIP tests to deterministic temporary ZIP generation while retaining the 3 tracked ZIP archives under `RELEASE_PUBLICATION_FROZEN`.
+
+### Upgrade & Rollback (`v1.2.0-rc.1` → `v1.2.0-rc.2`)
+- **Upgrade:** Back up PostgreSQL via `scripts/backup.sh` before upgrading. Pull verified `v1.2.0-rc.2` digests (once published), run `docker compose -f compose.dist.yml run --rm migrate` (additive migrations `0000`–`0081`; `0061` unchanged), and restart services. Existing Stripe-enabled `.env` files require no changes; new installations may omit `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+- **Rollback:** Pin `compose.dist.yml` back to the immutable `v1.2.0-rc.1` digests and restore the pre-upgrade database backup via `scripts/restore.sh` if needed.
+
+---
+
 ## [1.2.0-beta.2] - 2026-11-09
 
 ### Milestone Summary
