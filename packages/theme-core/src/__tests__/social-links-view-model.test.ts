@@ -112,9 +112,9 @@ describe("Social Links in View Models & Liquid Theme Engine", () => {
     });
   });
 
-  describe("Morrowe Magazine Theme Footer Social Links", () => {
-    const morroweDir = path.resolve(__dirname, "../../../../content/morrowe-magazine");
-    const morroweFiles = loadDirectoryFiles(morroweDir);
+  describe("Magazine Theme Fixture Footer Social Links", () => {
+    const magazineFixtureDir = path.resolve(__dirname, "fixtures/magazine-theme");
+    const morroweFiles = loadDirectoryFiles(magazineFixtureDir);
 
     it("renders dynamic social links in brand section", async () => {
       const engine = createLiquidThemeEngine({
