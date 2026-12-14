@@ -18,7 +18,7 @@
     "@vibress/platform-kernel": "workspace:*",
     "@vibress/schema-engine": "workspace:*",
     "@vibress/security": "workspace:*",
-    "@vibress/studio-core": "workspace:*",
+    "@vibress/studio-core": "0.1.0",
     "@vibress/tenancy": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "pg": "^8.23.1"

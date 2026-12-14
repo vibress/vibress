@@ -17,22 +17,11 @@
         "preview",
         "typecheck"
       ],
-      "sourceFileCount": 191,
-      "sourceImportCount": 1051,
+      "sourceFileCount": 195,
+      "sourceImportCount": 1070,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
-        "@vibress/studio-cards",
-        "@vibress/studio-core",
-        "@vibress/studio-html",
-        "@vibress/studio-markdown",
-        "@vibress/studio-nodes",
-        "@vibress/studio-plugin-sdk",
-        "@vibress/studio-react",
-        "@vibress/studio-renderer",
-        "@vibress/studio-serializer",
-        "@vibress/studio-transforms",
-        "@vibress/studio-utils",
         "@vibress/theme-core"
       ]
     },
@@ -96,8 +85,6 @@
         "@vibress/storage-core",
         "@vibress/storage-domain",
         "@vibress/storage-s3",
-        "@vibress/studio-core",
-        "@vibress/studio-renderer",
         "@vibress/subscriptions",
         "@vibress/tags",
         "@vibress/theme-core",
@@ -159,7 +146,6 @@
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
-        "@vibress/studio-utils",
         "@vibress/theme-core",
         "@vibress/themes",
         "@vibress/themes-registry"
@@ -203,7 +189,6 @@
         "@vibress/settings",
         "@vibress/storage-core",
         "@vibress/storage-domain",
-        "@vibress/studio-renderer",
         "@vibress/subscriptions",
         "@vibress/tags",
         "@vibress/tenancy",
@@ -307,7 +292,6 @@
         "@vibress/platform-kernel",
         "@vibress/schema-engine",
         "@vibress/security",
-        "@vibress/studio-core",
         "@vibress/tenancy"
       ],
       "dependents": [
@@ -624,294 +608,6 @@
       "dependents": [
         "@vibress/api",
         "@vibress/storage-domain"
-      ]
-    },
-    {
-      "directory": "packages/studio-cards",
-      "packageName": "@vibress/studio-cards",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 45,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-core",
-        "@vibress/studio-nodes",
-        "@vibress/studio-utils"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-html",
-        "@vibress/studio-plugin-sdk",
-        "@vibress/studio-react",
-        "@vibress/studio-renderer",
-        "@vibress/studio-serializer",
-        "@vibress/studio-testing"
-      ]
-    },
-    {
-      "directory": "packages/studio-core",
-      "packageName": "@vibress/studio-core",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 16,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-utils"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/api",
-        "@vibress/database",
-        "@vibress/studio-cards",
-        "@vibress/studio-html",
-        "@vibress/studio-markdown",
-        "@vibress/studio-nodes",
-        "@vibress/studio-plugin-sdk",
-        "@vibress/studio-react",
-        "@vibress/studio-renderer",
-        "@vibress/studio-serializer",
-        "@vibress/studio-testing",
-        "@vibress/studio-transforms"
-      ]
-    },
-    {
-      "directory": "packages/studio-html",
-      "packageName": "@vibress/studio-html",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 1,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-cards",
-        "@vibress/studio-core",
-        "@vibress/studio-nodes",
-        "@vibress/studio-utils"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-react"
-      ]
-    },
-    {
-      "directory": "packages/studio-markdown",
-      "packageName": "@vibress/studio-markdown",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 2,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-core",
-        "@vibress/studio-renderer",
-        "@vibress/studio-utils"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-react"
-      ]
-    },
-    {
-      "directory": "packages/studio-nodes",
-      "packageName": "@vibress/studio-nodes",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 2,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-core",
-        "@vibress/studio-utils"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-cards",
-        "@vibress/studio-html",
-        "@vibress/studio-react",
-        "@vibress/studio-renderer",
-        "@vibress/studio-serializer",
-        "@vibress/studio-testing",
-        "@vibress/studio-transforms"
-      ]
-    },
-    {
-      "directory": "packages/studio-plugin-sdk",
-      "packageName": "@vibress/studio-plugin-sdk",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 3,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-cards",
-        "@vibress/studio-core"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-react"
-      ]
-    },
-    {
-      "directory": "packages/studio-react",
-      "packageName": "@vibress/studio-react",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 17,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-cards",
-        "@vibress/studio-core",
-        "@vibress/studio-html",
-        "@vibress/studio-markdown",
-        "@vibress/studio-nodes",
-        "@vibress/studio-plugin-sdk",
-        "@vibress/studio-renderer",
-        "@vibress/studio-serializer",
-        "@vibress/studio-transforms",
-        "@vibress/studio-utils"
-      ],
-      "dependents": [
-        "@vibress/admin"
-      ]
-    },
-    {
-      "directory": "packages/studio-renderer",
-      "packageName": "@vibress/studio-renderer",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 7,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-cards",
-        "@vibress/studio-core",
-        "@vibress/studio-nodes",
-        "@vibress/studio-serializer",
-        "@vibress/studio-testing",
-        "@vibress/studio-utils"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/api",
-        "@vibress/newsletters",
-        "@vibress/studio-markdown",
-        "@vibress/studio-react",
-        "@vibress/worker"
-      ]
-    },
-    {
-      "directory": "packages/studio-serializer",
-      "packageName": "@vibress/studio-serializer",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 2,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-cards",
-        "@vibress/studio-core",
-        "@vibress/studio-nodes"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-react",
-        "@vibress/studio-renderer",
-        "@vibress/studio-testing"
-      ]
-    },
-    {
-      "directory": "packages/studio-testing",
-      "packageName": "@vibress/studio-testing",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 3,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-cards",
-        "@vibress/studio-core",
-        "@vibress/studio-nodes",
-        "@vibress/studio-serializer"
-      ],
-      "dependents": [
-        "@vibress/studio-renderer"
-      ]
-    },
-    {
-      "directory": "packages/studio-transforms",
-      "packageName": "@vibress/studio-transforms",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 1,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [
-        "@vibress/studio-core",
-        "@vibress/studio-nodes"
-      ],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-react"
-      ]
-    },
-    {
-      "directory": "packages/studio-utils",
-      "packageName": "@vibress/studio-utils",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": true,
-      "entryKind": "declared-entry",
-      "exportCount": 7,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [],
-      "dependents": [
-        "@vibress/admin",
-        "@vibress/studio-cards",
-        "@vibress/studio-core",
-        "@vibress/studio-html",
-        "@vibress/studio-markdown",
-        "@vibress/studio-nodes",
-        "@vibress/studio-react",
-        "@vibress/studio-renderer",
-        "@vibress/web"
       ]
     },
     {
@@ -1293,7 +989,6 @@
         "@vibress/database",
         "@vibress/events",
         "@vibress/members",
-        "@vibress/studio-renderer",
         "@vibress/subscriptions"
       ],
       "dependents": [
@@ -1776,10 +1471,10 @@
   ],
   "summary": {
     "applications": 6,
-    "packages": 69,
-    "privatePackages": 68,
+    "packages": 57,
+    "privatePackages": 56,
     "publicPackages": 1,
-    "builtPackages": 42
+    "builtPackages": 30
   },
   "dependencyBoundaries": {
     "violations": [],
@@ -2309,66 +2004,6 @@
       "packageName": "@vibress/storage-s3",
       "entryKind": "typescript-source",
       "exportCount": 3
-    },
-    {
-      "packageName": "@vibress/studio-cards",
-      "entryKind": "declared-entry",
-      "exportCount": 45
-    },
-    {
-      "packageName": "@vibress/studio-core",
-      "entryKind": "declared-entry",
-      "exportCount": 16
-    },
-    {
-      "packageName": "@vibress/studio-html",
-      "entryKind": "declared-entry",
-      "exportCount": 1
-    },
-    {
-      "packageName": "@vibress/studio-markdown",
-      "entryKind": "declared-entry",
-      "exportCount": 2
-    },
-    {
-      "packageName": "@vibress/studio-nodes",
-      "entryKind": "declared-entry",
-      "exportCount": 2
-    },
-    {
-      "packageName": "@vibress/studio-plugin-sdk",
-      "entryKind": "declared-entry",
-      "exportCount": 3
-    },
-    {
-      "packageName": "@vibress/studio-react",
-      "entryKind": "declared-entry",
-      "exportCount": 17
-    },
-    {
-      "packageName": "@vibress/studio-renderer",
-      "entryKind": "declared-entry",
-      "exportCount": 7
-    },
-    {
-      "packageName": "@vibress/studio-serializer",
-      "entryKind": "declared-entry",
-      "exportCount": 2
-    },
-    {
-      "packageName": "@vibress/studio-testing",
-      "entryKind": "declared-entry",
-      "exportCount": 3
-    },
-    {
-      "packageName": "@vibress/studio-transforms",
-      "entryKind": "declared-entry",
-      "exportCount": 1
-    },
-    {
-      "packageName": "@vibress/studio-utils",
-      "entryKind": "declared-entry",
-      "exportCount": 7
     },
     {
       "packageName": "@vibress/tenancy",

@@ -12,9 +12,9 @@
 ## Summary
 
 - Applications: 6
-- Packages: 69
-- Private packages: 68
-- Packages with a build script: 42
+- Packages: 57
+- Private packages: 56
+- Packages with a build script: 30
 - Migrations: 79 (journal 79, latest 0081_tenant_offboarding_journal)
 - Migration digest: `7c5f8340aafb5b2cb1c667cffa280ac052c906e1f3736802585a005f81a14580`
 - Boundary violations: 0
@@ -48,18 +48,6 @@
 | @vibress/security | typescript-source | 12 |
 | @vibress/storage-core | typescript-source | 6 |
 | @vibress/storage-s3 | typescript-source | 3 |
-| @vibress/studio-cards | declared-entry | 45 |
-| @vibress/studio-core | declared-entry | 16 |
-| @vibress/studio-html | declared-entry | 1 |
-| @vibress/studio-markdown | declared-entry | 2 |
-| @vibress/studio-nodes | declared-entry | 2 |
-| @vibress/studio-plugin-sdk | declared-entry | 3 |
-| @vibress/studio-react | declared-entry | 17 |
-| @vibress/studio-renderer | declared-entry | 7 |
-| @vibress/studio-serializer | declared-entry | 2 |
-| @vibress/studio-testing | declared-entry | 3 |
-| @vibress/studio-transforms | declared-entry | 1 |
-| @vibress/studio-utils | declared-entry | 7 |
 | @vibress/tenancy | typescript-source | 11 |
 | @vibress/theme-core | typescript-source | 6 |
 | @vibress/themes-registry | typescript-source | 14 |
