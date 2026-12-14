@@ -234,7 +234,6 @@ export default defineConfig({
         __dirname,
         "./packages/domains/plugins/src/index.ts",
       ),
-      "@vibress/ui": path.resolve(__dirname, "./packages/ui/src/index.ts"),
       "@vibress/i18n/server": path.resolve(
         __dirname,
         "./packages/i18n/src/server.ts",

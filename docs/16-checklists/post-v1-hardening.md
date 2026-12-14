@@ -188,7 +188,7 @@ Design: all 1-line placeholder platform packages have been replaced with typed i
 - `@vibress/observability`: AsyncLocalStorage request tracing (`setRequestTraceContext`), structured JSON `Logger` with redaction, and `metrics` registry
 - `@vibress/testing`: Shared test entity factories (`createMockUser`, `createMockPost`, `createMockMember`), `truncateAllTestTables`, and `withMockEnv`
 - `@vibress/plugin-core`: `VibressPlugin`, `PluginManifest` schema validation, and lifecycle contract
-- `@vibress/ui`: Classname joiner `cn(...)` and `designTokens` (colors, typography, spacing, radii)
+- `@vibress/ui`: Originally added as a classname joiner `cn(...)` and `designTokens` placeholder; subsequently removed during Core hygiene because it had zero runtime, app, plugin, or theme consumers.
 - `@vibress/i18n`: Lightweight `Translator` with locale fallback & template interpolation
 - `@vibress/files`: Domain placeholder consolidated into `@vibress/media` & `@vibress/storage-core`
 
