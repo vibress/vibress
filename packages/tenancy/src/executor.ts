@@ -1,6 +1,7 @@
 import type {
   ActionTransaction,
   ApplicationDefinition,
+  ApplicationId,
   ApplicationRegistry,
   HttpMethod,
   InstallationId,
@@ -10,6 +11,10 @@ import type {
   TenantId,
   VerifiedPrincipal,
 } from "@vibress/platform-kernel";
+import {
+  ReadyV2AuthorityDeniedError,
+  type ReadyV2AuthorityFence,
+} from "./ready-v2-fence";
 import { hasPermission, type PolicyEngine } from "./policy";
 import {
   resolveVerifiedScope,
@@ -43,6 +48,14 @@ export interface RouteExecutorOptions {
   readonly policy: PolicyEngine;
   readonly unitOfWork: TenantUnitOfWorkRunner;
   readonly scopeResolver: ScopeResolver | null;
+  readonly installationTenantAuthority?: {
+    isTenantBound(
+      installationId: InstallationId,
+      applicationId: ApplicationId,
+      tenantId: TenantId,
+    ): Promise<boolean>;
+  };
+  readonly readyV2Fence?: ReadyV2AuthorityFence;
   readonly policyVersion: string;
   readonly onUnexpectedError?: (error: unknown) => void;
 }
@@ -182,6 +195,39 @@ export class RouteExecutor {
       return { status: 200, body };
     }
 
+    if (this.#options.installationTenantAuthority) {
+      let bound: boolean;
+      try {
+        bound = await this.#options.installationTenantAuthority.isTenantBound(
+          request.installationId,
+          application.id,
+          authorized.tenantId,
+        );
+      } catch {
+        return failure(
+          503,
+          "scope_unavailable",
+          "installation tenant binding check failed",
+        );
+      }
+      if (!bound) {
+        return failure(
+          403,
+          "installation_tenant_denied",
+          "tenant is not bound to this installation",
+        );
+      }
+    }
+
+    if (this.#options.readyV2Fence) {
+      await this.#options.readyV2Fence.assertReadyV2({
+        principalId: authorized.principal.id,
+        applicationId: application.id,
+        installationId: request.installationId,
+        tenantId: authorized.tenantId,
+      });
+    }
+
     const scope = await this.#resolveScope(
       application,
       authorized.principal,
@@ -296,6 +342,10 @@ export class RouteExecutor {
   }
 
   #mapError(error: unknown): RouteExecutionResponse {
+    if (error instanceof ReadyV2AuthorityDeniedError) {
+      const status = error.code === "READY_V2_AUTHORITY_UNAVAILABLE" ? 503 : 403;
+      return failure(status, error.code.toLowerCase(), error.message);
+    }
     if (error instanceof ScopeDeniedError) {
       return failure(403, "scope_denied", error.message);
     }

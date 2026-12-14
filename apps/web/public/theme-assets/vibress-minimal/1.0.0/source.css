@@ -15,7 +15,7 @@
 
   --text-primary: #09090b;
   --text-secondary: #52525b;
-  --text-muted: #a1a1aa;
+  --text-muted: #575760;
 
   --border-hairline: rgba(9, 9, 11, 0.08);
   --border-strong: #09090b;
@@ -48,7 +48,7 @@
 
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-muted: #a1a1aa;
 
   --border-hairline: rgba(255, 255, 255, 0.1);
   --border-strong: #f4f4f5;
@@ -84,8 +84,7 @@ a {
 
 .vb-outer {
   width: 100%;
-  padding-left: clamp(1.5rem, 6vw, 4rem);
-  padding-right: clamp(1.5rem, 6vw, 4rem);
+  padding-inline: clamp(1rem, 5vw, 4rem);
 }
 
 .vb-inner {
@@ -176,7 +175,7 @@ a {
 /* Minimal Feed Layout */
 .vb-feed {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 3rem 2.5rem;
 }
 

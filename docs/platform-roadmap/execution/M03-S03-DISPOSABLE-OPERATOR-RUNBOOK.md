@@ -40,6 +40,7 @@ docker compose -f compose.dev.yml up -d --wait postgres
 
 # Fail closed unless the connection is exactly the test-only loopback fixture.
 DATABASE_URL='postgresql://vibress:vibress@127.0.0.1:5433/vibress' \
+M03_FAULT_UPSTREAM_PORT=5433 \
 pnpm exec vitest run --no-file-parallelism \
   tests/integration/platform-schema-migration-fault-injection.test.ts
 

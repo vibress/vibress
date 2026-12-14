@@ -4,9 +4,11 @@ import { captureReturnTo } from "../lib/return-to";
 import { navigate } from "../router";
 import { BrandLogo, Shell } from "../components/Shell";
 import { useSite } from "../lib/site";
+import { usePortalLocale } from "../lib/i18n";
 
 export function SignInPage() {
   const site = useSite();
+  const { tp } = usePortalLocale();
   useEffect(() => {
     captureReturnTo();
   }, []);
@@ -23,9 +25,9 @@ export function SignInPage() {
       navigate("/check-email");
     } catch (err) {
       if (err instanceof MemberApiError && err.status === 429) {
-        setError("Too many requests. Please try again shortly.");
+        setError(tp("Too many requests. Please try again shortly."));
       } else {
-        setError("Something went wrong. Please try again.");
+        setError(tp("Something went wrong. Please try again."));
       }
     } finally {
       setSubmitting(false);
@@ -36,20 +38,21 @@ export function SignInPage() {
     <Shell center>
       <div className="ap-card ap-card-narrow ap-card-center">
         <BrandLogo />
-        <h1 className="ap-title ap-title-sm">
-          {site ? `Sign in to ${site.title}` : "Sign in"}
+        <h1 className="ap-title ap-title-sm" dir="auto">
+          {site ? tp("Sign in to {title}", { title: site.title }) : tp("Sign in")}
         </h1>
-        <p className="ap-sub">Enter your email and we'll send you a link.</p>
+        <p className="ap-sub">{tp("Enter your email and we'll send you a link.")}</p>
 
         <form onSubmit={handleSubmit} style={{ marginTop: 28 }}>
           <div className="ap-field">
             <label className="ap-label" htmlFor="email">
-              Email Address
+              {tp("Email Address")}
             </label>
             <input
               id="email"
               className="ap-input"
               type="email"
+              dir="ltr"
               autoComplete="email"
               inputMode="email"
               autoFocus
@@ -71,12 +74,12 @@ export function SignInPage() {
             disabled={submitting}
             className="ap-btn ap-btn-block"
           >
-            {submitting ? "Sending…" : "Continue"}
+            {submitting ? tp("Sending…") : tp("Continue")}
           </button>
         </form>
 
         <p className="ap-footnote">
-          No password needed. We'll email you a secure, one-time sign-in link.
+          {tp("No password needed. We'll email you a secure, one-time sign-in link.")}
         </p>
       </div>
     </Shell>

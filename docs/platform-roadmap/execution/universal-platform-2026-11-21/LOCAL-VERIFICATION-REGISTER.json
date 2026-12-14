@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
   "scope": "LOCAL_ONLY",
-  "remoteActions": "NONE",
+  "remoteActions": "TRACKER_COMMENTS_ONLY_NO_PUSH_OR_RELEASE",
+  "trackerComments": [
+    "https://github.com/vibress/vibress/issues/197#issuecomment-7353912546",
+    "https://github.com/vibress/vibress/issues/154#issuecomment-7353912580",
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7353919139",
+    "https://github.com/vibress/vibress/issues/197#issuecomment-7368434712",
+    "https://github.com/vibress/vibress/issues/154#issuecomment-7368435279",
+    "https://github.com/vibress/vibress/issues/160#issuecomment-7368435875",
+    "https://github.com/vibress/vibress/issues/148#issuecomment-7368436568",
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7368437323",
+    "https://github.com/vibress/vibress/issues/197#issuecomment-7381297301",
+    "https://github.com/vibress/vibress/issues/154#issuecomment-7381298257",
+    "https://github.com/vibress/vibress/issues/160#issuecomment-7381299084",
+    "https://github.com/vibress/vibress/issues/165#issuecomment-7381299936"
+  ],
   "entries": [
     {
       "id": "M02A-UNIT",
@@ -131,6 +145,746 @@
       "result": "PASS",
       "exitCode": 0,
       "notes": "tenancy 82/82; queue/worker/database have no test script"
+    },
+    {
+      "id": "M03-P01-RELATION-LOCK-UNIT",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false packages/security/src/__tests__/argon2-phc-compatibility.test.ts && pnpm --filter @vibress/schema-engine test",
+      "result": "PASS",
+      "exitCode": 0,
+      "environment": "isolated Linux arm64 Node v24.22.3, pnpm 11.22.0, PostgreSQL 16.16 and disposable Redis; container network detached after frozen install/audit",
+      "counts": {
+        "argon2CompatibilityTests": 10,
+        "schemaEngineTestFiles": 13,
+        "schemaEngineTests": 131
+      }
+    },
+    {
+      "id": "M03-P01-RELATION-LOCK-PG16",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts tests/integration/c01-legacy-cms-publication-identity.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "isolated Linux arm64 Node v24.22.3, PostgreSQL 16.16 (server_version_num=160016), disposable database/installations and runtime roles",
+      "counts": {
+        "files": 2,
+        "testsPassed": 36,
+        "testsSkipped": 2,
+        "relationRaceConcurrencyTests": 1,
+        "independentInstallationTests": 1
+      },
+      "notes": "The two skips are guarded physical-component recovery tests; this is functional PG16 evidence, not application PITR/physical recovery certification."
+    },
+    {
+      "id": "M03-P01-D02-DISPOSABLE-WAL-PITR-DRILL",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "VIBRESS_DRILL_CONFIRM=1 VIBRESS_DRILL_PORT=25441 bash scripts/platform/m03/backfill-pitr-drill.sh",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "isolated Docker-disposable PostgreSQL 16.16; unique container, port and temporary WAL/base-backup/recovery directories; fixed disposable authority fixture",
+      "counts": {
+        "assertions": 9
+      },
+      "notes": "Proves this bounded SQL fixture's retained/rewound chunks, UNKNOWN commit, external anchor, replay prevention and operator forward-fix only; not application D-02 acceptance. An initial run reported its guarded primary as unhealthy; a rerun passed with disposable diagnostics, so do not conceal the first failure or claim broader recovery acceptance."
+    },
+    {
+      "id": "M03-P01-RELATION-LOCK-STATIC",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm exec eslint packages/database/src/schema-operator-experimental-versioned-resource.ts tests/integration/m03-normative-infrastructure.test.ts && pnpm --filter @vibress/database typecheck && pnpm typecheck",
+      "result": "PASS",
+      "exitCode": 0,
+      "counts": {
+        "databaseTypecheck": 1,
+        "monorepoTypecheckProjects": 76
+      },
+      "notes": "ESLint, focused database typecheck and pnpm typecheck all passed; Nx reported successful typecheck for 76 of 78 workspace projects."
+    },
+    {
+      "id": "M03-P00-ARGON2-DEPENDENCIES",
+      "candidateSha": "b722f8527b327d4e23dbd0d7a779d526522ec2b7",
+      "command": "pnpm install --frozen-lockfile && pnpm audit --prod --audit-level high",
+      "result": "PASS",
+      "exitCode": 0,
+      "environment": "isolated Linux arm64 Node v24.22.3, pnpm 11.22.0; lockfile includes argon2@0.45.2 and node-addon-api@8.9.2",
+      "notes": "Frozen install completed with native Argon2 build script; production dependency audit reported no known vulnerabilities. A redundant post-network-isolation audit retry failed with EAI_AGAIN because the isolated environment had no network; the pre-isolation audit above completed successfully."
+    },
+    {
+      "id": "P00-CANONICAL-BASELINE-PROVENANCE",
+      "candidateSha": "0a3ea408ed62537d1fc19311f55c364ca87abfe6",
+      "candidateTree": "5a51cb56f4d2e65dfdd11d35c81d9b8466b61b36",
+      "command": "git fetch origin refs/heads/readiness/production-go; git rev-parse FETCH_HEAD 'FETCH_HEAD^{tree}'; git diff --name-status 2697f328 0a3ea408; git rev-parse <ref>:<path> for three selected PR #245 blobs",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "GitHub branch and accepted main matched; PR #219 has ancestry; PR #244 is main baseline 2697f328e2696fa17594cf9ed82785a7f9df32b9. PR #245 import is the byte-identical Argon2 manifest, test, and lockfile, not a PR merge. The lock delta is Argon2 0.45.2 and node-addon-api 8.9.2; ws 8.23.1 unchanged. Historical #242 offered the same Argon2 change with a superseded ws override. Historical #213's isolated C01 restore test was adapted; its strict outbox classifier changes persisted V1 digest inputs and only knows selected envelope types, so it was not imported without compatibility proof. Repository inventory check: 6 apps, 71 private packages, 0 boundary violations, no structural regeneration necessary. Traceability: 140 original Epics, 0 formally closed."
+    },
+    {
+      "id": "P00-ARGON2-LINUX-NATIVE-RECHECK",
+      "candidateSha": "e45a5c89a8c77d5f1b63cb1deec48c64e81837a0",
+      "candidateTree": "8c6744fafbcf2303c58693fb305dab4cde7f8505",
+      "command": "pnpm install --frozen-lockfile; pnpm audit --prod --audit-level high; pnpm exec vitest run --no-file-parallelism --passWithNoTests=false packages/security/src/__tests__/argon2-phc-compatibility.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Linux arm64, Node 24.22.3, pnpm 11.22.0, PostgreSQL 16.16",
+      "counts": {"testsPassed": 10, "testsSkipped": 0},
+      "notes": "Dependency install/audit ran against 22c7d8bc (dependency files identical); Argon2 build completed and audit found no known vulnerabilities. First Vitest invocation without started PG exited 1 at global setup; rerun on the owned PG fixture passed. Exact built API image existing-credential authentication remains unverified."
+    },
+    {
+      "id": "P01-POSTGRES-LOGICAL-AND-PHYSICAL-COMPONENT",
+      "candidateSha": "e45a5c89a8c77d5f1b63cb1deec48c64e81837a0",
+      "candidateTree": "8c6744fafbcf2303c58693fb305dab4cde7f8505",
+      "command": "tests/fixtures/m03-recovery-fixture.md: selected P06-E2E-18/47/50 and independently provisioned PHY-M03 plus normative provisioning/business physical scenarios",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Disposable Linux arm64 container per physical case, loopback PG16.16, all capabilities dropped, no host mounts, Docker socket, or network during execution",
+      "counts": {"logicalTestsPassed": 3, "physicalTestsPassed": 8, "failed": 0, "nonselectedTestInvocations": 896},
+      "logSha256": "15e25fe58dfab6105ea812c4eaf9640e7db4656d2ff25b9a85e6840e936e6211",
+      "notes": "P06-E2E-18/47/50 were pg_dump/pg_restore (logical). PHY-M03-01/02/03/07 passed, including corrupted base backup and missing target WAL refusal. Normative provisioning and business cases each passed retained and rewound targets. Physical restore availability in these small fixtures was 1.50–4.49 s, not a production RTO. Skips reflect explicit test selection (152 + 4×154 + 4×32). This replaced no existing CI guard or workspace and is not GitHub CI evidence."
+    },
+    {
+      "id": "P01-BACKFILL-PHYSICAL-RED-GREEN",
+      "candidateSha": "157ed0d0e753844363e5f7baef7772889387510f",
+      "candidateTree": "0c146946c55fa0e24664d72208043bc4a6709c07",
+      "command": "tests/fixtures/m03-recovery-fixture.md: NORM-PHY-BACKFILL with M03_NORMATIVE_BACKFILL_PHYSICAL=retained, rewound, target-drift (separate invocations)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"testsPassed": 3, "nonselectedTestInvocations": 99},
+      "logSha256": "4d65ad57de836e613467c4547d6ab7fd0f0221bad2b212748f4d5c95f3c13f81",
+      "notes": "RED with test-only staged tree 10c7f1fd3937e64b53d7363f0628cea822c2bdd1: target-counter drift incorrectly reattested (1 failed, 33 nonselected, exit 1, log SHA-256 e3819901ae94e7f93ba9df95a28ebb8e5740e29d374198ec0dea5261ad905778). GREEN: checkpoint binds target progress, chunk receipts and scoped rows after real WAL/PITR. Retained signed history is reattestable but stays pending; rewound/drift cases refuse reattestation. No automatic replay or normal admission. Per-operation pre-COMMIT anchored intent, process-death attribution, and approved executable forward-fix are still not verified or delivered; D-02 remains open."
+    },
+    {
+      "id": "P01-PG16-OPERATOR-NORMATIVE-FAULT-C01",
+      "candidateSha": "b72d38fe851fd9d78b30860136c215fbbc171661",
+      "candidateTree": "b8d877a9c77d0ed1099ece0ea3603d33f0be0f24",
+      "command": "tests/fixtures/m03-recovery-fixture.md: functional four-file run including C01 logical restore; pnpm --filter @vibress/database typecheck; focused ESLint; pnpm verify:explicit-any",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Linux arm64 Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16 and Redis 7.4.12",
+      "counts": {"testsPassed": 209, "physicalOnlyTestsSkipped": 7, "testFilesPassed": 4, "explicitAny": 193},
+      "logSha256": "6ab99a599e280ef848ebf4dbaadfcf0d6386c86f7405d6caff6d9d657d112df0",
+      "notes": "Ran with exact executable inputs; runner guide was documentation-only. Seven physical-only definitions were exercised in separate containers above; dedicated CI-only real service restart not enabled. C01 first draft failed on a wrong fixture table name (exit 1); corrected version passed including restored content/metadata/role denials/drift. ESLint completed without source warnings; Nx reported missing project graph for its boundary rule. 0061/0065 are blob-identical to main. D-01 general READY V2 and D-03 topology/privileged operator policy are not accepted by fixture results."
+    },
+    {
+      "id": "P01-RECOVERY-FIXTURE-REVIEW-REMEDIATION",
+      "candidateSha": "a014623b73ef9a1da1951f475cdce94f3873f8e2",
+      "candidateTree": "9b8b9f669bfa0ce07ab6e6111975c70e4eac810e",
+      "command": "Guard negative probes and focused Vitest rechecks (-t PHY-M03-07, -t NORM-PHY-BACKFILL with retained target, -t 'logical PG16 restore') using tests/fixtures/m03-recovery-fixture.md",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"testsPassed": 3, "nonselectedTestInvocations": 192, "negativeProbesRefusedWithExitOne": 4},
+      "notes": "Before any migration/seed: incomplete normative and C01 selectors refused. The local shell fixture refused network-enabled and separately mounted scratch containers. Valid lab rechecks passed corrupt/missing archive refusal, retained BACKFILL, and standalone C01 restore independent of prior test grants. Matrix recipe propagates failures. Earlier full functional results are not represented as an exact rerun."
+    },
+    {
+      "id": "P00-P02-AUTH-COMPATIBILITY-INTEGRATION",
+      "candidateSha": "a014623b73ef9a1da1951f475cdce94f3873f8e2",
+      "candidateTree": "9b8b9f669bfa0ce07ab6e6111975c70e4eac810e",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/auth-database.test.ts tests/security/auth-api.test.ts apps/api/src/__tests__/staff-auth-lifecycle.test.ts packages/security/src/__tests__/argon2-phc-compatibility.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Disposable Linux arm64 Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, Redis 7.4.12",
+      "counts": {"testsPassed": 44, "testFilesPassed": 4, "testsSkipped": 0},
+      "logSha256": "d84caa2cb9bcde9b870761f5296748641c15b4aa9fabeefa2208a462c8f4edd5",
+      "notes": "Includes real PostgreSQL credential checks and native PHC verification. Does not certify a built distribution image, external IdP or complete Core phase."
+    },
+    {
+      "id": "P02-BASELINE-ISOLATED-COHORTS",
+      "candidateSha": "bd67b1a7640552d5e3089239a18449f41d82ca13",
+      "candidateTree": "e3f319b00617eba39a5925cd5b7cde6bf47b93e0",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false <cohort test paths> in separate clean Git archive containers, PG16.16 + Redis 7.4.12, Linux arm64 Node 24.22.3/pnpm 11.22.0, network none",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "cohorts": [
+        {"paths":"tests/integration/{platform-function-privileges,platform-r26-revocation,platform-view-surface,runtime-multi-publication-isolation}.test.ts","passed":54,"skipped":0,"logSha256":"4a186dac7091fee8f1e41e13ad52b0fb4d754136db5ba425845052ee98cf5117"},
+        {"paths":"tests/integration/{plugin-security-boundary,plugin-event-replay-ledger,plugin-lifecycle-audit,plugin-migration-consent}.test.ts","passed":24,"skipped":0,"logSha256":"8e3bf37826220a81f7f39146d395e91710691e24ddf867a81414723c77737034"},
+        {"paths":"tests/integration/{m02-atomic-worker-receipts,m02-api-outbox-worker-auth,m02-platform-action-worker,outbox}.test.ts","passed":39,"skipped":0,"logSha256":"ae5ee25a19132c0adabbc865d36e52fc32a5a3b39ffdaa9efbeada4acc1a0f80"},
+        {"paths":"tests/integration/{platform-cms-studio-fixture-pack,studio-public-content,studio-persistence-roundtrip,media-object-validation}.test.ts","passed":11,"skipped":2,"logSha256":"325fa4f42e0b7f3c11157fef71aec794bb9ff29bf1131b1451908f1ec862a4ab"}
+      ],
+      "notes": "The two media cases skipped without an S3 fixture here were exercised separately on 699da883. Not a complete Core gate."
+    },
+    {
+      "id": "P01-BACKFILL-FIRST-FROZEN-FUNCTIONAL",
+      "candidateSha": "699da8832a3372d973a37db8a608e30ebd36931c",
+      "candidateTree": "e0bf7e76eca7ce20bae5de8ffe40ee5a630baeba",
+      "command": "M03_C01_LOGICAL_RESTORE=1 M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/{platform-schema-migration-operator,platform-schema-migration-fault-injection,m03-normative-infrastructure,c01-legacy-cms-publication-identity}.test.ts",
+      "result": "FAIL",
+      "exitCode": 1,
+      "counts": {"passed":212,"failed":1,"skipped":7},
+      "logSha256": "e3a3416da2bfa8b7835e6b0247da980fd85004fd3a0ce7e7353864075fe6bebe",
+      "notes": "All four SIGKILL controls behaved as expected. J04/J05 still expected an unseen UUID signed against the old head to commit; it correctly received STALE_APPROVAL. An earlier unfrozen J05 filter also failed because it skipped shared setup; a subsequent draft expected a wrong split classification (actual LEDGER_AHEAD), and a draft typecheck rejected findLast under the target library. These were not green runs. Agent 06 also found missing ACTIVE lifecycle enforcement. Initial exact-tree static checks and three PITR lanes exited 0, but did not override the functional red or independent findings."
+    },
+    {
+      "id": "P01-BACKFILL-FRESH-APPROVAL-RECHECK",
+      "candidateSha": "f957fddedea2fb1a116f61f266c64b769b3498e9",
+      "candidateTree": "a854d4770c5475f8b3d0442b0656e25afbc442d1",
+      "command": "M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"passed":35,"skipped":3},
+      "logSha256": "1f70eeafc5d7ea6468b6fb522e6da1e7cfd4792658fd9b078495c6e03b485b96",
+      "notes": "J04/J05 now verifies both stale refusal and completion with a fresh signed authorization. Does not include the later lifecycle lock."
+    },
+    {
+      "id": "P01-BACKFILL-LIFECYCLE-AND-PROCESS-DEATH-FOCUSED",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts -t B04",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"passed":8,"nonselected":32},
+      "logSha256": "24c19b8e7da2bfc228566f92a2279d4cce18412ae7a32d50e4beb0dc624c1d93",
+      "notes": "Real PG16.16 primary: concurrent lifecycle revocation and actual DB_COMMITTED activation fault refuse before external admission; pre-mutation and pre-COMMIT SIGKILL resolve ROLLED_BACK, post-ACK/pre-outcome SIGKILL resolves COMMITTED, and post-outcome-fsync/pre-anchor SIGKILL classifies LEDGER_AHEAD and refuses reopen/takeover. Wire ACK loss is a separate B04 case. Attribution stays pending; no restored timeline or multi-host fencing is claimed."
+    },
+    {
+      "id": "P01-BACKFILL-LIFECYCLE-FOUR-FILE-FUNCTIONAL",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "M03_C01_LOGICAL_RESTORE=1 M03_BACKFILL_PROCESS_DEATH=1 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/{platform-schema-migration-operator,platform-schema-migration-fault-injection,m03-normative-infrastructure,c01-legacy-cms-publication-identity}.test.ts; pnpm --filter @vibress/database typecheck; targeted ESLint; pnpm verify:explicit-any",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Disposable Linux arm64 Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, Redis 7.4.12",
+      "counts": {"filesPassed":4,"passed":215,"failed":0,"physicalOnlySkipped":7,"explicitAny":193},
+      "logSha256": "d7a192bfb01ca94f146f5719c49e134bdf93bff6eed75f0cb80ae2914dbfb82d",
+      "staticLogSha256": "fbb2f6a3ef7b3e86f8da6798ba9789182c19145b3d1392d171715929c431cf17",
+      "notes": "Rerun after Agent 06 findings. Green J04 stale/valid approval cases, real REVOKED and induced DB_COMMITTED lifecycle negatives, four operator SIGKILL windows, separate wire ACK-loss, PG16 logical C01 restore, and reference mixed-version API/worker artifacts. The seven physical-only definitions were excluded here; only the three interrupted-BACKFILL PITR scenarios were repeated at this SHA. The earlier eight physical results are recorded at their own SHAs. Nx lint reported that its project graph boundary rule was unavailable in the runner. Not canonical GitHub CI."
+    },
+    {
+      "id": "P01-BACKFILL-LIFECYCLE-PG16-WAL-PITR",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "tests/fixtures/m03-recovery-fixture.md: separate fresh-container M03_PHYSICAL_COMPONENT=1 + M03_NORMATIVE_BACKFILL_PHYSICAL=retained|rewound|target-drift; pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m03-normative-infrastructure.test.ts -t NORM-PHY-BACKFILL",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"passed":3,"nonselectedInvocations":117,"containers":3},
+      "logSha256ByMode": {"retained":"e73df6b867f4cae512119bd07ff806ef69333c310373e179c27eb0d3a1be1aa5","rewound":"de19ff776ecad9cc2f49d8657ce10b743ebdc928e7e052198ca09e81a5c179ee","target-drift":"36390202b08df51b2f77b082e305dce481eece9f6215f1336c430ca175842281"},
+      "notes": "Same-timeline pending refusal checked before named restore. Each promotion selected timeline 2. The ACK-lost commit was settled before restore on the original primary. Retained state reattests while pending; rewind and target drift refuse. No forward-fix or restored admission."
+    },
+    {
+      "id": "P02-PG16-PRIVILEGE-WORKFLOW-MEDIA",
+      "candidateSha": "699da8832a3372d973a37db8a608e30ebd36931c",
+      "candidateTree": "e0bf7e76eca7ce20bae5de8ffe40ee5a630baeba",
+      "command": "Separate Linux arm64 PG16.16/Redis 7.4.12 isolated lanes: pnpm exec vitest run --no-file-parallelism --passWithNoTests=false <cohort test paths>",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "cohorts": [
+        {"paths":"AG02_DISPOSABLE_PG_CONFIRMED=1 tests/integration/platform-{function-privileges,r26-revocation,role-atomic-provisioning,tenant-isolation,installation-isolation,production-topology,view-surface}.test.ts","passed":68,"skipped":0,"logSha256":"db0b910a00e5409cc3f9ddfaf3e85f4bbedf4784c90bd1c4882a6f52fa149491"},
+        {"paths":"tests/integration/m04-m05-m06-runtime.test.ts -t 'M05:|M06:' then tests/integration/m02-persisted-offboarding.test.ts","passed":3,"skipped":1,"logSha256":"e29bc197f41329044c61869677a09644af1d70cc3cf482065ef7d58cba984a3d"},
+        {"paths":"tests/integration/media-object-validation.test.ts","passed":2,"skipped":0,"logSha256":"821005955c7d5faf51f5fe8d765cba5c48cc3143aeeef966819ae5ebb811e3bb"}
+      ],
+      "notes": "Only the workflow selection excluded Batch 03. Media used a real loopback S3-compatible Silo (RELEASE.2026-09-16T00-00-00Z, image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46) and an ephemeral fixture encryption key. Two setup attempts exited 1 before a passing suite: wrong workspace for AWS SDK resolution and missing fixture encryption key. The successful run verifies direct and multipart object/receipt validation; does not validate legacy media cutover. Privilege evidence is not D-03 owner-policy acceptance."
+    },
+    {
+      "id": "P02-PACKED-EXTERNAL-CRM-AND-SDK",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/m07-external-crm-e2e.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Isolated Linux arm64 Node 24.22.3/pnpm 11.22.0; PostgreSQL 16.16 and Redis 7.4.12; network none; no mounts",
+      "counts": {"files":1,"testsPassed":2,"packedSdkTarball":true,"externalTemporaryConsumer":true},
+      "logSha256": "43da84f42ed1c9bdf80ed0536f7a860f71011a01fb3ddfda66f9204c9693c3c6",
+      "notes": "Packs the private SDK, compiles the consumer outside monorepo using the tarball, preserves handwritten files through SDK ABI upgrade, and tests a fake Fastify handler/queue. Those handlers are not authenticated application CRUD or an actual worker, and the repo inventory still reports 0 public/publishable packages. Not public package acceptance."
+    },
+    {
+      "id": "P02-PLUGIN-SDK-AND-API-CONSUMER-UNIT",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "pnpm --filter @vibress/plugin-sdk test; pnpm --filter @vibress/m04-consumer-tests test",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"pluginSdkTests":32,"pluginSdkFiles":8,"consumerTests":22,"consumerFiles":2},
+      "logSha256": {"pluginSdk":"2faf559694cd6f3accd423bf241340215644e488316968e7d85e86e3db80eb39","consumer":"a70a06db6ea85b149dcc47f62022ddbfeded99cd28e31b6485338fc20dead4a3"},
+      "notes": "M04 consumer test package identifies its fixture as mock-only. External package archive and true HTTP/API/browser assertions are assessed separately."
+    },
+    {
+      "id": "P02-NATIVE-ADMIN-REAL-CHROMIUM-API-PG16",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "PLAYWRIGHT_SKIP_WEBSERVER=1 DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:55432/vibress REDIS_URL=redis://127.0.0.1:56379 pnpm exec playwright test --config playwright.config.ts tests/e2e/native-admin-lms-real-e2e.test.ts --reporter=line",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "macOS host Node 24.22.3, Playwright 1.64.0/Chromium; dedicated loopback-only disposable PostgreSQL 16.16 arm64 image sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d and Redis 7.4.12 image sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe; actual API process, Admin Vite UI and PG; temp test DB dropped by fixture",
+      "counts": {"testsPassed":7,"testsFailed":0,"scenarios":["Arabic RTL native LMS view","draft/edit/publish lifecycle","CAS concurrency","publication isolation","server-side session revocation","stored XSS denial","keyboard and responsive viewport"]},
+      "logSha256": "27e8ab59d0569730c4cfdc22304752062fc1a5ed780f37607101caac223db993",
+      "notes": "Genuine Chromium -> Admin UI -> separately spawned API -> PG16 E2E. Not public CMS/member Portal browser acceptance, screen-reader/manual WCAG evidence, or production distribution-image proof. An initial setup attempt failed due a missing built private plugin-SDK dist module; built the private package, reran the exact test and all seven cases passed. No test-source edits."
+    },
+    {
+      "id": "P02-PG16-API-INJECT-PERFORMANCE-SMOKE",
+      "candidateSha": "389d5ba7eaac3b5f08e7a75de0253ed6c287bf84",
+      "candidateTree": "7d1c03aea76a74955ee23d77d94b9b48e4969372",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false apps/api/src/__tests__/performance-baseline.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Isolated Linux arm64 Node 24.22.3/pnpm 11.22.0; PG16.16/Redis 7.4.12; API in-process Fastify inject, serial requests",
+      "counts": {"testsPassed":4,"testsFailed":0,"publicReadSamples":50,"searchSamples":50,"authenticatedMutationSamples":20,"percentilesMs":{"publicRead":{"p50":8,"p95":17,"p99":26},"search":{"p50":3,"p95":3,"p99":8},"mutation":{"p50":7,"p95":10,"p99":16}}},
+      "logSha256": "0c663b1a90659b113a293cdef6da0b6ac586ca99ff2432af4f7958d1a1d77f8a",
+      "notes": "Latency percentiles are reconstructed from the saved per-request structured API duration logs (integer ms; nearest-rank), not printed by the test. No concurrent throughput, CPU/memory, pool saturation, backlog, storage, or sustained soak. Not production capacity evidence. One earlier attempt exited 1 because Redis was not started; corrected isolated rerun passed."
+    },
+    {
+      "id": "P02-SIGNED-HOST-AND-LOOPBACK-OIDC",
+      "candidateSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62",
+      "candidateTree": "df703a9c73a9c9106ee3def443f9fc4af7285aac",
+      "command": "pnpm exec vitest run --no-file-parallelism --passWithNoTests=false <cohort test paths> in isolated PG16.16/Redis Linux containers",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "cohorts": [
+        {"paths":"packages/domains/plugins/tests/{signed-lms-pilot-postgres,marketplace-admission-postgres,plugin-upgrade-lifecycle}.test.ts","passed":7,"skipped":0,"logSha256":"a8fba5bada1c4d74917be9e2013677031879f3ad54337557ad8758a1d3d0dc41"},
+        {"paths":"apps/platform-reference/src/{oidc-live-integration,production-oidc-authentication-adapter}.test.ts","passed":18,"skipped":0,"logSha256":"5a588b83c4013eff34eae87d86234689807bb72e75b8c868122a475ec32cf578"}
+      ],
+      "notes": "Signed test Host and PostgreSQL admission/revocation are not live third-party Marketplace certification or a packed public CRM. OIDC exercises loopback HTTP discovery/JWKS plus injected adapter cases, not a production IdP."
+    },
+    {
+      "id": "M03-D01-READY-V2-ADMISSION-INITIAL-RED",
+      "candidateSha": "12a8ca4d3f8d45d28d1d69e68341b05b6f940f65",
+      "candidateTree": "2dfed1e800bb653cfa8c86bd7ad719589dd18132",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/platform-schema-migration-operator.test.ts -t M03-ADMISSION-01 --reporter=verbose",
+      "result": "FAIL",
+      "exitCode": 1,
+      "environment": "Clean Git archive in isolated Linux arm64 container; Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, network none",
+      "counts": {"passed":0,"failed":1,"skipped":154},
+      "logSha256": "28f84d2dd8908b9cfdf4a52354eddb04acecf3409ac718fa0d6dfecc9f1a3cf9",
+      "notes": "Negative-scope mismatch threw synchronously before returning the Promise, so Vitest's rejects assertion failed. Corrected to return a rejected Promise; this red run remains part of the record."
+    },
+    {
+      "id": "M03-D01-READY-V2-ADMISSION-FOCUSED",
+      "candidateSha": "9aa3805076cf2b8663e9ed371834a4cfb322102a",
+      "candidateTree": "8a397b58066b46d6075e8dd7a0bf79d228add41a",
+      "command": "M03_LOCAL_FIXTURE=I_CONFIRM_ISOLATED_LINUX_CONTAINER DATABASE_URL=postgresql://vibress:vibress@127.0.0.1:5433/vibress REDIS_URL=redis://127.0.0.1:6380 pnpm exec vitest run --no-file-parallelism --passWithNoTests=false tests/integration/platform-schema-migration-operator.test.ts -t M03-ADMISSION-01 --reporter=verbose",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Clean Git archive in isolated Linux arm64 container; Node 24.22.3/pnpm 11.22.0, PostgreSQL 16.16, network none",
+      "counts": {"filesPassed":1,"testsPassed":1,"testsFailed":0,"skipped":154},
+      "logSha256": "3257693b8487431d7c5db63a30c1fc2816045e6b4e31fbf9b4194ef7d4448622",
+      "notes": "Exercises only the explicitly DISPOSABLE_ONLY test authority and TenantUnitOfWork path, including wrong principal/tenant/application/installation/epoch refusal, server-bound identity/manifest checks, transaction-local settings and a recovery-fence race. It is not the supported application operator, production authorization, actual post-rewind forward repair, D-01 acceptance, or P01 certification; 154 nonselected tests were skipped."
+    },
+    {
+      "id": "M03-D02-A-EXTERNAL-RECOVERY-AUTHORITY",
+      "candidateSha": "59f43d3bcd467eeb32193dd08ccdcc1b721503a3",
+      "candidateTree": "44adcaa5db2db9499f23e39860b1af07be7adcc7",
+      "command": "RECOVERY_AUTHORITY_S3_DISPOSABLE=YES RECOVERY_AUTHORITY_S3_ENDPOINT=http://127.0.0.1:<ephemeral-port> pnpm exec vitest run --config vitest.recovery-authority.config.mjs --no-file-parallelism (fresh local Silo)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 26.13.0/pnpm 11.22.0; fresh loopback S3-compatible Silo image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46; versioning enabled, default 10-year COMPLIANCE retention; container removed after test",
+      "counts": {"files": 2, "contractTests": 13, "realObjectStoreTests": 3, "testsPassed": 16, "testsFailed": 0},
+      "logSha256": "0c2d89fe566aff5b5636f86efdaac467c0da4b77a6d21afc0a68bda476f7e058",
+      "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "logSha256": "02280a917b977416c8b1804b31922c5edbf1c18cb91bb5ee9af994229dee31bf"},
+      "evidence": "M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
+      "notes": "Proves proof schema/signature/freshness/current-head and retained S3 version/CAS semantics, including refusal of historical signed-head replay. Does not inspect actual PostgreSQL PITR/WAL, bind a real external operation ledger, wire supported IAM/operator/fencing/transactional repair, or meet D-02/P01 acceptance. No Agent 06 review was obtained. Repository engine requests Node >=24.22.3 <25; test host was Node 26.13.0."
+    },
+    {
+      "id": "M03-D02-A-TRUST-BOUNDARY-RECHECK",
+      "candidateSha": "3f55ae9af862d86c61ce217a93654f311418d9c7",
+      "candidateTree": "1ee66ae08ec175c279d28e11f4e8734eda145273",
+      "command": "RECOVERY_AUTHORITY_S3_DISPOSABLE=YES RECOVERY_AUTHORITY_S3_ENDPOINT=http://127.0.0.1:<ephemeral-port> pnpm exec vitest run --config vitest.recovery-authority.config.mjs; targeted package typechecks and ESLint (fresh local Silo)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 24.22.3/pnpm 11.22.0; disposable loopback Silo image sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46; versioning enabled, default 10-year COMPLIANCE retention; container removed after run",
+      "counts": {"files": 2, "contractTests": 16, "realObjectStoreTests": 3, "testsPassed": 19, "testsFailed": 0},
+      "logSha256": "30ee455db07824a359d3a6d76b39ff84ede029298997ed8714a5a273987a1a39",
+      "staticChecks": {"securityTypecheck": "PASS", "storageCoreTypecheck": "PASS", "storageS3Typecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "gitDiffCheck": "PASS"},
+      "evidence": "M03-D02-A-RECOVERY-AUTHORITY-EVIDENCE.md",
+      "notes": "Bounded proof-authority trust hardening only: controller-signature binding, fail-closed caller-claims path outside tests, retained full event-chain/orphan/fork checks, and one-winner concurrent CAS. Does not implement a restore-controller collector or independently inspect physical backup/WAL/PITR facts, does not bind the real BACKFILL ledger, and does not implement supported forward repair or establish D-02/P01 acceptance. No Agent 06 review was requested or obtained."
+    },
+    {
+      "id": "M07-PACKED-SDK-STRICT-EXTERNAL-CONSUMER-CEBA01D9",
+      "candidateSha": "ceba01d9a65bb95efd56ab46c3dc0368b674f678",
+      "candidateTree": "0ea0c8ee483b2ff7dae3f2eaf3473ca5ef101c8c",
+      "command": "Node 24.22.3/pnpm 11.22.0: build @vibress/plugin-sdk; pack local tarball; install it offline in a clean /tmp consumer; strict TypeScript build without skipLibCheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 24.22.3, pnpm 11.22.0, TypeScript 5.9.3; isolated /tmp consumer; local SDK tarball; offline pnpm install",
+      "counts": {"externalConsumerBuilds": 1, "testsPassed": 1, "testsFailed": 0, "packageArtifactSha256": "e17bb4589da4ca7c12cc567fb311366f4258139668862720802a6400415be789"},
+      "logSha256": "8c3e0f292d85b7729c48c08ade8616fdd789f9e00725370dfc713cde1a656ba6",
+      "staticChecks": {"pluginSdkTypecheck": "PASS", "pluginSdkTests": "32_PASSED", "m04ConsumerTests": "22_PASSED", "targetedEslint": "PASS_WITH_2_PREEXISTING_WARNINGS", "gitDiffCheck": "PASS"},
+      "evidence": "tests/integration/m07-external-crm-e2e.test.ts",
+      "notes": "Found and fixed a packed-consumer declaration failure: exported CLI types referenced Node Buffer without requiring consumer @types/node. Public parameters now use Uint8Array, and the packaging fixture builds the SDK before packing and no longer hides declaration errors with skipLibCheck. The M07 Fastify route/queue portion remains a mock fixture, not authenticated CRUD, standalone CRM, or worker runtime acceptance; full DB-backed M07 integration was not run. No SDK publication, M07 acceptance, or Agent 06 certification is claimed."
+    },
+    {
+      "id": "IAM-01-03-OIDC-PRINCIPAL-AND-TENANT-SCOPE",
+      "candidateSha": "236e6511c73fc9c1316d86928220bf5977944dca",
+      "candidateTree": "904999ed2e1113e36b586717b6962e4e130899cb",
+      "command": "node scripts/test-platform-oidc-keycloak-integration.mjs",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "environment": "Node 24.22.3; disposable loopback Keycloak 26.3.5 and PostgreSQL 16 containers; containers removed after test",
+      "counts": {"filesPassed": 3, "testsPassed": 19, "testsFailed": 0, "skipped": 0},
+      "logSha256": "29a1fa01d652c467552b0d25f2214ce163db2e43439c9b1ea9995fc57d98cd1a",
+      "staticChecks": {"databaseTypecheck": "PASS", "platformReferenceTypecheck": "PASS", "targetedEslint": "PASS_NO_ERRORS", "repositoryInventory": "PASS", "postgresSecurityInventory": "PASS", "cmsCompatibility": "PASS_12_DIMENSIONS", "executionTraceability": "PASS_0_OF_140_FORMALLY_CLOSED", "gitDiffCheck": "PASS"},
+      "evidence": "W1-T07-IDENTITY-PROVIDER-REQUEST.md",
+      "notes": "Nonproduction OIDC evidence for explicit issuer/subject-to-existing-principal links, per-request token introspection, installation/application/tenant binding, scope denial, binding revocation/re-enrollment, and browser authorization-code + PKCE with real Keycloak signing-key rotation. Does not establish production IdP approval, recovery approval authorization, recovery-safe membership/revocation across PITR, supported BACKFILL repair, P01 acceptance, or Agent 06 certification."
+    },
+    {
+      "id": "M00-REPOSITORY-INVENTORY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:repository-inventory",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"applications": 6, "packages": 71, "privatePackages": 71, "publicPackages": 0, "builtPackages": 40, "boundaryViolations": 0, "publishablePackages": 0},
+      "notes": "The verifier warns no package is currently publishable; packed public consumer remains blocked."
+    },
+    {
+      "id": "M00-M02-PG-SECURITY-INVENTORY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:pg-security-inventory",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"migrations": 73, "securityDefiner": 17, "searchPath": 19, "forceRls": 15, "rlsPolicies": 17, "restrictivePolicies": 2, "publicGrants": 0, "defaultPrivileges": 0, "views": 0, "foreignTables": 0, "truncateGrants": 0, "referencesGrants": 0, "auditFunctions": 100, "errors": 0},
+      "inventoryDigest": "2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0",
+      "notes": "Inventory only; does not replace real non-owner effective-privilege acceptance."
+    },
+    {
+      "id": "M00-M08-CMS-COMPATIBILITY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:cms-compatibility",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"dimensions": 12, "errors": 0},
+      "pinnedDigest": "83736be82f4d7302cc6c3dbe4d4fc2df4a23c0897dd99ce238ab5766cee147c7",
+      "notes": "Static compatibility verification only; not browser acceptance."
+    },
+    {
+      "id": "M00-SDK-COMPATIBILITY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:sdk-compatibility",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"failedChecks": 0, "migrationJournalEntries": 73},
+      "notes": "The platform kernel, plugin SDK and schema engine remain private. This does not establish a publishable external application SDK."
+    },
+    {
+      "id": "M00-CAPABILITY-MATRIX-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:capability-matrix",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"capabilities": 18, "errors": 0},
+      "notes": "Inventory only, not runtime activation or end-to-end acceptance."
+    },
+    {
+      "id": "M00-EXECUTION-TRACEABILITY-3BCA1CE6",
+      "candidateSha": "3bca1ce6d8fcada05662feb46c448d949526dfc4",
+      "candidateTree": "57ba2fee5bb66d2ccf4bc5badc9b4bfc573f726b",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:execution-traceability",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"totalEpics": 140, "formallyClosed": 0, "coreEpics": 102, "coreTestedPendingReview": 89, "coreImplementedPendingTests": 6, "coreInProgress": 3, "coreBlocked": 4},
+      "notes": "Ledger consistency does not imply acceptance."
+    },
+    {
+      "id": "M05-E01-PG16-RECONCILIATION-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 (m05_e01_disposable)",
+      "command": "VIBRESS_DISPOSABLE_ONLY=true DATABASE_URL=<disposable PG16> pnpm exec vitest run --config vitest.m05-e01.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 5, "testsPassed": 56, "testsFailed": 0},
+      "evidence": "vitest.m05-e01.config.ts",
+      "notes": "Covers signed lockfile and artifact verification, ownership enrollment, durable reconciliation/audit, restart and concurrent reconciliation, drift, ambiguous/missing/revoked ownership, revoked signer/approval, altered manifest/artifact, and persisted-state disagreement. Actual v2 module evaluation was intentionally not performed; TrustedExternalPluginHost denies import before module code until API/Worker integration and independent review."
+    },
+    {
+      "id": "M05-E01-MIGRATION-UPGRADE-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16",
+      "command": "MIGRATIONS_FOLDER=<through 0073> pnpm db:migrate; insert legacy plugin and setting; pnpm db:migrate",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"legacyPluginRowsPreserved": 1, "legacySettingsPreserved": 1, "legacyUnifiedBindingsCreated": 0},
+      "notes": "Output 1:1:0; legacy rows are not silently enrolled or assigned an installation. Fresh-database application of 0074 also passed."
+    },
+    {
+      "id": "M05-E01-TYPECHECK-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugins typecheck && pnpm --filter @vibress/database typecheck && pnpm --filter @vibress/api typecheck && pnpm --filter @vibress/worker typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 4, "failures": 0}
+    },
+    {
+      "id": "M05-E01-LINT-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugins lint && pnpm --filter @vibress/database lint && pnpm --filter @vibress/api lint && pnpm exec eslint apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts apps/api/src/plugins/__tests__/trusted-release-attestation.test.ts packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"errors": 0, "warnings": 9},
+      "notes": "Nine warnings were in unrelated existing database/API files; the new and changed test files had no lint errors."
+    },
+    {
+      "id": "M05-E01-COMPATIBILITY-AND-BOUNDARIES-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:sdk-compatibility && pnpm verify:cms-compatibility && node scripts/generate-repository-inventory.mjs --write && pnpm verify:explicit-any",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"sdkFailures": 0, "cmsFailures": 0, "boundaryViolations": 0, "explicitAny": 193, "explicitAnyMaximum": 220},
+      "notes": "Repository inventory reports 71 private packages and 0 public packages; the no-publishable-package warning remains a separate distribution blocker."
+    },
+    {
+      "id": "M05-E01-TRACEABILITY-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:execution-traceability",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"totalEpics": 140, "formallyClosed": 0, "inProgress": 4, "testedPendingReview": 123, "blocked": 4},
+      "notes": "Ledger consistency only; M05-E01 remains IN_PROGRESS and the current candidate has no independent review."
+    },
+    {
+      "id": "M05-E01-PROTECTED-MIGRATIONS-95841948",
+      "candidateSha": "95841948f7b6087fbe97ba5cda695661ae70ab91",
+      "candidateTree": "c47221e35be4753d50d1d4ca27ec6217ebdaf12f",
+      "environment": "origin/main at local verification time",
+      "command": "cmp -s packages/database/migrations/0061_legacy_cms_publication_identity.sql <(git show origin/main:packages/database/migrations/0061_legacy_cms_publication_identity.sql) && cmp -s packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql <(git show origin/main:packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql)",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "Migrations 0061 and 0065 remain byte-for-byte unchanged."
+    },
+    {
+      "id": "M05-E02-ISOLATED-TESTS-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm exec vitest run --config vitest.m05-e02.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 12, "testsPassed": 187, "testsFailed": 0},
+      "evidence": "vitest.m05-e02.config.ts",
+      "notes": "Config explicitly sets globalSetup: [] and runs no database setup. Includes plugin-core, trusted plugin host/release admission, plugin service/upgrade regressions, and architecture boundary tests. No independent Agent 06 certification claimed."
+    },
+    {
+      "id": "M05-E02-CORE-DOMAIN-KERNEL-TYPECHECK-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugin-core typecheck && pnpm --filter @vibress/plugins typecheck && pnpm --filter @vibress/platform-kernel typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 3, "failures": 0}
+    },
+    {
+      "id": "M05-E02-APPLICATION-TYPECHECK-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/api typecheck && pnpm --filter @vibress/worker typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 2, "failures": 0}
+    },
+    {
+      "id": "M05-E02-LINT-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugin-core lint && pnpm --filter @vibress/plugins lint && pnpm --filter @vibress/platform-kernel lint",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"packages": 3, "failures": 0}
+    },
+    {
+      "id": "M05-E02-SDK-ARCHITECTURE-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:sdk-compatibility && pnpm verify:repository-inventory",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"failedSdkChecks": 0, "boundaryViolations": 0, "privatePackages": 71, "publicPackages": 0},
+      "notes": "Inventory warns that no package is publishable; this bounded M05-E02 result does not establish public SDK distribution."
+    },
+    {
+      "id": "M05-E02-PROTECTED-MIGRATIONS-D1A628DE",
+      "candidateSha": "d1a628ded0c9abdf0df04e8b7a174346225bc75e",
+      "candidateTree": "aaf4c00033ffc23326d85abc34930d9eb81e8882",
+      "environment": "origin/main at local verification time",
+      "command": "git diff --quiet origin/main -- packages/database/migrations/0061_legacy_cms_publication_identity.sql packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "Both protected migration files remain byte-for-byte unchanged."
+    },
+    {
+      "id": "M05-E01-RUNTIME-INTEGRATION-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 database m05_e01_disposable, isolated Redis at 127.0.0.1:56379",
+      "command": "VIBRESS_DISPOSABLE_ONLY=true DATABASE_URL=postgres://<disposable>/m05_e01_disposable REDIS_URL=redis://127.0.0.1:56379 pnpm exec vitest run --config vitest.m05-e01.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 6, "testsPassed": 62, "testsFailed": 0},
+      "evidence": "tests/integration/m05-e01-runtime.test.ts",
+      "notes": "Actual signed ESM bytes evaluated through API service and public HTTP route; BullMQ Worker event executed and re-admitted after Worker reconstruction; separate child process activated after restart. Negative coverage: byte tampering, signer/approval revocation, altered manifest, persisted-state disagreement, missing/wrong/ambiguous ownership, stale queued release. Test-only guard and disposable resources are mandatory; this does not establish production activation or independent certification."
+    },
+    {
+      "id": "M05-E01-TYPECHECK-LINT-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm --filter @vibress/plugins typecheck && pnpm --filter @vibress/database typecheck && pnpm --filter @vibress/api typecheck && pnpm --filter @vibress/worker typecheck && pnpm exec eslint apps/api/src/plugins/plugin-host.ts apps/api/src/services.ts apps/worker/src/processors/plugin-event-worker.ts packages/domains/plugins/src/application/plugins-service.ts packages/domains/plugins/src/application/trusted-external-plugin-host.ts packages/domains/plugins/src/infrastructure/unified-module-release-repository.ts tests/integration/m05-e01-runtime.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"typecheckedPackages": 4, "lintErrors": 0},
+      "notes": "The integration test was also typechecked using a temporary strict tsconfig with the repository's Vitest workspace aliases; that temporary config was removed."
+    },
+    {
+      "id": "M05-E01-CANDIDATE-VALIDATORS-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:repository-inventory && pnpm verify:execution-traceability && pnpm verify:explicit-any && pnpm verify:sdk-compatibility && pnpm verify:capability-matrix && pnpm verify:cms-compatibility",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"boundaryViolations": 0, "totalEpics": 140, "formallyClosed": 0, "explicitAny": 193, "explicitAnyMaximum": 220, "sdkErrors": 0, "capabilityErrors": 0, "cmsDimensions": 12, "cmsErrors": 0},
+      "notes": "Inventory reports 71 private packages, 0 public packages, and retains the warning that no package is publishable."
+    },
+    {
+      "id": "M05-E01-PROTECTED-MIGRATIONS-F1880ECE",
+      "candidateSha": "f1880ece7297fbd326ed19d2bb7a02a501e4bfe4",
+      "candidateTree": "f68d16db4a5838f9dd9bf4d1958618dbd07ea621",
+      "environment": "origin/main at local verification time",
+      "command": "shasum -a 256 packages/database/migrations/0061_legacy_cms_publication_identity.sql packages/database/migrations/0065_platform_visual_and_cloud_persistence.sql",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"0061Sha256": "ac89cba8e5d7a740202783e2502db76f95e3fa2eabde0916e8f9feacc7dd569f", "0065Sha256": "3b9b93fdc116ba32919bb36a1a7d74e8724885a0845aa5b2b9372de2bcea3590"},
+      "notes": "Both files compare byte-for-byte with origin/main; neither protected migration was changed."
+    },
+    {
+      "id": "M05-E01-IDENTITY-SUITE-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 m05_e01_disposable at 127.0.0.1:56381, isolated Redis 127.0.0.1:56379",
+      "command": "NODE_ENV=test VIBRESS_DISPOSABLE_ONLY=true VIBRESS_M05_E01_RUNTIME_EXECUTION=1 AG02_DISPOSABLE_PG_CONFIRMED=1 DATABASE_URL=<disposable-owner> VIBRESS_DISPOSABLE_RUNTIME_DATABASE_URL=<vibress_app> VIBRESS_DISPOSABLE_WORKER_DATABASE_URL=<vibress_worker> PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL=<read-only-verifier> REDIS_URL=redis://127.0.0.1:56379 pnpm exec vitest run --config vitest.m05-e01.config.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"files": 10, "testsPassed": 173, "testsFailed": 0},
+      "evidence": "vitest.m05-e01.config.ts",
+      "notes": "Covers existing signed-module admission/reconciliation plus API and Worker startup under production-shaped disposable settings; verifies app/worker roles are read-only on identity registries, the separate verifier is safe, missing/mismatched/unreachable identity is denied, stale API/Worker replicas fail startup, and legacy/bundled behavior remains. No production activation or independent artifact provenance is established. Disposable PostgreSQL and Redis containers were stopped after the run."
+    },
+    {
+      "id": "M05-E01-MIGRATION-VERIFIER-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0, disposable PostgreSQL 16.16 m05_e01_disposable",
+      "command": "POSTGRES_APP_PASSWORD=<disposable> POSTGRES_WORKER_PASSWORD=<disposable> POSTGRES_PLATFORM_VERIFIER_PASSWORD=<disposable> pnpm --filter @vibress/database db:migrate",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"runtimeRolesProvisioned": 2, "verifierRoleProvisionedAndAsserted": 1, "migrationsApplied": 0},
+      "notes": "Re-applied runtime-role policy and provisioned/asserted the read-only verifier after migrations were already current. The later epoch-format adjustment affects only runtime identity comparison, not this migration command."
+    },
+    {
+      "id": "M05-E01-TYPECHECK-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm typecheck",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"projects": 76, "failures": 0, "cachedTasks": 20}
+    },
+    {
+      "id": "M05-E01-LINT-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm lint && pnpm exec eslint tests/integration/m05-e01-deployment-identity.test.ts packages/domains/plugins/tests/plugins-service.test.ts packages/database/src/__tests__/runtime-role.test.ts apps/worker/src/processors/__tests__/plugin-event-worker.test.ts apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"workspaceErrors": 0, "changedTestErrors": 0, "changedTestWarnings": 1},
+      "notes": "Repository lint completed with existing warnings. The changed-test ESLint pass had one existing unused-parameter warning at packages/domains/plugins/tests/plugins-service.test.ts:66."
+    },
+    {
+      "id": "M05-E01-BUILD-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm build",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"workspaceProjects": 77, "failures": 0},
+      "notes": "Existing Vite large-chunk and config-loader warnings remain; all builds completed."
+    },
+    {
+      "id": "M05-E01-REPOSITORY-GATES-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm verify:explicit-any && pnpm verify:execution-traceability && pnpm verify:pg-security-inventory && pnpm verify:repository-inventory && pnpm verify:sdk-compatibility && pnpm verify:cms-compatibility && pnpm docs:validate-links",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "counts": {"explicitAny": 193, "explicitAnyMaximum": 220, "totalEpics": 140, "formallyClosed": 0, "pgMigrations": 74, "repositoryBoundaryViolations": 0, "sdkErrors": 0, "cmsDimensions": 12, "brokenDocLinks": 0},
+      "notes": "Repository and PostgreSQL inventory JSON were refreshed and validators passed. Inventory still reports no publishable package."
+    },
+    {
+      "id": "M05-E01-COMPOSE-CONFIG-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Docker Compose local config validation; disposable placeholder values only",
+      "command": "docker compose -f compose.prod.yml config --quiet",
+      "result": "PASS_BOUNDED",
+      "exitCode": 0,
+      "notes": "Parsed production Compose configuration only; no service was started or deployed."
+    },
+    {
+      "id": "M05-E01-AUDIT-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0",
+      "command": "pnpm audit --prod --audit-level high",
+      "result": "FAIL",
+      "exitCode": 1,
+      "counts": {"high": 1, "low": 1},
+      "notes": "Existing transitive cross-spawn high advisory (>=7.0.0 <7.1.1) via packages__security>argon2>cross-env>cross-spawn; dependency remediation was not included in this bounded change."
+    },
+    {
+      "id": "M05-E01-UNIT-COMMAND-1F72A2CD",
+      "candidateSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+      "candidateTree": "491da890cdb1c3b8b4c4e2861acac2171be98ee8",
+      "environment": "Node 24.22.3, pnpm 11.22.0; no explicit disposable DATABASE_URL selected",
+      "command": "pnpm test:unit",
+      "result": "BLOCKED_ENVIRONMENT",
+      "exitCode": 1,
+      "counts": {"testsRun": 0},
+      "notes": "Global setup failed PostgreSQL password authentication before migrations or test files ran. No successful DB connection or migration occurred; the bounded M05-E01 config passed separately."
+    },
+    {
+      "id": "CI-47741543481-5C327067",
+      "candidateSha": "5c3270672db0706201d3bfaac9509f72bdbf98fb",
+      "candidateTree": "1cbe211212cda0a2a9354ff964db7e17e9aa0280",
+      "environment": "GitHub Actions Linux; Node 24.22.3, pnpm 11.22.0; disposable PostgreSQL 16, Redis, and MinIO fixtures",
+      "command": "GitHub Actions CI run 47741543481: build, container-scan, e2e, platform-reference-e2e",
+      "result": "PASS_WITH_EXPLICIT_SKIPS",
+      "exitCode": 0,
+      "counts": {"jobsPassed": 4, "typecheckProjects": 76, "explicitAny": 193, "unitFilesPassed": 425, "unitTestsPassed": 3082, "unitFilesSkipped": 1, "unitTestsSkipped": 5, "integrationFilesPassed": 75, "integrationTestsPassed": 908, "integrationTestsSkipped": 12, "m05E01TestsPassed": 173, "m05E02TestsPassed": 189, "fullBrowserE2ETestsPassed": 225, "platformReferenceBrowserE2ETestsPassed": 9},
+      "evidence": "https://github.com/vibress/vibress/actions/runs/47741543481",
+      "notes": "Production dependency audit reported no known vulnerabilities; build and clean-tree checks passed. API/Worker High-Critical Trivy gate and Gate 5 startup/shutdown/cleanup smoke passed. Five Keycloak production-OIDC cases and 12 integration acceptance cases remain unverified and are not counted as passes. CI success is not independent certification, PITR forward-repair acceptance, Epic closure, or production authorization."
     }
+  ],
+  "independentSessions": [
+
+    {"role":"Agent 10","sessionId":"01a237d9-16ce-7657-b440-f76f5857a4ec","reviewedSha":"22c7d8bc673510f88789a23070c9b2687bfc1db7","scope":"P00 source provenance verified; final build acceptance pending"},
+    {"role":"Agent 02","sessionId":"01a237d9-16ba-70c4-a25a-6954e71167aa","reviewedSha":"22c7d8bc673510f88789a23070c9b2687bfc1db7","scope":"P01 database design review; missing physical interrupted BACKFILL and external per-operation admission identified"},
+    {"role":"Agent 04","sessionId":"01a237e5-9e39-7077-96fc-cff25d4058cb","reviewedSha":"157ed0d0e753844363e5f7baef7772889387510f","scope":"APPROVE_WITH_CONDITIONS for bounded recovery evidence only; D-02 and production recovery blocked"},
+    {"role":"Agent 05","sessionId":"01a237e5-9e4d-77fa-acbb-dfe3ffe37253","reviewedSha":"157ed0d0e753844363e5f7baef7772889387510f","scope":"Restricted operator evidence only; D-01 general READY V2 and D-03 trusted owner policy remain pending"},
+    {"role":"Agent 06","sessionId":"01a237e7-80a6-7693-b9aa-28db18a2055a","reviewedSha":"b72d38fe851fd9d78b30860136c215fbbc171661","scope":"Independent read-only source and raw log review; bounded evidence accepted, P01 certification withheld pending fixture fixes and unresolved operator recovery."},
+    {"role":"Agent 06","sessionId":"01a237e7-80a6-7693-b9aa-28db18a2055a","reviewedSha":"a014623b73ef9a1da1951f475cdce94f3873f8e2","scope":"Separate reassessment found all prior fixture findings fixed. Reviewed source and saved targeted Vitest outputs; independently executed a stubbed matrix to check exit propagation. Did not rerun Vitest or independently verify mount/network probe exit statuses. Full P01 certification withheld."},
+    {"role":"Agent 02","sessionId":"01a237f2-ae91-7034-a813-746a791c3ea0","reviewedSha":"bd67b1a7640552d5e3089239a18449f41d82ca13","scope":"Read-only design review; supports pre-mutation anchored admission, requires verified lineage to distinguish post-rewind evidence and no automatic repair.","logSha256":"8fdbe409868791c56c4aef3d4fb6e69336a384bd03a0bf69ff6a277a1e8e60cb"},
+    {"role":"Agent 05","sessionId":"01a237f2-ae7e-739f-9552-77a484aeac30","reviewedSha":"bd67b1a7640552d5e3089239a18449f41d82ca13","scope":"Read-only D-01/D-03 disposition and P02 scope; no owner-approved generic READY V2 deferral or trusted-owner decision.","logSha256":"12ddb439f4de8964ccd4699f82b1940b2147ec2d4bac7942be2178c33f1e4e7d"},
+    {"role":"Agent 06","sessionId":"01a23a44-640e-7221-a48c-77a484aeac30","reviewedSha":"699da8832a3372d973a37db8a608e30ebd36931c","verdict":"REQUEST_CHANGES","scope":"Read-only frozen source and raw outputs; found stale-approval expectation, missing ACTIVE lifecycle admission and ambiguous PITR refusal attribution. No reruns; no P01 acceptance.","logSha256":"fdc90275b0bec125f0c8f85d15145cbf1c0a07328879809a8ae87eab5e7b57a7"},
+    {"role":"Agent 06","sessionId":"01a23a4a-472e-7735-a661-e27b639005f8","reviewedSha":"9326aae67385203ad53cf2ca4f2d49af5eee7d62","reviewedTree":"df703a9c73a9c9106ee3def443f9fc4af7285aac","verdict":"REQUEST_CHANGES","scope":"Read-only exact archive and raw focused, four-file, static and three PITR .log/.exit pairs. Confirmed prior findings fixed for tested scope; withheld certification for missing authenticated executable post-rewind repair and unresolved D-01/D-03. No independent test rerun or recomputation of the supplied Git identity.","logSha256":"f2b157d3226f5b24103167ed276e09c7cde1e28a42a54bfecc01a6514a4f980e"}
   ]
 }

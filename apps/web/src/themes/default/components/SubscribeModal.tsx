@@ -7,12 +7,14 @@ interface SubscribeModalProps {
   isOpen: boolean;
   onClose: () => void;
   siteTitle: string;
+  locale?: string | undefined;
 }
 
 export function SubscribeModal({
   isOpen,
   onClose,
   siteTitle,
+  locale,
 }: SubscribeModalProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -57,7 +59,7 @@ export function SubscribeModal({
         type="button"
         className="subscribe-modal-backdrop-hit"
         onClick={onClose}
-        aria-label={t("modal.close")}
+        aria-label={t("modal.close", undefined, locale)}
         tabIndex={-1}
       />
       <div
@@ -70,7 +72,7 @@ export function SubscribeModal({
         <button
           className="subscribe-modal-close"
           onClick={onClose}
-          aria-label={t("modal.close")}
+          aria-label={t("modal.close", undefined, locale)}
           autoFocus
         >
           <svg
@@ -94,41 +96,41 @@ export function SubscribeModal({
 
         {submitted ? (
           <div className="subscribe-modal-success">
-            <h3>{t("modal.successTitle")}</h3>
-            <p>{t("modal.successBody")}</p>
+            <h3>{t("modal.successTitle", undefined, locale)}</h3>
+            <p>{t("modal.successBody", undefined, locale)}</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="subscribe-modal-form">
             <div className="subscribe-modal-field">
-              <label htmlFor="modal-name-input">{t("modal.nameLabel")}</label>
+              <label htmlFor="modal-name-input">{t("modal.nameLabel", undefined, locale)}</label>
               <input
                 id="modal-name-input"
                 type="text"
-                placeholder={t("modal.namePlaceholder")}
+                placeholder={t("modal.namePlaceholder", undefined, locale)}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
 
             <div className="subscribe-modal-field">
-              <label htmlFor="modal-email-input">{t("modal.emailLabel")}</label>
+              <label htmlFor="modal-email-input">{t("modal.emailLabel", undefined, locale)}</label>
               <input
                 id="modal-email-input"
                 type="email"
                 required
-                placeholder={t("modal.emailPlaceholder")}
+                placeholder={t("modal.emailPlaceholder", undefined, locale)}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
 
             <button type="submit" className="subscribe-modal-submit">
-              {t("modal.submit")}
+              {t("modal.submit", undefined, locale)}
             </button>
 
             <p className="subscribe-modal-footer-text">
-              {t("modal.alreadyMember")}{" "}
-              <a href="/portal/#/sign-in">{t("nav.signin")}</a>
+              {t("modal.alreadyMember", undefined, locale)}{" "}
+              <a href="/portal/#/sign-in">{t("nav.signin", undefined, locale)}</a>
             </p>
           </form>
         )}

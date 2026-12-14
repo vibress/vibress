@@ -10,11 +10,16 @@ import {
   type PlatformActionExecutorOptions,
 } from "@vibress/tenancy";
 import { tracedProcessor } from "./trace-helper";
+import type { RollingUpgradeCompatibilityGuard } from "./rolling-upgrade-guard";
 
 export interface PlatformActionWorkerOptions
   extends PlatformActionExecutorOptions {
   /** BullMQ consumers in this process. Receipts remain the cross-process guard. */
   readonly concurrency?: number;
+  /** Optional worker recovery fence checked before executing each job. */
+  readonly assertWorkerFence?: () => Promise<void>;
+  /** Optional rolling-upgrade compatibility & 0080 rollout-window guard. */
+  readonly rollingUpgradeGuard?: RollingUpgradeCompatibilityGuard;
 }
 
 /**
@@ -41,6 +46,16 @@ export class PlatformActionWorker {
     this.worker = new Worker<PlatformActionQueueJob>(
       QUEUE_NAMES.PLATFORM_ACTIONS,
       tracedProcessor("worker.job.platform-action", async (job) => {
+        if (this.options.assertWorkerFence) {
+          await this.options.assertWorkerFence();
+        }
+        if (this.options.rollingUpgradeGuard) {
+          await this.options.rollingUpgradeGuard.assertDeploymentWindowValid();
+          const rawVersion = (job.data as { contractVersion?: unknown } | undefined)?.contractVersion;
+          if (typeof rawVersion === "number") {
+            this.options.rollingUpgradeGuard.assertJobVersionCompatible(rawVersion);
+          }
+        }
         await executePlatformActionJob(job.data, this.options);
       }),
       {

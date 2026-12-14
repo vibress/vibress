@@ -122,4 +122,33 @@ describe("Webhooks Multi-Publication Isolation", () => {
     expect(betaActive.map((e) => e.id)).toContain(betaEpId);
     expect(betaActive.map((e) => e.id)).not.toContain(alphaEpId);
   });
+
+  it("does not mutate a delivery when queued ownership does not match its endpoint", async () => {
+    const endpoint = await repo.findEndpointById(alphaEpId, "pub_alpha");
+    if (!endpoint) throw new Error("Alpha webhook endpoint was not created");
+
+    await repo.updateEndpoint(alphaEpId, { enabled: false }, "pub_alpha");
+    try {
+      const delivery = await repo.createDelivery({
+        endpointId: alphaEpId,
+        eventId: `ownership-${runSuffix}-${Date.now()}`,
+        eventType: "post.published",
+        payloadHash: "ownership-test",
+      });
+
+      await expect(
+        service.deliver(delivery.id, alphaEpId, "pub_beta"),
+      ).rejects.toMatchObject({ code: "DELIVERY_NOT_FOUND" });
+      await expect(repo.findDeliveryById(delivery.id)).resolves.toMatchObject({
+        status: "pending",
+        attemptCount: 0,
+      });
+    } finally {
+      await repo.updateEndpoint(
+        alphaEpId,
+        { enabled: endpoint.enabled },
+        "pub_alpha",
+      );
+    }
+  });
 });

@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 
 const SHA_RE = /^[0-9a-f]{40}$/;
 const SEMVER_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const CORE_RC_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.[1-9]\d*$/;
+const RELEASE_CHANNELS = new Set(['ga', 'core-rc']);
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 const COMPONENTS = ['api', 'worker', 'web', 'admin', 'portal', 'gateway'];
 const ARCHITECTURES = ['amd64', 'arm64'];
@@ -22,16 +24,30 @@ export function verifyPublishAdmission({
   approvedSha,
   environmentSha,
   publishEnabled,
+  rcPublishEnabled,
+  releaseChannel = 'ga',
   releaseTag,
   packageVersion,
   dryRun = false,
 }) {
   requireCondition(repository === 'vibress/vibress', 'unexpected repository');
-  requireCondition(ref === 'refs/heads/main' || ref === `refs/tags/${releaseTag}`, 'invalid ref context');
+  requireCondition(RELEASE_CHANNELS.has(releaseChannel), `invalid releaseChannel: ${releaseChannel}`);
+  const isCoreRc = releaseChannel === 'core-rc';
+  const allowedRefs = isCoreRc
+    ? ['refs/heads/main', 'refs/heads/readiness/production-go', `refs/tags/${releaseTag}`]
+    : ['refs/heads/main', `refs/tags/${releaseTag}`];
+  requireCondition(allowedRefs.includes(ref), 'invalid ref context');
   requireCondition(SHA_RE.test(githubSha ?? ''), 'invalid githubSha');
   requireCondition(SHA_RE.test(expectedSha ?? ''), 'invalid expectedSha');
   requireCondition(githubSha === expectedSha, 'githubSha != expectedSha');
   requireCondition(SEMVER_TAG_RE.test(releaseTag ?? ''), 'invalid semver releaseTag');
+
+  if (isCoreRc) {
+    requireCondition(
+      CORE_RC_TAG_RE.test(releaseTag ?? ''),
+      `core-rc channel requires a prerelease -rc.N tag (got ${releaseTag})`,
+    );
+  }
 
   if (packageVersion !== undefined) {
     requireCondition(releaseTag.slice(1) === packageVersion, `releaseTag ${releaseTag} does not match package.json version ${packageVersion}`);
@@ -39,7 +55,11 @@ export function verifyPublishAdmission({
 
   if (!dryRun) {
     requireCondition(refProtected === 'true', 'unprotected ref cannot publish');
-    requireCondition(publishEnabled === 'true', 'GHCR_PUBLISH_ENABLED is not true');
+    if (isCoreRc) {
+      requireCondition(rcPublishEnabled === 'true', 'GHCR_CORE_RC_PUBLISH_ENABLED is not true');
+    } else {
+      requireCondition(publishEnabled === 'true', 'GHCR_PUBLISH_ENABLED is not true');
+    }
     requireCondition(SHA_RE.test(approvedSha ?? ''), 'invalid GHCR_APPROVED_SHA');
     requireCondition(SHA_RE.test(environmentSha ?? ''), 'invalid GHCR_ENVIRONMENT_APPROVED_SHA');
     requireCondition(approvedSha === githubSha, 'GHCR_APPROVED_SHA mismatch');
@@ -49,11 +69,13 @@ export function verifyPublishAdmission({
   const isPrerelease = releaseTag.includes('-');
   return {
     schemaVersion: 1,
-    mode: dryRun ? 'rehearsal' : 'production',
+    mode: dryRun ? 'rehearsal' : isCoreRc ? 'core-rc' : 'production',
+    releaseChannel,
+    requiredGateScope: isCoreRc ? '1_core_cms_framework_ga_m00_m08' : '4_complete_universal_platform_m00_m12',
     repository,
     revision: githubSha,
     releaseTag,
-    updateLatestTag: !isPrerelease && !dryRun,
+    updateLatestTag: !isPrerelease && !isCoreRc && !dryRun,
     components: COMPONENTS,
     architectures: ARCHITECTURES,
   };
@@ -125,6 +147,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       approvedSha: process.env.APPROVED_SHA,
       environmentSha: process.env.ENVIRONMENT_SHA,
       publishEnabled: process.env.GHCR_PUBLISH_ENABLED,
+      rcPublishEnabled: process.env.GHCR_CORE_RC_PUBLISH_ENABLED,
+      releaseChannel: process.env.RELEASE_CHANNEL || 'ga',
       releaseTag: process.env.RELEASE_TAG,
       packageVersion: pkgVersion,
       dryRun: process.env.DRY_RUN === 'true',

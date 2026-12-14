@@ -4,7 +4,7 @@ import { constants } from "node:fs";
 import { z } from "zod";
 import path from "node:path";
 import { parseTrustedPluginLockfile } from "./trusted-external-plugin-host";
-import { readTrustedPluginLockfile } from "./trusted-release-attestation";
+import { readTrustedPluginLockfileWithVerification } from "./trusted-release-attestation";
 import { checkOperatorPluginMigrationPlan } from "./operator-migration-plan-preflight";
 
 const MAX_LOCKFILE_BYTES = 128 * 1024;
@@ -32,9 +32,9 @@ export interface VerifiedExternalRelease {
 
 /** Before enabling a newly deployed release, verify every final byte on
  * this replica. No import/activate/eval occurs during this preflight. */
-export async function verifyTrustedPluginRelease(
+export async function verifyTrustedPluginReleaseSnapshot(
   lockfilePath: string,
-): Promise<readonly VerifiedExternalRelease[]> {
+): Promise<{ readonly signedLockfileSha256: string; readonly releases: readonly VerifiedExternalRelease[] }> {
   // Preserve the existing operator CLI error contract while the shared reader
   // independently rechecks bytes, signature, and size before admission.
   if (!path.isAbsolute(lockfilePath)) throw new Error("INVALID_LOCKFILE_PATH");
@@ -42,8 +42,13 @@ export async function verifyTrustedPluginRelease(
   if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_LOCKFILE_BYTES) {
     throw new Error("INVALID_LOCKFILE");
   }
-  const input = await readTrustedPluginLockfile(lockfilePath);
-  const admitted = parseTrustedPluginLockfile(input);
+  const { lockfile, lockfileSha256, signatureVerified } =
+    await readTrustedPluginLockfileWithVerification(lockfilePath);
+  const admitted = parseTrustedPluginLockfile(lockfile);
+  if ([...admitted.values()].some((plugin) => plugin.unifiedManifest !== undefined) &&
+      !signatureVerified) {
+    throw new Error("UNIFIED_MODULE_SIGNATURE_REQUIRED");
+  }
   const root = await realpath(path.dirname(lockfilePath));
 
   async function verifyFile(
@@ -131,5 +136,11 @@ export async function verifyTrustedPluginRelease(
       adminViewCount: approved.adminUiAssets.length,
     });
   }
-  return result;
+  return { signedLockfileSha256: lockfileSha256, releases: result };
+}
+
+export async function verifyTrustedPluginRelease(
+  lockfilePath: string,
+): Promise<readonly VerifiedExternalRelease[]> {
+  return (await verifyTrustedPluginReleaseSnapshot(lockfilePath)).releases;
 }

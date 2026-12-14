@@ -3,15 +3,15 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "7bd5de37ffa0d34483803a5f4e4495e2c44081870422823cbfaa1382193d4959"
+      "sha256": "a49b729c481decfba1795c4586749c08f6dad5b40fcf6a903705ac02d37c4333"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
-      "sha256": "eb22ac8cbf1cb6d95754edf7440fb1922de17f6ea3ccec330407e19efd895dfe"
+      "sha256": "03d9bcd8773ef38c18fed03a55eb04d3078df8315e7e8de5c0ed8217e68ca376"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
-      "sha256": "0116b3b956ad17651cc57e5230d3d60f8802f79c463e41d31c4d8d4222d14755"
+      "sha256": "a5050316fba55e2ddf83297c0440ca96e1dfa94b34e9f122f2c1f59f4ff3626a"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/BRANCH-CONSOLIDATION-INVENTORY-2026-11-21.md",
@@ -255,7 +255,7 @@
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-      "sha256": "8cae7921851026c2aa5514638a44c70d3578af4b89b777e9b9aa3081bce98813"
+      "sha256": "bc4fec9bebba2e20a1e30016acc72f9fc6bcad7a5a66a75d77015d3ae5622cf7"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
@@ -285,12 +285,12 @@
   "testSuites": [
     {
       "path": "scripts/__tests__/execution-traceability.test.mjs",
-      "sha256": "2b0ef0e6c2175d7440fa72b687b2c91cdc99a9d0f9af407e6b7f070ddf39cf5a",
+      "sha256": "6f4d2bca551a63970aa359fb41fe22a0a478de749ac7e6458983c77e24d77b28",
       "negativeCases": true
     },
     {
       "path": "scripts/__tests__/repository-inventory.test.mjs",
-      "sha256": "b6d2ec8d3a311a47f799b0edbf50c1ded665730c14353f506b5a89504c472d5c",
+      "sha256": "726296aa4e3ebe882e6358803ca3838ac3943e1fc445e6c3a25e06d0bd0edec8",
       "negativeCases": false
     },
     {
@@ -315,14 +315,16 @@
     },
     {
       "path": "scripts/__tests__/m00-completion.test.mjs",
-      "sha256": "c4217bf4601626e4c522792e9e9f1d711c74e2292f9d1c5a3a9cb9e9db3dca44",
+      "sha256": "f83cea43fe47df8bc79b07acca18e2701d40751632ef67afbc697560765154bf",
       "negativeCases": true
     }
   ],
   "attribution": {
     "implementationShas": [
+      "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
       "2d61baccaff98f77e37c6563b7576a3ae120e087",
       "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
+      "393b2000ad2e79e77f66cb2468f097b22f3934ee",
       "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
       "5c79f9bb23797f37f3432ae6bf4cf3740dd886c2",
       "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -336,14 +338,20 @@
       "https://github.com/AbdullahZaher/vibress/actions/runs/44932901108",
       "https://github.com/AbdullahZaher/vibress/actions/runs/44935360022",
       "https://github.com/AbdullahZaher/vibress/actions/runs/44939544401",
-      "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
+      "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200",
+      "https://github.com/vibress/vibress/actions/runs/48963545725"
     ],
     "referencedSourcePaths": [
       "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx",
+      "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
+      "apps/api/src/plugins/plugin-host.ts",
       "apps/api/src/routes/admin-billing.ts",
       "apps/api/src/routes/platform-mcp.ts",
+      "apps/api/src/services.ts",
       "apps/platform-reference/",
+      "apps/worker/src/processors/plugin-event-worker.ts",
       "docs/DEVELOPER-QUICKSTART-AND-UPGRADE.md",
+      "docs/platform-roadmap/execution/PLATFORM-BOOT-REGISTRY-RUNBOOK.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/CMS-STUDIO-COMPATIBILITY-MANIFEST.json",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/COMPATIBILITY-AND-UPGRADE-REPORT.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
@@ -433,16 +441,37 @@
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-M00-M02.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE1-WAVE2-INTEGRATION-REPORT.md",
       "examples/external-crm-consumer/src/app.ts",
+      "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
+      "packages/database/migrations/0078_platform_worker_effect_receipts_retention_rls.sql",
       "packages/database/src",
+      "packages/database/src/__tests__/runtime-role.test.ts",
+      "packages/database/src/platform-deployment-verification.ts",
+      "packages/database/src/platform-deployment-verifier.ts",
+      "packages/database/src/runtime-role.ts",
+      "packages/database/src/schema/platform-unified-plugin-releases.ts",
       "packages/domains/auth/src/__tests__/mfa-sso.test.ts",
       "packages/domains/auth/src/__tests__/sso-identity.test.ts",
+      "packages/domains/plugins/package.json",
+      "packages/domains/plugins/src/application/operator-release-preflight.ts",
+      "packages/domains/plugins/src/application/plugins-service.ts",
+      "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+      "packages/domains/plugins/src/application/trusted-release-attestation.ts",
+      "packages/domains/plugins/src/application/unified-module-admission.ts",
+      "packages/domains/plugins/src/application/unified-module-deployment.ts",
+      "packages/domains/plugins/src/application/unified-module-installation.ts",
       "packages/domains/plugins/src/infrastructure/drizzle-plugin-upgrade-plans.ts",
+      "packages/domains/plugins/src/infrastructure/unified-module-release-repository.ts",
+      "packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
       "packages/observability/src/__tests__/latency-benchmark.test.ts",
       "packages/observability/src/__tests__/representative-load-benchmark.test.ts",
       "packages/platform-kernel/src/agent-eval-harness.ts",
       "packages/platform-kernel/src/agent-platform.ts",
       "packages/platform-kernel/src/cloud-deployment.ts",
       "packages/platform-kernel/src/enterprise-adapter.ts",
+      "packages/platform-kernel/src/index.ts",
+      "packages/platform-kernel/src/version.ts",
+      "packages/plugin-core/src/module-lifecycle.ts",
+      "packages/plugin-core/src/unified-module.ts",
       "packages/plugin-sdk/src/app-platform-sdk.ts",
       "packages/plugin-sdk/src/cli.ts",
       "packages/plugin-sdk/src/index.ts",
@@ -452,6 +481,7 @@
       "packages/tenancy/src/__tests__/lifecycle.test.ts",
       "packages/tenancy/src/index.ts",
       "packages/tenancy/src/lifecycle.ts",
+      "pnpm-lock.yaml",
       "scripts/__tests__/crm-adopter-dx.test.mjs",
       "scripts/__tests__/execution-traceability.test.mjs",
       "scripts/__tests__/external-consumer-proof.test.mjs",
@@ -485,11 +515,16 @@
       "tests/architecture/m00-boundary-contract.test.ts",
       "tests/e2e-platform/reference-app.spec.ts",
       "tests/fixtures/cms-studio/fixture-pack.ts",
+      "tests/integration/c01-legacy-cms-publication-identity.test.ts",
       "tests/integration/documentation-truth.test.ts",
       "tests/integration/dr-e2e-recovery-drill.test.ts",
       "tests/integration/full-installation-dr.test.ts",
       "tests/integration/m02-atomic-worker-receipts.test.ts",
       "tests/integration/m02-platform-action-worker.test.ts",
+      "tests/integration/m03-normative-infrastructure.test.ts",
+      "tests/integration/m05-e01-deployment-identity.test.ts",
+      "tests/integration/m05-e01-runtime.test.ts",
+      "tests/integration/m07-external-crm-e2e.test.ts",
       "tests/integration/m08-production-staging-closure.test.ts",
       "tests/integration/m09-m11-runtime-closure.test.ts",
       "tests/integration/m10-m12-runtime.test.ts",
@@ -498,7 +533,9 @@
       "tests/integration/platform-reference-app.test.ts",
       "tests/integration/platform-schema-migration-fault-injection.test.ts",
       "tests/integration/platform-tenant-isolation.test.ts",
-      "tests/integration/plugin-upgrade-plans-schema.test.ts"
+      "tests/integration/platform-view-surface.test.ts",
+      "tests/integration/plugin-upgrade-plans-schema.test.ts",
+      "vitest.m05-e02.config.ts"
     ]
   },
   "explicitSkips": [],

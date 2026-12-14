@@ -47,6 +47,8 @@ export interface OperatorTrustedReleaseSummary {
 export interface PluginHost {
   /** Optional release identity checked again immediately before ESM evaluation. */
   loadModule(plugin: Plugin, expectedReleaseKey?: string): Promise<PluginModule | null>;
+  /** Recheck v2 durable admission immediately before an exported handler runs. */
+  verifyExecutionAdmission?(plugin: Plugin, module: PluginModule): Promise<void>;
   requiresPublicationEnablement?(plugin: Plugin): boolean;
   getOperatorManifests?(): Promise<PluginManifest[]>;
   /** Operator-owned approval metadata; never accepted from an HTTP caller. */
@@ -120,6 +122,20 @@ export class PluginsService {
     }
   }
 
+  private async verifyExecutionAdmission(
+    plugin: Plugin,
+    module: PluginModule,
+  ): Promise<void> {
+    if (this.host.verifyExecutionAdmission) {
+      await this.host.verifyExecutionAdmission(plugin, module);
+    } else if (this.host.requiresPublicationEnablement?.(plugin)) {
+      throw new PluginDomainError(
+        "UNIFIED_MODULE_RECONCILIATION_REQUIRED",
+        "External plugin execution requires a host admission verifier",
+      );
+    }
+  }
+
   private async activationKey(plugin: Plugin): Promise<string> {
     const isExternal = this.host.requiresPublicationEnablement?.(plugin) === true;
     const fingerprints = isExternal
@@ -186,6 +202,7 @@ export class PluginsService {
     let pending = this.initializedHere.get(key);
     if (!pending) {
       pending = Promise.resolve().then(async () => {
+        await this.verifyExecutionAdmission(plugin, module);
         await module.activate(await this.activationContext(plugin));
         this.activeInstances.set(key, { plugin, module });
       });
@@ -391,6 +408,7 @@ export class PluginsService {
           "Plugin entrypoint does not export an activate function",
         );
       }
+      await this.verifyExecutionAdmission(claimed, module);
       await module.activate(await this.activationContext(claimed));
       this.initializedHere.set(key, Promise.resolve());
       this.activeInstances.set(key, { plugin: claimed, module });
@@ -490,6 +508,7 @@ export class PluginsService {
     await this.requirePublicationEnabled(latest, publicationId);
     // Legacy v1 executeHook keeps passing the literal hook name. Named events
     // should be delivered through dispatchEvent(), never parsed from payload.
+    await this.verifyExecutionAdmission(plugin, module);
     await module.onEvent(hookName, payload);
     return { executed: true } as unknown as T;
   }
@@ -569,6 +588,7 @@ export class PluginsService {
       );
     }
     await this.requirePublicationEnabled(latest, publicationId);
+    await this.verifyExecutionAdmission(latest, module);
     await module.onEvent(eventName, payload, context);
   }
 
@@ -760,7 +780,11 @@ export class PluginsService {
         "PLUGIN_ACTIVE", "Finish or recover the plugin lifecycle before uninstalling it",
       );
     }
-    await this.pluginRepo.delete(id);
+    if (await this.pluginRepo.hasUnifiedInstallation?.(id)) {
+      await this.pluginRepo.retireUnifiedInstallation?.(id, actorId);
+    } else {
+      await this.pluginRepo.delete(id);
+    }
     domainEvents.emit("plugin.unregistered", { pluginId: id, actorId });
   }
 
@@ -1070,6 +1094,7 @@ export class PluginsService {
         !this.host.requiresPublicationEnablement?.(plugin) ||
         !plugin.capabilities.includes(capability)) return false;
     await this.requirePublicationEnabled(plugin, publicationId);
+    await this.verifyExecutionAdmission(plugin, module);
     await this.ensureInitializedHere(plugin, module);
     const latest = await this.pluginRepo.findById(plugin.id);
     if (!latest || latest.status !== "active" ||

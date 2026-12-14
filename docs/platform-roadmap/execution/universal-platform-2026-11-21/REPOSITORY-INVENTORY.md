@@ -13,10 +13,10 @@
 
 - Applications: 6
 - Packages: 72
-- Private packages: 72
-- Packages with a build script: 41
-- Migrations: 68 (journal 68, latest 0068_media_upload_intents)
-- Migration digest: `bf738bbf6faf9efee172981a6e70eaf94ed2a9d6bb82a1b78e721e4fbccbd0d1`
+- Private packages: 71
+- Packages with a build script: 42
+- Migrations: 79 (journal 79, latest 0081_tenant_offboarding_journal)
+- Migration digest: `7c5f8340aafb5b2cb1c667cffa280ac052c906e1f3736802585a005f81a14580`
 - Boundary violations: 0
 - Database roles: vibress_platform_app, vibress_platform_reader, vibress_platform_verifier
 - Epic ledger: 140 Epics, 0 formally closed
@@ -36,16 +36,16 @@
 | @vibress/api-contracts | typescript-source | 22 |
 | @vibress/cache | typescript-source | 6 |
 | @vibress/config | typescript-source | 9 |
-| @vibress/database | typescript-source | 17 |
+| @vibress/database | typescript-source | 25 |
 | @vibress/events | typescript-source | 10 |
 | @vibress/i18n | typescript-source | 12 |
 | @vibress/observability | typescript-source | 19 |
-| @vibress/platform-kernel | typescript-source | 12 |
+| @vibress/platform-kernel | typescript-source | 13 |
 | @vibress/plugin-core | typescript-source | 12 |
 | @vibress/plugin-sdk | declared-entry | 42 |
 | @vibress/queue | typescript-source | 16 |
 | @vibress/schema-engine | typescript-source | 10 |
-| @vibress/security | typescript-source | 6 |
+| @vibress/security | typescript-source | 12 |
 | @vibress/storage-core | typescript-source | 6 |
 | @vibress/storage-s3 | typescript-source | 3 |
 | @vibress/studio-cards | declared-entry | 45 |
@@ -60,7 +60,7 @@
 | @vibress/studio-testing | declared-entry | 3 |
 | @vibress/studio-transforms | declared-entry | 1 |
 | @vibress/studio-utils | declared-entry | 8 |
-| @vibress/tenancy | typescript-source | 10 |
+| @vibress/tenancy | typescript-source | 11 |
 | @vibress/testing | typescript-source | 7 |
 | @vibress/theme-core | typescript-source | 6 |
 | @vibress/themes-registry | typescript-source | 14 |
@@ -86,7 +86,7 @@
 | @vibress/pages | typescript-source | 4 |
 | @vibress/permissions | typescript-source | 4 |
 | @vibress/plans | typescript-source | 4 |
-| @vibress/plugins | typescript-source | 43 |
+| @vibress/plugins | typescript-source | 48 |
 | @vibress/posts | typescript-source | 5 |
 | @vibress/products | typescript-source | 4 |
 | @vibress/recommendations | typescript-source | 4 |
@@ -106,7 +106,7 @@
 
 ## Worker surfaces
 
-- Processors: 12
+- Processors: 13
 - Queues: 1
 
 ## Reference application

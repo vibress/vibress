@@ -1,5 +1,7 @@
-import type { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import type { Pool, PoolClient } from "pg";
 import {
+  WorkflowExecutionError,
   runDurableWorkflow,
   type InboxStore,
   type ScopedEventIdentity,
@@ -7,36 +9,229 @@ import {
   type WorkflowStep,
 } from "./durable-workflow";
 
+export interface ScopedStoreContext {
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly tenantId: string;
+}
+
+async function withScopedClient<T>(
+  pool: Pool,
+  scope: ScopedStoreContext,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `SELECT set_config('vibress.installation_id', $1, true),
+              set_config('vibress.application_id', $2, true),
+              set_config('vibress.tenant_id', $3, true)`,
+      [scope.installationId, scope.applicationId, scope.tenantId],
+    );
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export interface PgInboxStoreOptions {
+  readonly leaseOwner?: string;
+  readonly leaseMs?: number;
+  readonly maxAttempts?: number;
+}
+
 /**
  * M06 — PostgreSQL-backed transactional inbox deduplication store
- * using platform_inbox_events.
+ * using platform_inbox_events with RLS scoping, lease reclaim on handler
+ * crash, and poison-event quarantine to platform_event_dead_letters.
  */
 export class PgInboxStore implements InboxStore {
-  constructor(private readonly pool: Pool) {}
+  private readonly leaseOwner: string;
+  private readonly leaseMs: number;
+  private readonly maxAttempts: number;
+
+  constructor(
+    private readonly pool: Pool,
+    options: PgInboxStoreOptions = {},
+  ) {
+    this.leaseOwner = options.leaseOwner ?? `inbox-${process.pid}`;
+    this.leaseMs = options.leaseMs ?? 30_000;
+    this.maxAttempts = options.maxAttempts ?? 5;
+  }
 
   async claim(identity: ScopedEventIdentity): Promise<"claimed" | "duplicate"> {
-    const res = await this.pool.query<{ event_id: string }>(
+    return withScopedClient(this.pool, identity, async (client) => {
+      const res = await client.query<{ event_id: string }>(
+        `INSERT INTO platform_inbox_events
+           (installation_id, application_id, tenant_id, event_id, schema_version,
+            status, attempt_count, lease_owner, lease_until)
+         VALUES ($1, $2, $3, $4, $5, 'processing', 1, $6, now() + ($7 * interval '1 millisecond'))
+         ON CONFLICT (installation_id, application_id, tenant_id, event_id)
+         DO UPDATE
+           SET status = 'processing',
+               attempt_count = platform_inbox_events.attempt_count + 1,
+               lease_owner = EXCLUDED.lease_owner,
+               lease_until = EXCLUDED.lease_until,
+               last_error = NULL
+         WHERE platform_inbox_events.status = 'processing'
+           AND (platform_inbox_events.lease_until IS NULL OR platform_inbox_events.lease_until <= now())
+         RETURNING event_id`,
+        [
+          identity.installationId,
+          identity.applicationId,
+          identity.tenantId,
+          identity.eventId,
+          identity.schemaVersion,
+          this.leaseOwner,
+          this.leaseMs,
+        ],
+      );
+      return res.rows.length === 1 ? "claimed" : "duplicate";
+    });
+  }
+
+  async complete(identity: ScopedEventIdentity): Promise<void> {
+    await withScopedClient(this.pool, identity, async (client) => {
+      await client.query(
+        `UPDATE platform_inbox_events
+            SET status = 'processed',
+                lease_until = NULL,
+                last_error = NULL
+          WHERE installation_id = $1
+            AND application_id = $2
+            AND tenant_id = $3
+            AND event_id = $4`,
+        [
+          identity.installationId,
+          identity.applicationId,
+          identity.tenantId,
+          identity.eventId,
+        ],
+      );
+    });
+  }
+
+  async fail(
+    identity: ScopedEventIdentity,
+    errorMessage: string,
+  ): Promise<"retryable" | "quarantined"> {
+    return withScopedClient(this.pool, identity, async (client) => {
+      const updated = await client.query<{ attempt_count: number }>(
+        `UPDATE platform_inbox_events
+            SET last_error = $5,
+                lease_until = NULL
+          WHERE installation_id = $1
+            AND application_id = $2
+            AND tenant_id = $3
+            AND event_id = $4
+          RETURNING attempt_count`,
+        [
+          identity.installationId,
+          identity.applicationId,
+          identity.tenantId,
+          identity.eventId,
+          errorMessage,
+        ],
+      );
+      const attempts = updated.rows[0]?.attempt_count ?? 1;
+      if (attempts >= this.maxAttempts) {
+        await this.quarantineWithClient(
+          client,
+          identity,
+          "STEP_FAILED",
+          errorMessage,
+          attempts,
+        );
+        return "quarantined";
+      }
+      return "retryable";
+    });
+  }
+
+  async quarantine(
+    identity: ScopedEventIdentity,
+    failureCode: string,
+    errorMessage: string,
+  ): Promise<void> {
+    await withScopedClient(this.pool, identity, async (client) => {
+      await this.quarantineWithClient(client, identity, failureCode, errorMessage, 1);
+    });
+  }
+
+  private async quarantineWithClient(
+    client: PoolClient,
+    identity: ScopedEventIdentity,
+    failureCode: string,
+    errorMessage: string,
+    attemptCount: number,
+  ): Promise<void> {
+    await client.query(
       `INSERT INTO platform_inbox_events
-         (installation_id, application_id, tenant_id, event_id, schema_version)
-       VALUES ($1, $2, $3, $4, $5)
+         (installation_id, application_id, tenant_id, event_id, schema_version,
+          status, attempt_count, last_error, quarantined_at)
+       VALUES ($1, $2, $3, $4, $5, 'dead_letter', $6, $7, now())
        ON CONFLICT (installation_id, application_id, tenant_id, event_id)
-       DO NOTHING
-       RETURNING event_id`,
+       DO UPDATE
+         SET status = 'dead_letter',
+             last_error = EXCLUDED.last_error,
+             quarantined_at = now(),
+             lease_until = NULL`,
       [
         identity.installationId,
         identity.applicationId,
         identity.tenantId,
         identity.eventId,
         identity.schemaVersion,
+        attemptCount,
+        errorMessage,
       ],
     );
-    return res.rows.length === 1 ? "claimed" : "duplicate";
+
+    await client.query(
+      `INSERT INTO platform_event_dead_letters
+         (id, source_kind, installation_id, application_id, tenant_id,
+          event_id, event_type, schema_version, envelope_json,
+          failure_code, error_message, attempt_count)
+       VALUES ($1, 'inbox', $2, $3, $4, $5, 'platform.inbox.event', $6, $7::jsonb, $8, $9, $10)
+       ON CONFLICT (source_kind, installation_id, application_id, tenant_id, event_id)
+       DO UPDATE
+         SET failure_code = EXCLUDED.failure_code,
+             error_message = EXCLUDED.error_message,
+             attempt_count = GREATEST(platform_event_dead_letters.attempt_count, EXCLUDED.attempt_count),
+             quarantined_at = now()`,
+      [
+        randomUUID(),
+        identity.installationId,
+        identity.applicationId,
+        identity.tenantId,
+        identity.eventId,
+        identity.schemaVersion,
+        JSON.stringify(identity),
+        failureCode,
+        errorMessage,
+        attemptCount,
+      ],
+    );
   }
 }
 
+export interface PersistedWorkflowOptions {
+  readonly leaseOwner?: string;
+  readonly leaseMs?: number;
+  readonly expectedFenceEpoch?: number;
+  readonly assertWorkerFence?: () => Promise<void>;
+}
+
 /**
- * M06 — PostgreSQL-persisted durable workflow runner with checkpoint recovery
- * across process restarts and compensation on failure.
+ * M06 — PostgreSQL-persisted durable workflow runner with RLS scoping,
+ * lease + fence_epoch fencing, checkpoint recovery across process restarts,
+ * and compensation/replay support on failure.
  */
 export async function runPersistedWorkflow<TState>(
   pool: Pool,
@@ -49,81 +244,294 @@ export async function runPersistedWorkflow<TState>(
   },
   initialState: TState,
   steps: readonly WorkflowStep<TState>[],
+  options: PersistedWorkflowOptions = {},
 ): Promise<WorkflowRunResult<TState>> {
-  const existing = await pool.query<{
-    completed_steps: string[];
-    state_json: TState;
-  }>(
-    `SELECT completed_steps, state_json
-       FROM platform_workflow_runs
-      WHERE id = $1 AND installation_id = $2 AND application_id = $3 AND tenant_id = $4`,
-    [identity.runId, identity.installationId, identity.applicationId, identity.tenantId],
-  );
-  const checkpointed = new Set<string>(existing.rows[0]?.completed_steps ?? []);
-  const startState = existing.rows[0]?.state_json ?? initialState;
+  const leaseOwner = options.leaseOwner ?? `workflow-${process.pid}`;
+  const leaseMs = options.leaseMs ?? 30_000;
 
-  const instrumentedSteps: WorkflowStep<TState>[] = steps.map((step) => ({
-    id: step.id,
-    ...(step.compensate ? { compensate: step.compensate } : {}),
-    run: async (s) => {
-      const next = await step.run(s);
-      checkpointed.add(step.id);
-      await pool.query(
-        `INSERT INTO platform_workflow_runs
-           (id, installation_id, application_id, tenant_id, workflow_name, status, state_json, completed_steps)
-         VALUES ($1, $2, $3, $4, $5, 'RUNNING', $6::jsonb, $7::jsonb)
-         ON CONFLICT (id) DO UPDATE
-           SET state_json = EXCLUDED.state_json,
-               completed_steps = EXCLUDED.completed_steps,
-               updated_at = now()
-         WHERE platform_workflow_runs.installation_id = EXCLUDED.installation_id
-           AND platform_workflow_runs.application_id = EXCLUDED.application_id
-           AND platform_workflow_runs.tenant_id = EXCLUDED.tenant_id`,
+  const acquired = await withScopedClient(pool, identity, async (client) => {
+    const existing = await client.query<{
+      status: string;
+      completed_steps: string[];
+      state_json: TState;
+      fence_epoch: number;
+      lease_owner: string | null;
+      lease_active: boolean;
+    }>(
+      `SELECT status,
+              completed_steps,
+              state_json,
+              fence_epoch,
+              lease_owner,
+              (lease_until IS NOT NULL AND lease_until > now()) AS lease_active
+         FROM platform_workflow_runs
+        WHERE id = $1
+          AND installation_id = $2
+          AND application_id = $3
+          AND tenant_id = $4
+        FOR UPDATE`,
+      [identity.runId, identity.installationId, identity.applicationId, identity.tenantId],
+    );
+
+    const row = existing.rows[0];
+    if (row) {
+      if (
+        options.expectedFenceEpoch !== undefined &&
+        row.fence_epoch !== options.expectedFenceEpoch
+      ) {
+        throw new WorkflowExecutionError(
+          "WORKFLOW_FENCE_LOST",
+          `workflow ${identity.runId} fence_epoch ${row.fence_epoch} != expected ${options.expectedFenceEpoch}`,
+        );
+      }
+      if (row.lease_active && row.lease_owner && row.lease_owner !== leaseOwner) {
+        throw new WorkflowExecutionError(
+          "WORKFLOW_FENCE_LOST",
+          `workflow ${identity.runId} lease held by ${row.lease_owner}`,
+        );
+      }
+
+      const resetForReplay = row.status === "COMPENSATED";
+      const nextEpoch = row.fence_epoch + 1;
+      const nextCompleted = resetForReplay ? [] : row.completed_steps;
+      const nextState = resetForReplay ? initialState : row.state_json;
+
+      await client.query(
+        `UPDATE platform_workflow_runs
+            SET status = 'RUNNING',
+                state_json = $5::jsonb,
+                completed_steps = $6::jsonb,
+                failed_step = NULL,
+                error_message = NULL,
+                fence_epoch = $7,
+                lease_owner = $8,
+                lease_until = now() + ($9 * interval '1 millisecond'),
+                attempt_count = attempt_count + 1,
+                updated_at = now()
+          WHERE id = $1
+            AND installation_id = $2
+            AND application_id = $3
+            AND tenant_id = $4`,
         [
           identity.runId,
           identity.installationId,
           identity.applicationId,
           identity.tenantId,
-          identity.workflowName,
-          JSON.stringify(next),
-          JSON.stringify([...checkpointed]),
+          JSON.stringify(nextState),
+          JSON.stringify(nextCompleted),
+          nextEpoch,
+          leaseOwner,
+          leaseMs,
         ],
       );
+
+      return {
+        fenceEpoch: nextEpoch,
+        completedSteps: nextCompleted,
+        startState: nextState,
+      };
+    }
+
+    const initialEpoch = options.expectedFenceEpoch ?? 1;
+    await client.query(
+      `INSERT INTO platform_workflow_runs
+         (id, installation_id, application_id, tenant_id, workflow_name, status,
+          state_json, completed_steps, fence_epoch, lease_owner, lease_until, attempt_count)
+       VALUES ($1, $2, $3, $4, $5, 'RUNNING', $6::jsonb, '[]'::jsonb, $7, $8,
+               now() + ($9 * interval '1 millisecond'), 1)`,
+      [
+        identity.runId,
+        identity.installationId,
+        identity.applicationId,
+        identity.tenantId,
+        identity.workflowName,
+        JSON.stringify(initialState),
+        initialEpoch,
+        leaseOwner,
+        leaseMs,
+      ],
+    );
+
+    return {
+      fenceEpoch: initialEpoch,
+      completedSteps: [] as string[],
+      startState: initialState,
+    };
+  });
+
+  const checkpointed = new Set<string>(acquired.completedSteps);
+
+  const instrumentedSteps: WorkflowStep<TState>[] = steps.map((step) => ({
+    id: step.id,
+    ...(step.compensate ? { compensate: step.compensate } : {}),
+    run: async (s) => {
+      if (options.assertWorkerFence) {
+        await options.assertWorkerFence();
+      }
+      const next = await step.run(s);
+      checkpointed.add(step.id);
+      await withScopedClient(pool, identity, async (client) => {
+        const res = await client.query(
+          `UPDATE platform_workflow_runs
+              SET state_json = $6::jsonb,
+                  completed_steps = $7::jsonb,
+                  lease_until = now() + ($8 * interval '1 millisecond'),
+                  updated_at = now()
+            WHERE id = $1
+              AND installation_id = $2
+              AND application_id = $3
+              AND tenant_id = $4
+              AND fence_epoch = $5`,
+          [
+            identity.runId,
+            identity.installationId,
+            identity.applicationId,
+            identity.tenantId,
+            acquired.fenceEpoch,
+            JSON.stringify(next),
+            JSON.stringify([...checkpointed]),
+            leaseMs,
+          ],
+        );
+        if (res.rowCount !== 1) {
+          throw new WorkflowExecutionError(
+            "WORKFLOW_FENCE_LOST",
+            `workflow ${identity.runId} lost fence_epoch ${acquired.fenceEpoch}`,
+          );
+        }
+      });
       return next;
     },
   }));
 
-  const result = await runDurableWorkflow(startState, instrumentedSteps, {
-    checkpointedStepIds: new Set(existing.rows[0]?.completed_steps ?? []),
+  const result = await runDurableWorkflow(acquired.startState, instrumentedSteps, {
+    checkpointedStepIds: new Set(acquired.completedSteps),
   });
 
-  await pool.query(
-    `INSERT INTO platform_workflow_runs
-       (id, installation_id, application_id, tenant_id, workflow_name, status, state_json, completed_steps, failed_step, error_message)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10)
-     ON CONFLICT (id) DO UPDATE
-       SET status = EXCLUDED.status,
-           state_json = EXCLUDED.state_json,
-           completed_steps = EXCLUDED.completed_steps,
-           failed_step = EXCLUDED.failed_step,
-           error_message = EXCLUDED.error_message,
-           updated_at = now()
-     WHERE platform_workflow_runs.installation_id = EXCLUDED.installation_id
-       AND platform_workflow_runs.application_id = EXCLUDED.application_id
-       AND platform_workflow_runs.tenant_id = EXCLUDED.tenant_id`,
-    [
-      identity.runId,
-      identity.installationId,
-      identity.applicationId,
-      identity.tenantId,
-      identity.workflowName,
-      result.status.toUpperCase(),
-      JSON.stringify(result.state),
-      JSON.stringify(result.completedSteps),
-      result.failedStep ?? null,
-      result.error ?? null,
-    ],
-  );
+  if (options.assertWorkerFence) {
+    await options.assertWorkerFence();
+  }
+
+  await withScopedClient(pool, identity, async (client) => {
+    const res = await client.query(
+      `UPDATE platform_workflow_runs
+          SET status = $6,
+              state_json = $7::jsonb,
+              completed_steps = $8::jsonb,
+              failed_step = $9,
+              error_message = $10,
+              lease_until = NULL,
+              updated_at = now()
+        WHERE id = $1
+          AND installation_id = $2
+          AND application_id = $3
+          AND tenant_id = $4
+          AND fence_epoch = $5`,
+      [
+        identity.runId,
+        identity.installationId,
+        identity.applicationId,
+        identity.tenantId,
+        acquired.fenceEpoch,
+        result.status.toUpperCase(),
+        JSON.stringify(result.state),
+        JSON.stringify(result.completedSteps),
+        result.failedStep ?? null,
+        result.error ?? null,
+      ],
+    );
+    if (res.rowCount !== 1) {
+      throw new WorkflowExecutionError(
+        "WORKFLOW_FENCE_LOST",
+        `workflow ${identity.runId} lost fence_epoch ${acquired.fenceEpoch} on completion`,
+      );
+    }
+  });
 
   return result;
+}
+
+export async function replayDeadLetter(
+  pool: Pool,
+  scope: ScopedStoreContext,
+  input: {
+    readonly sourceKind: "outbox" | "inbox" | "workflow" | "webhook";
+    readonly eventId: string;
+    readonly replayedBy: string;
+    readonly maxReplays?: number;
+  },
+): Promise<{ readonly replayCount: number }> {
+  const maxReplays = input.maxReplays ?? 3;
+  return withScopedClient(pool, scope, async (client) => {
+    const existing = await client.query<{ id: string; replay_count: number }>(
+      `SELECT id, replay_count
+         FROM platform_event_dead_letters
+        WHERE source_kind = $1
+          AND installation_id = $2
+          AND application_id = $3
+          AND tenant_id = $4
+          AND event_id = $5
+        FOR UPDATE`,
+      [
+        input.sourceKind,
+        scope.installationId,
+        scope.applicationId,
+        scope.tenantId,
+        input.eventId,
+      ],
+    );
+    const row = existing.rows[0];
+    if (!row) {
+      throw new Error(
+        `Dead letter not found for ${input.sourceKind}:${input.eventId}`,
+      );
+    }
+    if (row.replay_count >= maxReplays) {
+      throw new WorkflowExecutionError(
+        "DEAD_LETTER_REPLAY_EXHAUSTED",
+        `dead letter ${input.eventId} exceeded max replays (${maxReplays})`,
+      );
+    }
+
+    const nextReplayCount = row.replay_count + 1;
+    await client.query(
+      `UPDATE platform_event_dead_letters
+          SET replay_count = $2,
+              replayed_at = now(),
+              replayed_by = $3
+        WHERE id = $1`,
+      [row.id, nextReplayCount, input.replayedBy],
+    );
+
+    if (input.sourceKind === "inbox") {
+      await client.query(
+        `UPDATE platform_inbox_events
+            SET status = 'processing',
+                lease_until = NULL,
+                quarantined_at = NULL,
+                attempt_count = 0,
+                last_error = NULL
+          WHERE installation_id = $1
+            AND application_id = $2
+            AND tenant_id = $3
+            AND event_id = $4`,
+        [scope.installationId, scope.applicationId, scope.tenantId, input.eventId],
+      );
+    } else if (input.sourceKind === "outbox") {
+      await client.query(
+        `UPDATE outbox_events
+            SET status = 'pending',
+                attempts = 0,
+                next_retry_at = now(),
+                claimed_at = NULL,
+                quarantined_at = NULL,
+                poison_reason = NULL,
+                last_error = NULL
+          WHERE id = $1`,
+        [input.eventId],
+      );
+    }
+
+    return { replayCount: nextReplayCount };
+  });
 }

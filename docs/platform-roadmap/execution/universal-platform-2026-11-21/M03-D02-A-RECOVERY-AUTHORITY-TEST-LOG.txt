@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/abdullahzaher/vibress-production-go
+
+
+ Test Files  2 passed (2)
+      Tests  16 passed (16)
+   Start at  21:36:56
+   Duration  673ms (transform 66ms, setup 0ms, import 150ms, tests 275ms, environment 0ms)
+

@@ -11,6 +11,9 @@ export interface ReferenceJob extends ReferenceWork {operationId:string;expiresA
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const branded=/^[a-z][a-z0-9_-]{1,62}$/;
 const fail=():never=>{throw Error("M03_JOB_AUTHORIZATION_REFUSED");};
+export function referenceJobCompatibleWithWorker(workerVersion:1|2,jobVersion:1|2){
+  return jobVersion===1||workerVersion===2;
+}
 export function referenceWorkDigest(w:ReferenceWork){
   return createHash("sha256").update(JSON.stringify(["VIBRESS-M03-JOB-WORK-V1",w.version,w.applicationId,w.installationId,w.tenantId,w.producer,w.action,w.nonce,w.customerId,w.website])).digest("hex");
 }

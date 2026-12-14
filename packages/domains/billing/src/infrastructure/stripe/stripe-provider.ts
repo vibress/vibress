@@ -133,7 +133,9 @@ export class StripeBillingProvider implements BillingProvider {
     payload: string | Buffer,
     signatureHeader: string | null | undefined,
   ): Promise<boolean> {
-    if (!signatureHeader) return false;
+    if (!signatureHeader || !this.webhookSecret || !this.webhookSecret.trim()) {
+      return false;
+    }
     try {
       this.stripe.webhooks.constructEvent(
         payload,

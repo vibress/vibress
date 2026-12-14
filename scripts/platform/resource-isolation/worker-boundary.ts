@@ -46,12 +46,24 @@ async function execute(): Promise<void> {
     const domain = new WebhookDeliveryWorker();
     let delivered = 0;
     const replacement = domain as unknown as {
-      webhooksService: { deliver: (deliveryId: string) => Promise<void> };
+      webhooksService: {
+        deliver: (
+          deliveryId: string,
+          endpointId: string,
+          publicationId: string,
+        ) => Promise<void>;
+      };
       worker: Worker<TestData> | null;
     };
     replacement.webhooksService = {
-      deliver: async (deliveryId: string) => {
-        if (deliveryId !== id) throw new Error("unmatched delivery identity");
+      deliver: async (deliveryId, endpointId, publicationId) => {
+        if (
+          deliveryId !== id ||
+          endpointId !== "isolated-test-endpoint" ||
+          publicationId !== "isolated-pub"
+        ) {
+          throw new Error("unmatched webhook ownership tuple");
+        }
         delivered += 1;
       },
     };
@@ -145,15 +157,15 @@ async function execute(): Promise<void> {
           ]);
           const deniedCommand = match && allowed.has(match[1]?.toLowerCase() ?? "")
             ? match[1]!.toLowerCase() : "not-disclosed";
-          throw new Error(cause + ":" + deniedCommand);
+          throw new Error(cause + ":" + deniedCommand, { cause: error });
         }
         if (/NOAUTH|WRONGPASS|invalid username-password/i.test(message)) {
-          throw new Error("REDIS_AUTH_FAILURE");
+          throw new Error("REDIS_AUTH_FAILURE", { cause: error });
         }
         if (/queue|job|lock|script|eval/i.test(message)) {
-          throw new Error("QUEUE_SCRIPT_FAILURE");
+          throw new Error("QUEUE_SCRIPT_FAILURE", { cause: error });
         }
-        throw new Error("producer job operation failed");
+        throw new Error("producer job operation failed", { cause: error });
       }
       return;
     }
@@ -176,7 +188,7 @@ async function execute(): Promise<void> {
           result("INSPECT_NOPERM");
           return;
         }
-        throw new Error("queue inspection failed");
+        throw new Error("queue inspection failed", { cause: error });
       }
       return;
     }

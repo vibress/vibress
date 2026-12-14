@@ -3,11 +3,13 @@ import {
   QUEUE_NAMES,
   enqueueTraced,
   getBullMqRedisConnection,
+  getQueueIsolationOptions,
 } from "@vibress/queue";
 import {
   OutboxDispatcherWorker,
   OutboxRelay,
   parseEventEnvelope,
+  type OutboxRecoveryFence,
 } from "@vibress/events";
 import { getConfig } from "@vibress/config";
 import { withSpan, withRemoteTraceContext } from "@vibress/observability";
@@ -60,29 +62,91 @@ const defaultSearchRelay: OutboxRelay = {
           const queue = getRelayQueue();
           switch (row.eventType) {
             case "post.published":
-              await enqueueTraced(queue, "index", {
-                scope: "publication",
-                publicationId: pubId,
-                op: "upsert",
-                doc: {
-                  entityType: "post",
-                  entityId: payload.postId,
-                  title: payload.title || "",
-                  slug: payload.slug || "",
+              await enqueueTraced(
+                queue,
+                "index",
+                {
+                  scope: "publication",
                   publicationId: pubId,
+                  op: "upsert",
+                  doc: {
+                    entityType: "post",
+                    entityId: payload.postId,
+                    title: payload.title || "",
+                    slug: payload.slug || "",
+                    publicationId: pubId,
+                  },
                 },
-              });
+                { jobId: row.id },
+              );
               return;
             case "post.unpublished":
             case "post.deleted":
-              await enqueueTraced(queue, "remove", {
-                scope: "publication",
-                publicationId: pubId,
-                op: "remove",
-                entityType: "post",
-                entityId: payload.postId,
-              });
+              await enqueueTraced(
+                queue,
+                "remove",
+                {
+                  scope: "publication",
+                  publicationId: pubId,
+                  op: "remove",
+                  entityType: "post",
+                  entityId: payload.postId,
+                },
+                { jobId: row.id },
+              );
               return;
+            case "m03.resource.created":
+            case "m03.resource.updated": {
+              const resPayload = envelope.payload as {
+                installationId: string;
+                applicationId: string;
+                tenantId: string;
+                resourceId: string;
+                recordId: string;
+                code: string;
+                versionToken: string;
+              };
+              await enqueueTraced(
+                queue,
+                "index",
+                {
+                  scope: "publication",
+                  publicationId: `${resPayload.installationId}:${resPayload.applicationId}:${resPayload.tenantId}`,
+                  op: "upsert",
+                  doc: {
+                    entityType: resPayload.resourceId,
+                    entityId: resPayload.recordId,
+                    title: resPayload.code,
+                    slug: resPayload.versionToken,
+                    publicationId: resPayload.tenantId,
+                  },
+                },
+                { jobId: row.id },
+              );
+              return;
+            }
+            case "m03.resource.deleted": {
+              const resPayload = envelope.payload as {
+                installationId: string;
+                applicationId: string;
+                tenantId: string;
+                resourceId: string;
+                recordId: string;
+              };
+              await enqueueTraced(
+                queue,
+                "remove",
+                {
+                  scope: "publication",
+                  publicationId: `${resPayload.installationId}:${resPayload.applicationId}:${resPayload.tenantId}`,
+                  op: "remove",
+                  entityType: resPayload.resourceId,
+                  entityId: resPayload.recordId,
+                },
+                { jobId: row.id },
+              );
+              return;
+            }
             default:
               // Unknown event types are delivered to no queue; consumers treat
               // these as no-ops and the row is marked published.
@@ -102,11 +166,28 @@ const defaultSearchRelay: OutboxRelay = {
 };
 
 /** Dispatcher bound to the search-queue relay used in production. */
-export function createDefaultOutboxDispatcher(): OutboxDispatcherWorker {
+export function createDefaultOutboxDispatcher(
+  recoveryFenceOrOptions?:
+    | OutboxRecoveryFence
+    | {
+        readonly recoveryFence?: OutboxRecoveryFence;
+        readonly assertWorkerFence?: () => Promise<void>;
+      },
+): OutboxDispatcherWorker {
   const config = getConfig();
+  const recoveryFence =
+    recoveryFenceOrOptions && "assertWritable" in recoveryFenceOrOptions
+      ? recoveryFenceOrOptions
+      : recoveryFenceOrOptions?.recoveryFence;
+  const assertWorkerFence =
+    recoveryFenceOrOptions && !("assertWritable" in recoveryFenceOrOptions)
+      ? recoveryFenceOrOptions.assertWorkerFence
+      : undefined;
   return new OutboxDispatcherWorker(undefined, defaultSearchRelay, {
     publishedRetentionDays: config.outbox.publishedRetentionDays,
     failedRetentionDays: config.outbox.failedRetentionDays,
+    ...(recoveryFence ? { recoveryFence } : {}),
+    ...(assertWorkerFence ? { assertWorkerFence } : {}),
   });
 }
 
@@ -116,6 +197,7 @@ function getRelayQueue(): Queue<OutboxSearchJob> {
   if (!relayQueue) {
     relayQueue = new Queue<OutboxSearchJob>(QUEUE_NAMES.SEARCH, {
       connection: getBullMqRedisConnection(),
+      ...getQueueIsolationOptions(),
       defaultJobOptions: {
         attempts: 3,
         removeOnComplete: 500,
@@ -124,4 +206,12 @@ function getRelayQueue(): Queue<OutboxSearchJob> {
     });
   }
   return relayQueue;
+}
+
+/** Closes the cached default outbox search relay BullMQ queue if created. */
+export async function closeDefaultOutboxRelayQueue(): Promise<void> {
+  if (relayQueue) {
+    await relayQueue.close();
+    relayQueue = null;
+  }
 }

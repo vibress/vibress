@@ -2430,3 +2430,32 @@ body:not(.post-template):not(.page-template) {
     grid-template-columns: 1fr;
   }
 }
+
+/* RTL & 320px responsive safeguards */
+[dir="rtl"] .vb-content blockquote {
+  padding-left: 0;
+  padding-right: 2rem;
+  border-left: none;
+  border-right: 4px solid var(--vb-accent-color);
+}
+
+[dir="rtl"] .post-header,
+[dir="rtl"] .post-excerpt,
+[dir="rtl"] .vb-article-header,
+[dir="rtl"] .vb-page-head-inner {
+  text-align: start;
+}
+
+@media (max-width: 480px) {
+  .vb-site,
+  .vb-outer,
+  .vb-inner,
+  .vb-feed {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .vb-head-inner {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+}

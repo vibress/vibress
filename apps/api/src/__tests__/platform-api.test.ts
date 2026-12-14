@@ -345,7 +345,7 @@ describe("Batch 12 — Platform Integration & Security", () => {
       headers: { cookie: staffCookie },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.headers["cache-control"]).toBe("private, no-store");
     expect(res.json()).toHaveProperty("items");
     expect(Array.isArray(res.json().items)).toBe(true);
     for (const item of res.json().items) {
@@ -616,7 +616,7 @@ describe("Batch 12 — Platform Integration & Security", () => {
         headers: { cookie: staffCookie, origin: "http://localhost:7777" },
       });
       expect(issue.statusCode).toBe(200);
-      expect(issue.headers["cache-control"]).toBe("no-store");
+      expect(issue.headers["cache-control"]).toBe("private, no-store");
       expect(issue.json().bridgeNonce).toMatch(/^[a-f0-9]{64}$/);
       expect(issue.json().sha256).toBe(crypto.createHash("sha256").update(html).digest("hex"));
       const status = await app.inject({
@@ -624,7 +624,7 @@ describe("Batch 12 — Platform Integration & Security", () => {
         headers: { cookie: staffCookie },
       });
       expect(status.statusCode).toBe(200);
-      expect(status.headers["cache-control"]).toBe("no-store");
+      expect(status.headers["cache-control"]).toBe("private, no-store");
       expect(status.json()).toEqual({ sha256: issue.json().sha256 });
       expect((await app.inject({
         method: "GET", url: base + "/frame-status",

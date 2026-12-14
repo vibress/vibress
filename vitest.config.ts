@@ -19,7 +19,10 @@ export default defineConfig({
       },
     },
     globals: true,
-    globalSetup: path.resolve(__dirname, "./tests/global-setup.ts"),
+    globalSetup: [
+      path.resolve(__dirname, "./tests/disposable-database-preflight.ts"),
+      path.resolve(__dirname, "./tests/global-setup.ts"),
+    ],
     fileParallelism: false,
     passWithNoTests: true,
     exclude: [

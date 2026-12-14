@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyReply } from "fastify";
 import {
   requireStaffSession,
   requirePermission,
+  validateOrigin,
 } from "../middleware/auth";
 import { getAiGatewayService } from "../services";
 import { AiTaskType } from "@vibress/ai";
@@ -43,7 +44,7 @@ export async function aiRoutes(fastify: FastifyInstance) {
       model?: string | undefined;
     };
   }>("/ai/generate", {
-    preHandler: [requireStaffSession, requirePermission("posts.edit")],
+    preHandler: [requireStaffSession, requirePermission("posts.edit"), validateOrigin],
     handler: async (req, reply) => {
       const { prompt, context, task, targetLanguage, targetTone, model } =
         req.body || {};
@@ -72,11 +73,11 @@ export async function aiRoutes(fastify: FastifyInstance) {
         return reply.send({
           data: result,
         });
-      } catch (err: unknown) {
+      } catch {
         return sendError(
           reply,
           "AI_GATEWAY_ERROR",
-          err instanceof Error ? err.message : "AI generation failed",
+          "AI generation failed",
           req.id,
           500,
         );
@@ -93,17 +94,20 @@ export async function aiRoutes(fastify: FastifyInstance) {
       model?: string | undefined;
     };
   }>("/ai/stream", {
-    preHandler: [requireStaffSession, requirePermission("posts.edit")],
+    preHandler: [requireStaffSession, requirePermission("posts.edit"), validateOrigin],
     handler: async (req, reply) => {
       const { prompt, context, task, model } = req.body || {};
 
       try {
         const ai = await getAiGatewayService(req.publicationContext!.publicationId);
 
-        reply.raw.setHeader("Content-Type", "text/event-stream");
-        reply.raw.setHeader("Cache-Control", "no-cache");
-        reply.raw.setHeader("Connection", "keep-alive");
-        reply.raw.setHeader("X-Accel-Buffering", "no");
+        const startStream = () => {
+          reply.raw.setHeader("Content-Type", "text/event-stream");
+          reply.raw.setHeader("Cache-Control", "private, no-store");
+          reply.raw.setHeader("Connection", "keep-alive");
+          reply.raw.setHeader("X-Accel-Buffering", "no");
+        };
+        let streamStarted = false;
 
         for await (const chunk of ai.stream({
           task: task || "inline",
@@ -112,17 +116,22 @@ export async function aiRoutes(fastify: FastifyInstance) {
           model: model || undefined,
           userId: req.user?.id,
         })) {
+          if (!streamStarted) {
+            startStream();
+            streamStarted = true;
+          }
           reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
         }
 
+        if (!streamStarted) startStream();
         reply.raw.write(`data: [DONE]\n\n`);
         reply.raw.end();
-      } catch (err: unknown) {
+      } catch {
         if (!reply.raw.headersSent) {
           return sendError(
             reply,
             "AI_STREAM_ERROR",
-            err instanceof Error ? err.message : "AI streaming failed",
+            "AI streaming failed",
             req.id,
             500,
           );

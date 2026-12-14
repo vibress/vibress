@@ -1,8 +1,10 @@
+import { useId } from "react";
 import {
   AVATAR_REGISTRY,
   MemberAvatarKey,
   AvatarItem,
 } from "../lib/avatars";
+import { usePortalLocale } from "../lib/i18n";
 
 interface AvatarPickerProps {
   selectedKey: MemberAvatarKey;
@@ -15,29 +17,36 @@ export function AvatarPicker({
   onSelect,
   disabled = false,
 }: AvatarPickerProps) {
+  const { tp } = usePortalLocale();
+  const groupName = useId();
+
   return (
     <div
       className="ap-avatar-grid"
       role="radiogroup"
-      aria-label="Choose your avatar"
+      aria-label={tp("Choose your avatar")}
     >
       {AVATAR_REGISTRY.map((item: AvatarItem) => {
         const isSelected = selectedKey === item.key;
+        const localizedName = tp(item.name);
         return (
-          <button
+          <label
             key={item.key}
-            type="button"
-            role="radio"
-            aria-checked={isSelected}
-            aria-label={`${item.name} avatar`}
-            disabled={disabled}
-            onClick={() => onSelect(item.key)}
-            className={`ap-avatar-option ${isSelected ? "is-selected" : ""}`}
+            className={`ap-avatar-option${isSelected ? " is-selected" : ""}${disabled ? " is-disabled" : ""}`}
           >
-            <div className="ap-avatar-preview-wrap">
+            <input
+              type="radio"
+              name={groupName}
+              value={item.key}
+              checked={isSelected}
+              aria-label={tp("{name} avatar", { name: localizedName })}
+              disabled={disabled}
+              onChange={() => onSelect(item.key)}
+            />
+            <span className="ap-avatar-preview-wrap">
               <img
                 src={item.url}
-                alt={item.name}
+                alt=""
                 className="ap-avatar-preview-img"
                 loading="lazy"
                 decoding="async"
@@ -45,7 +54,7 @@ export function AvatarPicker({
                 height={56}
               />
               {isSelected && (
-                <div className="ap-avatar-check" aria-hidden="true">
+                <span className="ap-avatar-check" aria-hidden="true">
                   <svg
                     width="12"
                     height="12"
@@ -58,11 +67,11 @@ export function AvatarPicker({
                   >
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
-                </div>
+                </span>
               )}
-            </div>
-            <span className="ap-avatar-name">{item.name}</span>
-          </button>
+            </span>
+            <span className="ap-avatar-name">{localizedName}</span>
+          </label>
         );
       })}
     </div>

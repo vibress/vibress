@@ -109,4 +109,9 @@ export class BundledPluginHost implements PluginHost {
     if (entry) return entry.module;
     return this.external.loadModule(plugin, expectedReleaseKey);
   }
+
+  async verifyExecutionAdmission(plugin: Plugin, module: PluginModule): Promise<void> {
+    if (this.registry.has(plugin.manifestId)) return;
+    return this.external.verifyExecutionAdmission(plugin, module);
+  }
 }

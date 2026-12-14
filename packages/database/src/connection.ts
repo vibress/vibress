@@ -41,9 +41,12 @@ export function createOperatorDb(client: import("pg").Client): NodePgDatabase<ty
 }
 
 export const closeDbPool = async (): Promise<void> => {
-  if (pool) {
-    await pool.end();
+  // Clear the singleton before awaiting end(): concurrent callers must not
+  // both end the same pool (pg throws "Called end on pool more than once").
+  const current = pool;
+  if (current) {
     pool = null;
     dbInstance = null;
+    await current.end();
   }
 };

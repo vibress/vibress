@@ -55,6 +55,14 @@ export const SETTING_NAMESPACES: SettingNamespaceDefinition[] = [
         type: "string",
         classification: "public",
         default: "UTC",
+        validate: (value) => {
+          try {
+            new Intl.DateTimeFormat("en-US", { timeZone: String(value) });
+            return null;
+          } catch {
+            return "Invalid IANA time zone";
+          }
+        },
       },
       {
         key: "accentColor",

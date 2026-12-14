@@ -301,6 +301,8 @@ const REGISTRY_TABLES = [
   "platform_application_registrations",
   "platform_application_registry_changes",
   "platform_memberships",
+  "platform_principal_oidc_identities",
+  "platform_installation_tenant_bindings",
 ] as const;
 
 const REGISTRY_TABLE_PRIVILEGES = [
@@ -326,6 +328,7 @@ const COLUMN_PRIVILEGES = ["SELECT", "INSERT", "UPDATE", "REFERENCES"] as const;
 export type PlatformRoleProfile =
   | "runtime"
   | "membership_reader"
+  | "oidc_identity_reader"
   | "deployment_verifier";
 
 export interface PlatformRoleAssertionOptions {
@@ -333,6 +336,9 @@ export interface PlatformRoleAssertionOptions {
    * `membership_reader` validates the dedicated membership-directory reader:
    * SELECT on `platform_memberships` only, and no privilege on any other
    * relation, sequence or function.
+   *
+   * `oidc_identity_reader` validates OIDC identity and installation-scope
+   * resolution: SELECT on its two dedicated binding tables only.
    *
    * `deployment_verifier` validates the read-only boot verifier: SELECT on
    * `platform_installations` and `platform_application_registrations` only,
@@ -387,6 +393,7 @@ export async function assertSafePlatformRuntimeRole(
   options: PlatformRoleAssertionOptions = {},
 ): Promise<RuntimeRoleAttributes> {
   const isReader = options.profile === "membership_reader";
+  const isIdentityReader = options.profile === "oidc_identity_reader";
   const isVerifier = options.profile === "deployment_verifier";
   const roleRow = (
     await client.query<RuntimeIdentityRow>(
@@ -593,7 +600,7 @@ export async function assertSafePlatformRuntimeRole(
     }
   }
 
-  if (!isReader && !isVerifier) {
+  if (!isReader && !isIdentityReader && !isVerifier) {
     const ownedTables = (
       await client.query<{ tableName: string }>(
         `SELECT c.relname AS "tableName"
@@ -644,13 +651,15 @@ export async function assertSafePlatformRuntimeRole(
 
   const registryTables = isReader
     ? REGISTRY_TABLES.filter((table) => table !== "platform_memberships")
-    : isVerifier
-      ? REGISTRY_TABLES.filter(
-          (table) =>
-            table !== "platform_installations" &&
-            table !== "platform_application_registrations",
-        )
-      : REGISTRY_TABLES;
+    : isIdentityReader
+      ? REGISTRY_TABLES.filter((table) => table !== "platform_principal_oidc_identities" && table !== "platform_installation_tenant_bindings")
+      : isVerifier
+        ? REGISTRY_TABLES.filter(
+            (table) =>
+              table !== "platform_installations" &&
+              table !== "platform_application_registrations",
+          )
+        : REGISTRY_TABLES;
 
   const registryPrivileges = (
     await client.query<{
@@ -717,6 +726,14 @@ export async function assertSafePlatformRuntimeRole(
       missingSelectCode: "membership_read_missing",
       writeCode: "membership_write_privilege",
     });
+  } else if (isIdentityReader) {
+    await inspectReadOnlyRelationAccess(client, roleRow, addViolation, {
+      requiredSelectTables: ["platform_principal_oidc_identities", "platform_installation_tenant_bindings"],
+      allowedSelectTables: ["platform_principal_oidc_identities", "platform_installation_tenant_bindings"],
+      missingRelationCode: "unexpected_relation_privilege",
+      missingSelectCode: "unexpected_relation_privilege",
+      writeCode: "unexpected_relation_privilege",
+    });
   } else if (isVerifier) {
     await inspectReadOnlyRelationAccess(client, roleRow, addViolation, {
       requiredSelectTables: [
@@ -726,6 +743,7 @@ export async function assertSafePlatformRuntimeRole(
       allowedSelectTables: [
         "platform_installations",
         "platform_application_registrations",
+        "platform_deployment_rollout_windows",
       ],
       missingRelationCode: "unexpected_relation_privilege",
       missingSelectCode: "unexpected_relation_privilege",
@@ -735,6 +753,7 @@ export async function assertSafePlatformRuntimeRole(
 
   if (
     !isReader &&
+    !isIdentityReader &&
     !isVerifier &&
     (
       await client.query<{ present: boolean }>(
@@ -837,7 +856,7 @@ export async function assertSafePlatformRuntimeRole(
     );
   }
 
-  if (!isReader && !isVerifier) {
+  if (!isReader && !isIdentityReader && !isVerifier) {
     if (!options.privilegeContract) {
       addViolation(
         "privilege_contract_missing",
@@ -888,7 +907,7 @@ interface ReadOnlyRoleSpec {
 }
 
 /**
- * Read-only profiles (membership reader, deployment verifier) must hold
+ * Read-only profiles (membership reader, OIDC identity reader, deployment verifier) must hold
  * table-level SELECT on their required registry relations and nothing else.
  * Any write, column-only grant, sequence privilege, relation ownership or
  * access to another non-system relation fails closed.

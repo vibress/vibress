@@ -47,7 +47,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-background p-4 border-b border-border">
+    <main id="admin-main" className="min-h-screen w-full flex items-center justify-center bg-background p-4 border-b border-border">
       <div className="w-full max-w-md space-y-6">
         {/* Minimal Logo Header */}
         <div className="text-center space-y-2">
@@ -131,7 +131,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </span>
                 ) : (
                   <>
-                    {tr("Continue")} <ArrowRight className="h-3.5 w-3.5" />
+                    {tr("Continue")} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
                   </>
                 )}
               </Button>
@@ -144,6 +144,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </CardFooter>
         </Card>
       </div>
-    </div>
+    </main>
   );
 };

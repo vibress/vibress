@@ -6,10 +6,15 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 export const SCHEMA_VERSION = 1;
 export const OUTPUT_PATH =
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json";
+
+export function compatibilityInventoriesMatch(committed, generated) {
+  return isDeepStrictEqual(committed, generated);
+}
 
 function readJson(root, relative) {
   const file = path.join(root, relative);
@@ -54,7 +59,7 @@ export function buildCompatibilityInventory(root) {
   const checks = [
     { id: "NODE-24", expected: ">=24.x <25", actual: observed.node, pass: typeof observed.node === "string" && /^>=24\.\d+\.\d+ <25$/.test(observed.node) },
     { id: "PNPM-11", expected: ">=11.17.0", actual: observed.pnpmEngine, pass: observed.pnpmEngine === ">=11.17.0" },
-    { id: "PLUGIN-SDK-PRIVATE", expected: true, actual: observed.pluginSdkPrivate, pass: observed.pluginSdkPrivate === true },
+    { id: "PLUGIN-SDK-PUBLIC-ALLOWLIST", expected: false, actual: observed.pluginSdkPrivate, pass: observed.pluginSdkPrivate === false },
     { id: "KERNEL-PRIVATE", expected: true, actual: observed.kernelPrivate, pass: observed.kernelPrivate === true },
     { id: "MIGRATION-JOURNAL", expected: ">=58", actual: observed.migrationJournalEntries, pass: observed.migrationJournalEntries >= 58 },
     { id: "SUPPORT-MATRIX-PRESENT", expected: true, actual: observed.supportMatrixDocumented, pass: observed.supportMatrixDocumented },

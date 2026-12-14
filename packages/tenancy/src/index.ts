@@ -8,3 +8,4 @@ export * from "./worker-envelope";
 export * from "./atomic-worker-effect";
 export * from "./platform-action";
 export * from "./offboarding-orchestrator";
+export * from "./ready-v2-fence";

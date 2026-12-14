@@ -340,7 +340,18 @@ export class BillingService {
     if (existing) {
       if (existing.status !== "processed") {
         // Retry previously failed event
-        await this.processEvent(existing.id, event);
+        try {
+          await this.processEvent(existing.id, event);
+          await this.deps.webhookEventRepo.markProcessed(existing.id);
+          return { processed: true, status: 200 };
+        } catch (err: unknown) {
+          await this.deps.webhookEventRepo.markFailed(
+            existing.id,
+            err instanceof Error ? err.message : "processing failed",
+            existing.attemptCount + 1,
+          );
+          throw err;
+        }
       }
       return { processed: false, status: 200 };
     }

@@ -96,6 +96,7 @@ export async function readTrustedPluginLockfileWithVerification(
   },
 ): Promise<{
   readonly lockfile: unknown;
+  readonly lockfileSha256: string;
   readonly signatureVerified: boolean;
   readonly publicKeySha256?: string;
 }> {
@@ -103,10 +104,10 @@ export async function readTrustedPluginLockfileWithVerification(
   const lockfileBytes = await readBoundedFile(lockfilePath, MAX_LOCKFILE_BYTES);
   // A signed but revoked older lockfile is not enough: deployments pin the
   // exact expected digest outside all plugin-controlled files.
+  const lockfileSha256 = createHash("sha256").update(lockfileBytes).digest("hex");
   const expectedRelease = process.env.VIBRESS_TRUSTED_PLUGIN_EXPECTED_LOCKFILE_SHA256;
   if (expectedRelease !== undefined) {
-    if (!/^[a-f0-9]{64}$/.test(expectedRelease) ||
-        createHash("sha256").update(lockfileBytes).digest("hex") !== expectedRelease) {
+    if (!/^[a-f0-9]{64}$/.test(expectedRelease) || lockfileSha256 !== expectedRelease) {
       throw new Error("OPERATOR_RELEASE_REPLICA_MISMATCH");
     }
   }
@@ -162,6 +163,7 @@ export async function readTrustedPluginLockfileWithVerification(
   const parsed: unknown = JSON.parse(decodeUtf8(lockfileBytes));
   return {
     lockfile: parsed,
+    lockfileSha256,
     signatureVerified: Boolean(publicKeyPath && signaturePath),
     ...(publicKeySha256 ? { publicKeySha256 } : {}),
   };

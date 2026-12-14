@@ -525,7 +525,6 @@ export function VibressStudio({
                           maxWidth: "740px",
                           marginInline: "auto",
                           color: "var(--muted-foreground)",
-                          opacity: 0.55,
                           pointerEvents: "none",
                           fontSize: "1.125rem",
                           lineHeight: "1.8",

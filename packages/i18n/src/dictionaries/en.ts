@@ -177,5 +177,10 @@ export const enDictionary: Record<string, string> = {
   "comments.signInToComment": "Sign in to join the conversation",
   "comments.membersOnly": "Comments are open to registered members only.",
   "comments.disabled": "Comments are disabled for this post.",
+  "comments.commentingAs": "Commenting as {name}",
+  "comments.reportDetailsPlaceholder": "Additional details (optional)...",
+  "footer.poweredBy": "Powered by Vibress",
+  "archive.tagCollection": "A collection of {count} posts",
+  "archive.authorPosts": "{count} posts by {name}",
 };
 

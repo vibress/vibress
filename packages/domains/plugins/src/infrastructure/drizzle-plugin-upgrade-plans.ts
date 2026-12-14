@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import {
   getDb, plugins, pluginUpgradePlans, pluginPublicationStates,
-  pluginEventReceipts, auditEvents,
+  pluginEventReceipts, pluginUnifiedModuleInstallations,
+  pluginUnifiedModuleReleaseState, auditEvents,
 } from "@vibress/database";
 import {
   PluginUpgradePlanError, preparePluginUpgradeStage, validateOperatorUpgradeAbort,
@@ -375,6 +376,30 @@ export class DrizzlePluginUpgradePlanRepository {
         updatedAt: new Date(),
       }).where(eq(plugins.id, installed.id));
 
+      const unifiedTableCheck = await tx.execute<{ present: boolean }>(
+        sql`SELECT to_regclass('plugin_unified_module_installations') IS NOT NULL AS present`,
+      );
+      if (unifiedTableCheck.rows[0]?.present) {
+        const [unifiedBinding] = await tx
+          .select({ state: pluginUnifiedModuleInstallations.state })
+          .from(pluginUnifiedModuleInstallations)
+          .where(eq(pluginUnifiedModuleInstallations.pluginId, installed.id))
+          .limit(1);
+        if (unifiedBinding?.state === "active") {
+          const [releaseState] = await tx
+            .select({
+              state: pluginUnifiedModuleReleaseState.state,
+              moduleVersion: pluginUnifiedModuleReleaseState.moduleVersion,
+            })
+            .from(pluginUnifiedModuleReleaseState)
+            .where(eq(pluginUnifiedModuleReleaseState.pluginId, installed.id))
+            .limit(1);
+          if (!releaseState || releaseState.state !== "approved" || releaseState.moduleVersion !== plan.toVersion) {
+            throw new PluginUpgradePlanError("PLUGIN_UPGRADE_UNIFIED_RELEASE_NOT_RECONCILED");
+          }
+        }
+      }
+
       const [updated] = await tx.update(pluginUpgradePlans).set({
         status: "activated",
         revision: sql`${pluginUpgradePlans.revision} + 1`,
@@ -656,6 +681,30 @@ export class DrizzlePluginUpgradePlanRepository {
           capabilities: revertedCaps,
           updatedAt: new Date(),
         }).where(eq(plugins.id, installed.id));
+
+        const unifiedTableCheck = await tx.execute<{ present: boolean }>(
+          sql`SELECT to_regclass('plugin_unified_module_installations') IS NOT NULL AS present`,
+        );
+        if (unifiedTableCheck.rows[0]?.present) {
+          const [unifiedBinding] = await tx
+            .select({ state: pluginUnifiedModuleInstallations.state })
+            .from(pluginUnifiedModuleInstallations)
+            .where(eq(pluginUnifiedModuleInstallations.pluginId, installed.id))
+            .limit(1);
+          if (unifiedBinding?.state === "active") {
+            const [releaseState] = await tx
+              .select({
+                state: pluginUnifiedModuleReleaseState.state,
+                moduleVersion: pluginUnifiedModuleReleaseState.moduleVersion,
+              })
+              .from(pluginUnifiedModuleReleaseState)
+              .where(eq(pluginUnifiedModuleReleaseState.pluginId, installed.id))
+              .limit(1);
+            if (!releaseState || releaseState.state !== "approved" || releaseState.moduleVersion !== plan.fromVersion) {
+              throw new PluginUpgradePlanError("PLUGIN_UPGRADE_UNIFIED_RELEASE_NOT_RECONCILED");
+            }
+          }
+        }
       }
       const [updated] = await tx.update(pluginUpgradePlans).set({
         status: "aborted",

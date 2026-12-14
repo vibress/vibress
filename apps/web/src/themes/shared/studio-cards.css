@@ -10,6 +10,24 @@
   word-break: break-word;
 }
 
+.studio-html-content p,
+.studio-html-content h1,
+.studio-html-content h2,
+.studio-html-content h3,
+.studio-html-content h4,
+.studio-html-content h5,
+.studio-html-content h6,
+.studio-html-content li,
+.studio-html-content blockquote {
+  unicode-bidi: plaintext;
+}
+
+.studio-html-content pre,
+.studio-html-content .studio-code-block pre {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 /* Headings & Anchor Links */
 .studio-html-content h1,
 .studio-html-content h2,

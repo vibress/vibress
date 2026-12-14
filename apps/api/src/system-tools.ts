@@ -216,7 +216,7 @@ export async function runMaintenanceOperation(
       return { operation, accepted: true };
     }
     case "webhooks.retry-failed": {
-      // Re-enqueue failed webhook deliveries (bounded: status=failed)
+      // Re-enqueue failed and stranded pending webhook deliveries (bounded scan)
       await webhooksService.retryFailedDeliveries();
       return { operation, accepted: true };
     }

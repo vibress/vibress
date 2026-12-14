@@ -1,6 +1,6 @@
 // @vitest-environment node
-import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign} from "node:crypto";
-import {mkdtempSync,mkdirSync,readFileSync,rmSync} from "node:fs";
+import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign,type KeyObject} from "node:crypto";
+import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {fork,spawnSync,type ChildProcess} from "node:child_process";
@@ -15,7 +15,7 @@ import {PlatformMembershipResolver} from "../../packages/database/src/platform-a
 import {openExperimentalVersionedResource} from "../../packages/database/src/schema-operator-experimental-versioned-resource";
 import {projectExperimentalResources} from "../../packages/database/src/schema-operator-experimental-introspection";
 import {compileResourceSchema,createSchemaManifest,compileProvisioningContract,compileProvisioningTransition,compilePortableProvisioningIdentity,compileRenameIntent,provisioningConstraintName,provisioningIdentifier as qi,provisioningNamespace,provisioningProfileFor,PROVISIONING_PROFILE,PROVISIONING_PROFILE_V2,type FieldDefinition,type ResourceDefinition,type SchemaCompilationScope,type SchemaManifest} from "../../packages/schema-engine/src";
-import {reserveExperimentalNamespace,installExperimentalRevision,verifyExperimentalProvisionedCatalog,provisioningApprovalMessage,collectExperimentalProvisioningCommit,collectExperimentalProvisioningCheckpoint,runExperimentalBackfillChunk,experimentalBackfillMessage,runExperimentalRename,experimentalRenameMessage,type ProvisioningApproval,type ExperimentalBackfillApproval,type ExperimentalRenameApproval} from "../../packages/database/src/schema-operator-experimental-installer";
+import {reserveExperimentalNamespace,installExperimentalRevision,verifyExperimentalProvisionedCatalog,provisioningApprovalMessage,collectExperimentalProvisioningCommit,collectExperimentalProvisioningCheckpoint,collectExperimentalBackfillOutcome,runExperimentalBackfillChunk,experimentalBackfillMessage,runExperimentalRename,experimentalRenameMessage,type ProvisioningApproval,type ExperimentalBackfillApproval,type ExperimentalRenameApproval} from "../../packages/database/src/schema-operator-experimental-installer";
 import {experimentalBusinessMessage,collectExperimentalBusinessOutcome,type BusinessApproval} from "../../packages/database/src/schema-operator-experimental-business";
 import {startStatementAckFaultProxy,startTransactionAckFaultProxy} from "../../scripts/platform/m03-s03-fault/pg-wire-proxy";
 import {DisposableDurableRecoveryAuthority,recoveryAdministrationMessage} from "../../packages/database/src/schema-operator-experimental-durable-authority";
@@ -24,6 +24,7 @@ import {recordExperimentalLifecycleTransition,reattestExperimentalLifecycleAfter
 import {settleExperimentalDomains} from "../../packages/database/src/schema-operator-experimental-settlement";
 import {moduleNamespaceName,reserveExperimentalModuleNamespace,verifyExperimentalModuleNamespace} from "../../packages/database/src/schema-operator-experimental-module-namespace";
 import {continueExperimentalOperation,inspectExperimentalOperations} from "../../packages/database/src/schema-operator-experimental-continuation";
+import {m03PhysicalCommand as physical} from "../fixtures/m03-recovery-fixture";
 import {createDefaultStudioDocument} from "../../packages/studio-core/src";
 import {getFallbackChain} from "../../packages/i18n/src";
 const url=process.env.DATABASE_URL??"postgresql://vibress:vibress@127.0.0.1:5433/vibress";
@@ -37,7 +38,7 @@ const credentials=generateKeyPairSync("ed25519"),adminKeys=generateKeyPairSync("
 function dbUrl(db:string,role?:string){const u=new URL(url);u.pathname="/"+db;if(role){u.username=role;u.password=rolePassword(role);}return u.toString();}
 function wire(m:SchemaManifest){return JSON.stringify(m);}
 async function connect(db:string,role?:string){const c=new Client({connectionString:dbUrl(db,role),connectionTimeoutMillis:4000});await c.connect();return c;}
-type Lab={name:string;reader?:string;scope:SchemaCompilationScope;installer:string;runtime:string;namespace:string;oid:string;authority:DisposableDurableRecoveryAuthority;anchor:FileExperimentalRecoveryAnchor;admin:Client;pool:Pool;dir:string};
+type Lab={name:string;reader?:string;scope:SchemaCompilationScope;installer:string;runtime:string;namespace:string;oid:string;authority:DisposableDurableRecoveryAuthority;anchor:FileExperimentalRecoveryAnchor;anchorKey:KeyObject;admin:Client;pool:Pool;dir:string};
 async function lab(tag:string,app:string):Promise<Lab>{
   const name="vibress_s03_norm_"+tag+"_"+suffix,installer="v3_inst_"+tag+"_"+suffix,runtime="v3_run_"+tag+"_"+suffix;
   const scope={applicationId:asApplicationId(app),installationId:asInstallationId("installation-"+tag)};
@@ -47,9 +48,10 @@ async function lab(tag:string,app:string):Promise<Lab>{
   for(const role of [installer,runtime])await root.query("GRANT CONNECT ON DATABASE "+qi(name)+" TO "+qi(role));
   const admin=await connect(name),pool=new Pool({connectionString:dbUrl(name,runtime),max:4}),dir=mkdtempSync(path.join(tmpdir(),"m03-normative-"));
   const anchorDir=path.join(dir,"anchor");mkdirSync(anchorDir);
-  const anchor=new FileExperimentalRecoveryAnchor(anchorDir,generateKeyPairSync("ed25519").privateKey);
+  const anchorKey=generateKeyPairSync("ed25519").privateKey;
+  const anchor=new FileExperimentalRecoveryAnchor(anchorDir,anchorKey);
   const authority=DisposableDurableRecoveryAuthority.initialize(dir,epochKeys.privateKey,scope.installationId,name,randomUUID(),anchor,adminKeys.publicKey);
-  const f:Lab={name,scope,installer,runtime,namespace:"",oid:"",admin,pool,dir,authority,anchor};labs.push(f);
+  const f:Lab={name,scope,installer,runtime,namespace:"",oid:"",admin,pool,dir,authority,anchor,anchorKey};labs.push(f);
   await admin.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC; CREATE TABLE public.platform_applications(id text PRIMARY KEY,name text NOT NULL); CREATE TABLE public.platform_installations(id text PRIMARY KEY,application_id text NOT NULL REFERENCES public.platform_applications(id),environment text NOT NULL)");
   await admin.query("INSERT INTO public.platform_applications VALUES($1,$2)",[scope.applicationId,app]);
   await admin.query("INSERT INTO public.platform_installations VALUES($1,$2,'test')",[scope.installationId,scope.applicationId]);
@@ -58,6 +60,28 @@ async function lab(tag:string,app:string):Promise<Lab>{
   f.oid=(await admin.query<{oid:string}>("SELECT oid::text AS oid FROM pg_database WHERE datname=current_database()")).rows[0]!.oid;
   f.namespace=await reserveExperimentalNamespace(admin,scope,{installer,runtime},credentials.publicKey,authority);
   return f;
+}
+function terminateBackfill(f:Lab,approval:{message:string;signature:string},window:"AFTER_BACKFILL_ADMISSION"|"BEFORE_BACKFILL_COMMIT"|"BEFORE_BACKFILL_OUTCOME_WRITE"|"AFTER_BACKFILL_OUTCOME_FSYNC"){
+  const {dir,anchor}=f;
+  writeFileSync(path.join(dir,"ledger-key.pem"),epochKeys.privateKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});
+  writeFileSync(path.join(dir,"anchor-key.pem"),f.anchorKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});
+  writeFileSync(path.join(dir,"admin-key.pem"),adminKeys.publicKey.export({type:"spki",format:"pem"}),{mode:0o600});
+  writeFileSync(path.join(dir,"backfill-crash-input.json"),JSON.stringify({...approval,url:dbUrl(f.name,f.installer)}),{mode:0o600});
+  f.authority.close();
+  const child=spawnSync(process.execPath,["--import","tsx","tests/fixtures/m03-backfill-crash-child.ts",dir,window],{encoding:"utf8",timeout:20000});
+  expect(child.error).toBeUndefined();expect(child.signal,child.stderr).toBe("SIGKILL");
+  if(window==="AFTER_BACKFILL_OUTCOME_FSYNC"){
+    expect(DisposableDurableRecoveryAuthority.inspectOffline(dir,anchor)).toMatchObject({disposition:"LEDGER_AHEAD"});
+    expect(()=>DisposableDurableRecoveryAuthority.open(dir,epochKeys.privateKey,anchor,adminKeys.publicKey)).toThrow();
+    expect(()=>DisposableDurableRecoveryAuthority.inspectOfflineTakeover(dir,epochKeys.privateKey,anchor,adminKeys.publicKey)).toThrow();
+    return;
+  }
+  expect(DisposableDurableRecoveryAuthority.inspectOffline(dir,anchor)).toMatchObject({disposition:"MATCHED",unresolved:1});
+  expect(()=>DisposableDurableRecoveryAuthority.open(dir,epochKeys.privateKey,anchor,adminKeys.publicKey)).toThrow();
+  const view=DisposableDurableRecoveryAuthority.inspectOfflineTakeover(dir,epochKeys.privateKey,anchor,adminKeys.publicKey);
+  const decision={nonce:randomUUID(),writerDigest:view.writerDigest,...(view.anchorLockDigest?{anchorLockDigest:view.anchorLockDigest}:{})};
+  const signature=sign(null,recoveryAdministrationMessage(view,"OFFLINE_TAKEOVER",decision),adminKeys.privateKey).toString("base64url");
+  f.authority=DisposableDurableRecoveryAuthority.takeoverMatchedPending(dir,epochKeys.privateKey,anchor,adminKeys.publicKey,{...decision,signature});
 }
 function crm(f:Lab,extra?: "website"|"phone"|"notes"):SchemaManifest{
   const defs:ResourceDefinition[]=[
@@ -456,6 +480,123 @@ describe("M03 actual isolated normative infrastructure",()=>{
     expect(await check(f,m)).toBe(compileProvisioningContract(m,f.scope).digest);
     console.info("M03_A02_RELATION_AWARE_PARENT_CHILD_SOFT_DELETE=PASS");
   },60000);
+  it("A02/J02: two real PostgreSQL sessions serialize child creation and parent soft-delete",async()=>{
+    const f=await lab("relationrace","reference-parent-child-concurrency");
+    const m=createSchemaManifest(compileResourceSchema([
+      {...f.scope,id:"parents",ownership:"tenant",fields:[
+        {id:"code",type:"text",required:true},{id:"name",type:"text",required:true},
+        {id:"version_token",type:"text",required:true},{id:"deleted_on",type:"datetime",required:false}
+      ]},
+      {...f.scope,id:"children",ownership:"tenant",fields:[
+        {id:"code",type:"text",required:true},{id:"name",type:"text",required:true},
+        {id:"version_token",type:"text",required:true},{id:"deleted_on",type:"datetime",required:false},
+        {id:"parent",type:"relation",required:false,targetResource:"parents"}
+      ]}
+    ],f.scope));
+    await apply(f,m,approval(f,null,m));
+    const uow=new TenantUnitOfWork(f.pool);
+    const permissions=["resource.parents.create","resource.parents.delete","resource.parents.read","resource.children.create","resource.children.update","resource.children.read"];
+    const tenantId=asTenantId("tenant-a"),principalId=asPrincipalId("fixture-race-principal"),applicationId=f.scope.applicationId;
+    const scoped=verifyTenantScope({applicationId,tenantId,principal:{id:principalId,kind:"staff",applicationId,tenantIds:[tenantId],roles:["staff"],permissions},membership:{applicationId,tenantId,principalId,active:true,roles:["staff"],permissions},authorization:{allowed:true,permissions,policyVersion:"fixture-relation-race-v1"}});
+    const ptable=table(f,m,"parents"),ctable=table(f,m,"children");
+    const parent=await uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"parents",f.authority)).create("race-p1","Race parent 1"));
+    let signalChecked!:()=>void,releaseChecked!:()=>void;
+    const relationChecked=new Promise<void>(resolve=>{signalChecked=resolve;});
+    const allowChildInsert=new Promise<void>(resolve=>{releaseChecked=resolve;});
+    // Pause a real adapter after PostgreSQL has answered the live-parent
+    // verification but before the child INSERT. No query result is mocked.
+    const childWork=uow.run(scoped,async tx=>{
+      const barrier=new Proxy(tx,{get(target,key){
+        if(key==="query")return async <T=unknown>(sql:string,params?:unknown[])=>{
+          const result=await target.query<T>(sql,params);
+          if(sql.includes("deleted_on IS NULL")&&sql.includes(ptable)){
+            signalChecked();
+            await allowChildInsert;
+          }
+          return result;
+        };
+        return Reflect.get(target,key,target);
+      }});
+      return (await openExperimentalVersionedResource(barrier,wire(m),"children",f.authority)).create("race-child-1","Race child 1",{parent:parent.id});
+    });
+    await relationChecked;
+    let deletionError:unknown;
+    try{
+      // Baseline's unprotected EXISTS permits deletion to COMMIT here.
+      // A compatible parent-row lock must instead force SQLSTATE 55P03.
+      await uow.run(scoped,async tx=>{
+        await tx.query("SET LOCAL lock_timeout = '250ms'");
+        return (await openExperimentalVersionedResource(tx,wire(m),"parents",f.authority)).remove(parent.id,parent.version_token);
+      });
+    }catch(error){deletionError=error;}
+    finally{releaseChecked();}
+    const created=await childWork;
+    expect(deletionError).toMatchObject({code:"55P03"});
+    const joined=await f.admin.query<{child_deleted:boolean;parent_deleted:boolean}>(
+      "SELECT c.deleted_on IS NOT NULL AS child_deleted,p.deleted_on IS NOT NULL AS parent_deleted FROM "+ctable+" c JOIN "+ptable+" p ON p.tenant_id=c.tenant_id AND p.id=c.parent WHERE c.id=$1",[created.id]);
+    expect(joined.rows).toEqual([{child_deleted:false,parent_deleted:false}]);
+
+    const second=await uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"parents",f.authority)).create("race-p2","Race parent 2"));
+    let parentLocked!:()=>void,releaseParent!:()=>void;
+    const holding=new Promise<void>(resolve=>{parentLocked=resolve;});
+    const continueParent=new Promise<void>(resolve=>{releaseParent=resolve;});
+    const parentWork=uow.run(scoped,async tx=>{
+      await tx.query("SELECT id FROM "+ptable+" WHERE tenant_id=$1 AND id=$2 FOR NO KEY UPDATE",["tenant-a",second.id]);
+      parentLocked();
+      await continueParent;
+      return (await openExperimentalVersionedResource(tx,wire(m),"parents",f.authority)).remove(second.id,second.version_token);
+    });
+    await holding;
+    let insertionError:unknown;
+    try{
+      await uow.run(scoped,async tx=>{
+        await tx.query("SET LOCAL lock_timeout = '250ms'");
+        return (await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).create("race-child-2","Must wait for deletion",{parent:second.id});
+      });
+    }catch(error){insertionError=error;}
+    finally{releaseParent();}
+    expect(insertionError).toMatchObject({code:"55P03"});
+    expect(await parentWork).toBe(true);
+    await expect(uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).create("race-child-3","Deleted target",{parent:second.id}))).rejects.toThrow("M03_VERSIONED_RESOURCE_REFUSED");
+    // Two child inserts can hold compatible SHARE locks simultaneously; the
+    // eventual parent deletion is refused and cannot leave a live orphan.
+    const sameParent=await Promise.all(["a","b"].map(code=>
+      uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).create("parallel-"+code,"Parallel "+code,{parent:parent.id}))));
+    expect(sameParent).toHaveLength(2);
+    await expect(uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"parents",f.authority)).remove(parent.id,parent.version_token))).rejects.toThrow("M03_VERSIONED_RESOURCE_CHILDREN");
+    const third=await uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"parents",f.authority)).create("race-p3","Race parent 3"));
+    const retargeted=await uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).update(created.id,created.version_token,"Retargeted",{parent:third.id}));
+    expect(retargeted?.parent).toBe(third.id);
+    const repeatablePool=new Pool({connectionString:dbUrl(f.name,f.runtime),max:1});
+    try{
+      await repeatablePool.query("SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      const repeatableUow=new TenantUnitOfWork(repeatablePool);
+      await expect(repeatableUow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).create("unsupported-isolation","Denied",{parent:third.id}))).rejects.toThrow("M03_VERSIONED_RESOURCE_REFUSED");
+      await expect(repeatableUow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"parents",f.authority)).remove(third.id,third.version_token))).rejects.toThrow("M03_VERSIONED_RESOURCE_REFUSED");
+    }finally{await repeatablePool.end();}
+    expect(await uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).update(created.id,created.version_token,"Stale",{parent:parent.id}))).toBeNull();
+    const foreignTenant=asTenantId("tenant-b"),foreignPrincipal=asPrincipalId("fixture-race-other-principal");
+    const cross=verifyTenantScope({applicationId,tenantId:foreignTenant,principal:{id:foreignPrincipal,kind:"staff",applicationId,tenantIds:[foreignTenant],roles:["staff"],permissions},membership:{applicationId,tenantId:foreignTenant,principalId:foreignPrincipal,active:true,roles:["staff"],permissions},authorization:{allowed:true,permissions,policyVersion:"fixture-relation-race-v1"}});
+    await expect(uow.run(cross,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).create("cross-parent","Denied",{parent:parent.id}))).rejects.toThrow("M03_VERSIONED_RESOURCE_REFUSED");
+    // Both explicit application failure and a failed transaction-bound Outbox
+    // emission must roll back the new child row and release every row lock.
+    await expect(uow.run(scoped,async tx=>{
+      await (await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).create("rollback-child","Rollback",{parent:parent.id});
+      throw Error("expected transaction rollback");
+    })).rejects.toThrow("expected transaction rollback");
+    await expect(uow.run(scoped,async tx=>
+      (await openExperimentalVersionedResource(tx,wire(m),"children",f.authority,undefined,{
+        emit:async()=>{throw Error("outbox emission failure");}
+      })).create("outbox-failure","Rollback",{parent:parent.id})
+    )).rejects.toThrow("outbox emission failure");
+    const rolledBack=await f.admin.query<{code:string}>(
+      "SELECT code FROM "+ctable+" WHERE tenant_id=$1 AND code IN ('rollback-child','outbox-failure')",["tenant-a"]);
+    expect(rolledBack.rows).toEqual([]);
+    // Subsequent operations still succeed after both cancellations and rollback.
+    expect((await uow.run(scoped,async tx=>(await openExperimentalVersionedResource(tx,wire(m),"children",f.authority)).create("after-timeout","Recovered",{parent:parent.id}))).code).toBe("after-timeout");
+    expect(await check(f,m)).toBe(compileProvisioningContract(m,f.scope).digest);
+    console.info("M03_213_01_PG16_TWO_SESSION_RELATION_LOCKING=PASS");
+  },120000);
   it("A01: typed leaf resources enforce money and bounded JSON on create, partial update, CAS and signed backfill",async()=>{
     const f=await lab("a01","reference-typed-guards");
     const m=createSchemaManifest(compileResourceSchema([
@@ -712,7 +853,8 @@ describe("M03 actual isolated normative infrastructure",()=>{
     const results=await Promise.allSettled([chunk(mk("tenant-c","left")),chunk(mk("tenant-c","right"))]);
     expect(results.filter(x=>x.status==="fulfilled")).toHaveLength(1);
     const winner=results[0]?.status==="fulfilled"?"left":"right";
-    expect(results.find(x=>x.status==="rejected")).toMatchObject({reason:{message:"M03_BACKFILL_REFUSED:CONFLICT"}});
+    expect(results.find(x=>x.status==="rejected")).toMatchObject({reason:{message:"M03_BACKFILL_REFUSED:STALE_APPROVAL"}});
+    await expect(chunk(mk("tenant-c",winner==="left"?"right":"left"))).rejects.toThrow("M03_BACKFILL_REFUSED:CONFLICT");
     expect(await target("tenant-c")).toMatchObject({value:winner,chunks:1});
     const values=(await f.admin.query<{value:string|null}>(`SELECT DISTINCT website AS value FROM ${customers} WHERE tenant_id='tenant-c'`)).rows.map(x=>x.value).filter(x=>x!==null);
     expect(values).toEqual([winner]);
@@ -754,6 +896,84 @@ describe("M03 actual isolated normative infrastructure",()=>{
       expect((await f.admin.query<{chunks:number;affected_total:string}>("SELECT chunks,affected_total::text AS affected_total FROM public.platform_schema_backfill_targets_v1 WHERE installation_id=$1 AND revision_digest=$2 AND tenant_id='tenant-a'",[f.scope.installationId,next.digest])).rows).toEqual([{chunks:1,affected_total:"1"}]);
       console.info("M03_B04_BACKFILL_ACK_LOSS_RESTART_SAFE_REFUSAL=PASS");
     }finally{await proxy.close();}
+  },60000);
+  it.each(["REVOKED","DB_COMMITTED"] as const)("B04-LIFECYCLE: a signed chunk cannot run against %s",async expected=>{
+    const f=await lab("life_"+expected.toLowerCase(),"reference-backfill"),m=crm(f,"website"),a=approval(f,null,m);
+    if(expected==="DB_COMMITTED"){
+      // Fixture-only activation fault: persist the real installer transaction,
+      // but refuse the installer's later independent ACTIVE transaction.
+      await f.admin.query("ALTER TABLE public.platform_schema_revision_states_v1 ADD CONSTRAINT fixture_no_activation CHECK(state<>'ACTIVE')");
+      await expect(apply(f,m,a)).rejects.toMatchObject({code:"23514"});
+    }else await apply(f,m,a);
+    const before=f.authority.authenticatedSnapshot(),customers=table(f,m,"customers");
+    expect(before).toMatchObject({pending:false,provisioningOperations:[{operationId:a.e.operationId,outcome:"COMMITTED"}]});
+    await f.admin.query("INSERT INTO "+customers+"(tenant_id,id,code,name) VALUES('tenant-a',$1,'owned','Original')",[randomUUID()]);
+    const e:ExperimentalBackfillApproval={version:1,installationId:f.scope.installationId,applicationId:f.scope.applicationId,databaseName:f.name,databaseOid:f.oid,epoch:before.epoch,ledgerId:before.ledgerId,authorityHead:before.head,authoritySequence:before.sequence,revision:m.digest,physicalDigest:compileProvisioningContract(m,f.scope).digest,operationId:randomUUID(),tenantId:"tenant-a",resourceId:"customers",column:"website",value:"no-write.example",limit:1};
+    const message=experimentalBackfillMessage(e),signature=sign(null,Buffer.from(message),credentials.privateKey).toString("base64url");
+    const run=()=>runExperimentalBackfillChunk(dbUrl(f.name,f.installer),message,signature,f.authority);
+    if(expected==="REVOKED"){
+      await f.admin.query("BEGIN");
+      let requested;
+      try{
+        await transition(f,m,a,"ACTIVE","REVOKED","fixture-security");
+        requested=run().then(result=>({result}),error=>({error}));
+        await expect.poll(async()=>(await root.query<{n:number}>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=$1 AND usename=$2 AND wait_event_type='Lock' AND query LIKE '%FOR SHARE'",[f.name,f.installer])).rows[0]!.n,{timeout:1500,interval:20}).toBe(1);
+        await f.admin.query("COMMIT");
+      }catch(error){await f.admin.query("ROLLBACK");await requested;throw error;}
+      expect(await requested).toMatchObject({error:{message:"M03_BACKFILL_REFUSED:LIFECYCLE"}});
+    }else await expect(run()).rejects.toThrow("M03_BACKFILL_REFUSED:LIFECYCLE");
+    expect((await f.admin.query("SELECT state FROM public.platform_schema_revision_states_v1")).rows).toEqual([{state:expected}]);
+    expect(f.authority.authenticatedSnapshot()).toEqual(before);
+    expect((await f.admin.query("SELECT website FROM "+customers)).rows).toEqual([{website:null}]);
+    expect((await f.admin.query("SELECT * FROM public.platform_schema_backfill_chunks_v1")).rows).toEqual([]);
+    expect((await f.admin.query("SELECT * FROM public.platform_schema_backfill_targets_v1")).rows).toEqual([]);
+  },60000);
+  it.skipIf(process.env.M03_BACKFILL_PROCESS_DEATH!=="1").each([
+    ["AFTER_BACKFILL_ADMISSION","ROLLED_BACK",0],
+    ["BEFORE_BACKFILL_COMMIT","ROLLED_BACK",0],
+    ["BEFORE_BACKFILL_OUTCOME_WRITE","COMMITTED",1],
+    ["AFTER_BACKFILL_OUTCOME_FSYNC","ANCHOR_MISMATCH",1],
+  ] as const)("B04-CRASH: SIGKILL at %s yields %s on fenced PG16",async(window,outcome,count)=>{
+    physical("assert-owned");
+    const f=await lab("kill_"+window.toLowerCase(),"reference-backfill"),m=crm(f,"website");
+    await apply(f,m,approval(f,null,m));
+    const customers=table(f,m,"customers"),id=randomUUID(),other=randomUUID();
+    await f.admin.query("INSERT INTO "+customers+"(tenant_id,id,code,name) VALUES('tenant-a',$1,'owned','Original'),('tenant-b',$2,'other','Unrelated')",[id,other]);
+    const s=f.authority.authenticatedSnapshot();
+    const e:ExperimentalBackfillApproval={version:1,installationId:f.scope.installationId,applicationId:f.scope.applicationId,databaseName:f.name,databaseOid:f.oid,epoch:s.epoch,ledgerId:s.ledgerId,authorityHead:s.head,authoritySequence:s.sequence,revision:m.digest,physicalDigest:compileProvisioningContract(m,f.scope).digest,operationId:randomUUID(),tenantId:"tenant-a",resourceId:"customers",column:"website",value:"settled.example",limit:1};
+    const message=experimentalBackfillMessage(e),signature=sign(null,Buffer.from(message),credentials.privateKey).toString("base64url");
+    terminateBackfill(f,{message,signature},window);
+    if(outcome==="ANCHOR_MISMATCH"){
+      expect((await f.admin.query("SELECT tenant_id,website FROM "+customers+" ORDER BY tenant_id")).rows).toEqual([{tenant_id:"tenant-a",website:e.value},{tenant_id:"tenant-b",website:null}]);
+      expect((await f.admin.query("SELECT operation_id::text,affected FROM public.platform_schema_backfill_chunks_v1")).rows).toEqual([{operation_id:e.operationId,affected:1}]);
+      console.info("M03_BACKFILL_PROCESS_DEATH="+window+":"+outcome);
+      return;
+    }
+    const pending=f.authority.authenticatedSnapshot(),record=pending.backfillOperations!.at(-1)!;
+    expect(pending).toMatchObject({pending:true,backfillLease:e.operationId});
+    expect(record).toMatchObject({operationId:e.operationId,outcome:"UNCERTAIN",ids:[id]});
+    await expect(runExperimentalBackfillChunk(dbUrl(f.name,f.installer),message,signature,f.authority)).rejects.toThrow("M03_BACKFILL_REFUSED:AUTHORITY_FENCE");
+    await expect(collectExperimentalBackfillOutcome(f.admin,record,pending.provisioningOperations!)).rejects.toThrow("RECOVERY_FENCE");
+    await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
+    try{
+      // SIGKILL closes the operator's socket; wait for PostgreSQL to release
+      // the backend and roll back its open transaction before observation.
+      await expect.poll(async()=>(await f.admin.query<{n:number}>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")).rows[0]!.n).toBe(0);
+      const observed=await collectExperimentalBackfillOutcome(f.admin,record,pending.provisioningOperations!);
+      expect(observed).toMatchObject({outcome,xidStatus:count===1?"committed":"aborted"});
+      const observation=JSON.stringify(observed),approve=sign(null,recoveryAdministrationMessage(pending,"BACKFILL_OBSERVED_V1",observation),adminKeys.privateKey).toString("base64url");
+      await expect(f.authority.resolveExperimentalBackfillOutcome(f.admin,e.operationId,observation,"A".repeat(86))).rejects.toThrow();
+      await f.authority.resolveExperimentalBackfillOutcome(f.admin,e.operationId,observation,approve);
+      expect(f.authority.authenticatedSnapshot()).toMatchObject({pending:true,backfillOperations:[{operationId:e.operationId,outcome}]});
+      await expect(f.authority.resolveExperimentalBackfillOutcome(f.admin,e.operationId,observation,approve)).rejects.toThrow();
+      expect((await f.admin.query("SELECT tenant_id,website FROM "+customers+" ORDER BY tenant_id")).rows).toEqual([{tenant_id:"tenant-a",website:count===1?e.value:null},{tenant_id:"tenant-b",website:null}]);
+      expect((await f.admin.query("SELECT operation_id::text,affected FROM public.platform_schema_backfill_chunks_v1")).rows).toEqual(count===1?[{operation_id:e.operationId,affected:1}]:[]);
+      expect((await f.admin.query("SELECT chunks,affected_total::text,complete FROM public.platform_schema_backfill_targets_v1")).rows).toEqual(count===1?[{chunks:1,affected_total:"1",complete:false}]:[]);
+      const settled=f.authority.authenticatedSnapshot();
+      f.authority.close();f.authority=DisposableDurableRecoveryAuthority.open(f.dir,epochKeys.privateKey,f.anchor,adminKeys.publicKey);
+      expect(f.authority.authenticatedSnapshot()).toEqual(settled);
+      console.info("M03_BACKFILL_PROCESS_DEATH="+window+":"+outcome);
+    }finally{await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS true");}
   },60000);
   it("B03: idempotent cross-domain settlement reconciles provisioning, backfill and business evidence",async()=>{
     const f=await lab("settle","reference-settle"),m=crm(f,"website");
@@ -1215,9 +1435,11 @@ describe("M03 actual isolated normative infrastructure",()=>{
   it("J03: independent non-CMS installation and mutual credential isolation",async()=>{
     const f=await lab("inventory","reference-inventory"),m=createSchemaManifest(compileResourceSchema([{...f.scope,id:"assets",ownership:"application",fields:[{id:"code",type:"text",required:true},{id:"label",type:"text",required:true}]}],f.scope));
     await apply(f,m,approval(f,null,m));await check(f,m);
-    const other=labs.find(x=>x.scope.applicationId==="reference-crm")!;
-    for(const [target,role] of [[f.name,other.runtime],[other.name,f.runtime],[other.name,f.installer],[f.name,other.installer]]){
-      const c=new Client({connectionString:dbUrl(target!,role),connectionTimeoutMillis:4000});try{await expect(c.connect()).rejects.toThrow();}finally{await c.end().catch(()=>undefined);}
+    const other=await lab("credential_peer","reference-crm"),peerManifest=crm(other);
+    await apply(other,peerManifest,approval(other,null,peerManifest));await check(other,peerManifest);
+    for(const [target,role] of [[f.name,other.runtime],[other.name,f.runtime],[other.name,f.installer],[f.name,other.installer]] as const){
+      const c=new Client({connectionString:dbUrl(target,role),connectionTimeoutMillis:4000});
+      try{await expect(c.connect()).rejects.toMatchObject({code:"42501"});}finally{await c.end().catch(()=>undefined);}
     }
     for(const [target,role,wrong] of [[f.name,f.runtime,other.runtime],[other.name,other.runtime,f.runtime],[f.name,f.installer,other.installer],[other.name,other.installer,f.installer]]){
       expect(rolePassword(role!)).not.toBe(rolePassword(wrong!));
@@ -1260,7 +1482,16 @@ describe("M03 actual isolated normative infrastructure",()=>{
     await expect(chunk({...backfill,column:"name"})).rejects.toThrow();
     expect(await chunk(backfill)).toMatchObject({status:"COMMITTED",affected:1});
     expect(await chunk(backfill)).toMatchObject({status:"ALREADY_COMMITTED",affected:1});
-    expect(await chunk({...backfill,operationId:randomUUID()})).toMatchObject({status:"COMMITTED",affected:0});
+    const unseen={...backfill,operationId:randomUUID()};
+    const committed=f.authority.authenticatedSnapshot();
+    const counts=()=>f.admin.query("SELECT chunks,affected_total,complete,(SELECT count(*) FROM public.platform_schema_backfill_chunks_v1) AS receipts FROM public.platform_schema_backfill_targets_v1").then(r=>r.rows);
+    const beforeReplay=await counts();
+    await expect(chunk(unseen)).rejects.toThrow("M03_BACKFILL_REFUSED:STALE_APPROVAL");
+    const current=f.authority.authenticatedSnapshot();
+    expect(current).toEqual(committed);
+    expect(await counts()).toEqual(beforeReplay);
+    expect((await uow.run(ta,tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:"backfilled"}]);
+    expect(await chunk({...unseen,authorityHead:current.head,authoritySequence:current.sequence})).toMatchObject({status:"COMMITTED",affected:0});
     expect((await uow.run(ta,tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:"backfilled"}]);
     expect((await uow.run(scope(f,"tenant-b"),tx=>tx.query("SELECT "+qi(field)+" AS value FROM "+c))).rows).toEqual([{value:null}]);
     await check(f,winner);
@@ -1330,17 +1561,50 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
   const artifacts:Record<string,string>={};
   const artifact=async(kind:"api"|"worker",version:1|2)=>{
     const file=path.join(kind==="api"?apiDir:workerDir,kind+"-"+version+".cjs"),entry=kind==="api"?"apps/platform-reference/test-fixtures/m03-normative-api.ts":"apps/worker/test-fixtures/m03-normative-worker.ts";
-    await build({entryPoints:[entry],outfile:file,bundle:true,platform:"node",format:"cjs",target:"node24",external:["pg","fastify","bullmq"],define:{M03_SCHEMA_VERSION:String(version)},logLevel:"silent"});
+    // argon2 stays external: bundling its JS loader breaks node-pre-gyp's
+    // native-build lookup (resolved relative to the bundle directory), which
+    // crashed every artifact at import time before any IPC message.
+    await build({entryPoints:[entry],outfile:file,bundle:true,platform:"node",format:"cjs",target:"node24",external:["pg","fastify","bullmq","argon2"],define:{M03_SCHEMA_VERSION:String(version)},logLevel:"silent"});
     artifacts[kind+version]=createHash("sha256").update(readFileSync(file)).digest("hex");return file;
   };
-  const start=async(file:string)=>{
-    const child=fork(file,[],{env,stdio:["ignore","ignore","ignore","ipc"]});processes.push(child);
-    const result=await new Promise<{kind:string;version:number;port?:number}>((resolve,reject)=>{
-      const timeout=setTimeout(()=>reject(Error("reference ready timeout")),15000);
-      child.once("message",value=>{clearTimeout(timeout);resolve(value as {kind:string;version:number;port?:number});});
-      child.once("exit",code=>{clearTimeout(timeout);reject(Error("reference exited before readiness "+code));});
+  const waitForRefusalExit=async(child:ChildProcess,timeoutMs=5000):Promise<number|null>=>{
+    if(child.exitCode!==null)return child.exitCode;
+    return new Promise(resolve=>{
+      const timeout=setTimeout(()=>resolve(null),timeoutMs);
+      child.once("close",code=>{clearTimeout(timeout);resolve(code);});
     });
-    return {child,...result};
+  };
+     const start=async(file:string,expectedKind:"ready"|"refused"="ready",expectedReasonCode?:string)=>{
+       const child=fork(file,[],{env,stdio:["ignore","ignore","ignore","ipc"]});processes.push(child);
+     const result=await new Promise<{kind:string;version:number;port?:number;reasonCode?:string}>((resolve,reject)=>{
+         const timeout=setTimeout(()=>reject(Error(`reference startup timed out waiting for ${expectedKind}`)),15000);
+         let received:{kind:string;version:number;port?:number;reasonCode?:string}|undefined;
+         const matchesExpected=(message:{kind:string;reasonCode?:string})=>message.kind===expectedKind&&(expectedReasonCode===undefined||message.reasonCode===expectedReasonCode);
+         child.once("message",value=>{
+           const message=value as {kind:string;version:number;port?:number;reasonCode?:string};
+           received=message;
+           clearTimeout(timeout);
+           if(!matchesExpected(message)){
+             reject(Error(`reference expected ${expectedKind}${expectedReasonCode?" ("+expectedReasonCode+")":""}, got ${message.kind}${message.reasonCode?" ("+message.reasonCode+")":""}`));
+             return;
+           }
+           resolve(message);
+         });
+         child.once("error",()=>{clearTimeout(timeout);reject(Error("reference spawn failed before readiness"));});
+         child.once("close",code=>{
+           clearTimeout(timeout);
+           // A refusing child exits immediately after sending; its message can
+           // be buffered here even if close is delivered first. Accept only a
+           // buffered message that fully matches the expected kind/reason.
+           if(received&&matchesExpected(received))resolve(received);
+           else reject(Error(`reference exited before readiness ${code}`));
+         });
+     });
+     if(expectedKind==="refused"){
+       const exitCode=await waitForRefusalExit(child);
+       if(exitCode!==1)throw Error(`reference refusal did not exit with code 1 (got ${exitCode??"still running"})`);
+     }
+     return {child,...result};
   };
   const stop=async(child:ChildProcess)=>{if(child.exitCode!==null||child.signalCode!==null)return;await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>{child.kill("SIGKILL");reject(Error("reference shutdown timeout"));},10000);child.once("exit",()=>{clearTimeout(timer);resolve();});child.kill("SIGTERM");});};
   const headers={authorization:"Bearer "+token,"x-tenant-id":"tenant-a","content-type":"application/json"};
@@ -1358,7 +1622,8 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
     const oldWorker=await start(w1);expect(oldWorker.kind).toBe("ready");
     expect(await (await list(oldApi.port!)).json()).toMatchObject({version:1,customers:[{name:"Existing"}]});
     expect((await list(oldApi.port!,"tenant-b")).status).toBe(403);
-    expect((await start(a2)).kind).toBe("refused");expect((await start(w2)).kind).toBe("refused");
+    expect((await start(a2,"refused","SCHEMA_VERSION_INCOMPATIBLE")).kind).toBe("refused");
+    expect((await start(w2,"refused","SCHEMA_VERSION_INCOMPATIBLE")).kind).toBe("refused");
     const firstId=randomUUID(),first=await queue.add("activity",jobData(1,firstId),{attempts:2});
     expect(await first.waitUntilFinished(events,15000)).toEqual({version:1,effect:"APPLIED"});
     await stop(oldWorker.child);
@@ -1432,9 +1697,8 @@ it("J08 subset: genuinely different API/worker artifacts consume expanded CRM an
 // in the ordinary disposable job or any non-owned environment.
 describe.skipIf(process.env.M03_NORMATIVE_PHYSICAL!=="1")("M03 normative physical reattestation",()=>{
   it("NORM-PHY: historical signed revisions and data survive physical restore or rewind fails closed",async()=>{
-    if(process.env.GITHUB_ACTIONS!=="true"||process.env.M03_PHYSICAL_CONTAINER!=="vibress-m03-physical-ci"||process.env.M03_PHYSICAL_COMPONENT!=="1")throw Error("owned CI physical cluster required");
+    physical("assert-owned");
     const rewind=process.env.M03_NORMATIVE_REWIND==="1";
-    const physical=(...args:string[])=>{const x=spawnSync("bash",["tests/fixtures/m03-actual-physical-cluster.sh",...args],{encoding:"utf8",timeout:120000});if(x.status!==0)throw Error("physical helper failed: "+args[0]);console.info(x.stdout.trim());};
     const f=await lab("physical","reference-crm"),old=crm(f),next=crm(f,"website");
     const first=approval(f,null,old);await apply(f,old,first);
     const c=table(f,old,"customers"),uow=new TenantUnitOfWork(f.pool),id=randomUUID();
@@ -1545,6 +1809,9 @@ it("J07: bounded signed business outcome, real commit/rollback and lost acknowle
     await f.pool.end();f.pool=new Pool({connectionString:dbUrl(f.name,f.runtime),max:1});
     await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
     try{
+      // The proxy has closed both sockets; let PostgreSQL finish releasing the
+      // dropped-ack backend before the fenced observer asserts zero peers.
+      await expect.poll(async()=>(await f.admin.query<{n:number}>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()")).rows[0]!.n,{timeout:5000,interval:25}).toBe(0);
       const p=f.authority.authenticatedSnapshot().provisionedBusinessOperations!.at(-1)!;
       const observed=await collectExperimentalBusinessOutcome(f.admin,p,epochKeys.publicKey),message=JSON.stringify(observed);
       expect(observed.outcome).toBe(lost==="COMMIT"?"COMMITTED":"ROLLED_BACK");
@@ -1634,12 +1901,117 @@ it("A01/J02: exact typed columns, bounded CHECKs, value refusal and additive evo
 },120000);
 
 
+// One case per fresh cluster: physical restore replaces its sole primary.
+describe.skipIf(!process.env.M03_NORMATIVE_BACKFILL_PHYSICAL)("M03 normative interrupted BACKFILL physical outcomes",()=>{
+  it("NORM-PHY-BACKFILL: retained or rewound interrupted chunks are observed, never replayed",async()=>{
+    physical("assert-owned");
+    const scenario=process.env.M03_NORMATIVE_BACKFILL_PHYSICAL;
+    if(scenario!=="retained"&&scenario!=="rewound"&&scenario!=="target-drift")throw Error("invalid BACKFILL recovery scenario");
+    const rewind=scenario==="rewound";
+    const f=await lab("backfill_physical","reference-backfill"),old=crm(f),next=crm(f,"website");
+    await apply(f,old,approval(f,null,old));
+    const revision=approval(f,old,next);await apply(f,next,revision);
+    const customers=table(f,next,"customers"),physicalDigest=compileProvisioningContract(next,f.scope).digest;
+    const [firstId,secondId,otherId]=[randomUUID(),randomUUID(),randomUUID()].sort();
+    await f.admin.query("INSERT INTO "+customers+"(tenant_id,id,code,name) VALUES('tenant-a',$1,'first','First'),('tenant-a',$2,'second','Second'),('tenant-b',$3,'other','Other')",[firstId,secondId,otherId]);
+    const issue=()=>{
+      const s=f.authority.authenticatedSnapshot();
+      const e:ExperimentalBackfillApproval={version:1,installationId:f.scope.installationId,applicationId:f.scope.applicationId,databaseName:f.name,databaseOid:f.oid,epoch:s.epoch,ledgerId:s.ledgerId,authorityHead:s.head,authoritySequence:s.sequence,revision:next.digest,physicalDigest,operationId:randomUUID(),tenantId:"tenant-a",resourceId:"customers",column:"website",value:"recovered.example",limit:1};
+      const message=experimentalBackfillMessage(e);
+      return {e,message,signature:sign(null,Buffer.from(message),credentials.privateKey).toString("base64url")};
+    };
+    const run=(a:ReturnType<typeof issue>,port?:number)=>{
+      const target=new URL(dbUrl(f.name,f.installer));if(port)target.port=String(port);
+      return runExperimentalBackfillChunk(target.toString(),a.message,a.signature,f.authority,port);
+    };
+    const data=()=>f.admin.query("SELECT tenant_id,id::text,website FROM "+customers+" ORDER BY id").then(r=>r.rows);
+    const journal=()=>f.admin.query("SELECT operation_id::text,evidence,signature,affected,ids FROM public.platform_schema_backfill_chunks_v1 ORDER BY ids").then(r=>r.rows);
+    const progress=()=>f.admin.query("SELECT tenant_id,resource_id,column_name,chunks,affected_total::text,complete FROM public.platform_schema_backfill_targets_v1").then(r=>r.rows);
+    const migrations=()=>root.query("SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id").then(r=>r.rows);
+    const history=()=>f.admin.query("SELECT revision_digest,operation_id,signature FROM public.platform_schema_revisions_v1 ORDER BY applied_at").then(r=>r.rows);
+    const target=async()=>(await root.query<{segment:string}>("SELECT pg_walfile_name(pg_create_restore_point('vibress_component_target')) AS segment")).rows[0]!.segment;
+    const originalMigrations=await migrations(),originalHistory=await history();
+    expect(originalMigrations.length).toBeGreaterThan(0);
+    physical("backup");
+    await root.query("SELECT pg_create_restore_point('vibress_component_padding')");await root.query("SELECT pg_switch_wal()");
+    const first=issue();expect(await run(first)).toMatchObject({status:"COMMITTED",affected:1,ids:[firstId],complete:false});
+    let segment=rewind?await target():"";
+    const interrupted=issue();
+    const proxy=await startTransactionAckFaultProxy("COMMIT","DROP");
+    try{
+      await Promise.all([expect(run(interrupted,proxy.port)).rejects.toThrow("M03_INSTALLER_COMMIT_UNKNOWN_NO_RETRY"),proxy.serverCommitObserved]);
+    }finally{await proxy.close();}
+    const expectedJournal=(a:ReturnType<typeof issue>,id:string)=>({operation_id:a.e.operationId,evidence:a.message,signature:a.signature,affected:1,ids:[id]});
+    const retainedJournal=[expectedJournal(first,firstId),expectedJournal(interrupted,secondId)];
+    expect(await journal()).toEqual(retainedJournal);
+    expect(f.authority.authenticatedSnapshot().pending).toBe(true);
+    await expect(run(interrupted)).rejects.toThrow("M03_BACKFILL_REFUSED:AUTHORITY_FENCE");
+    await expect(run(issue())).rejects.toThrow("M03_BACKFILL_REFUSED:AUTHORITY_FENCE");
+    // Quiesce writes and bind an operator-signed checkpoint to the authority
+    // held outside PostgreSQL's backup and WAL directories.
+    await f.pool.end();await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
+    const snapshot=()=>f.authority.authenticatedSnapshot();
+    const authorize=(action:string,message:string)=>sign(null,recoveryAdministrationMessage(snapshot(),action,message),adminKeys.privateKey).toString("base64url");
+    const unresolved=snapshot().backfillOperations!.at(-1)!;
+    expect(unresolved).toMatchObject({operationId:interrupted.e.operationId,outcome:"UNCERTAIN"});
+    const observation=await collectExperimentalBackfillOutcome(f.admin,unresolved,snapshot().provisioningOperations!);
+    expect(observation.outcome).toBe("COMMITTED");
+    const observationWire=JSON.stringify(observation);
+    await f.authority.resolveExperimentalBackfillOutcome(f.admin,unresolved.operationId,observationWire,authorize("BACKFILL_OBSERVED_V1",observationWire));
+    const collect=(restored=false)=>collectExperimentalProvisioningCheckpoint(f.admin,snapshot().provisioningOperations!,revision.e.operationId,restored);
+    const checkpoint=await collect(),checkpointWire=JSON.stringify(checkpoint);
+    await f.authority.recordExperimentalProvisioningCheckpoint(f.admin,checkpointWire,authorize("PROVISIONING_CHECKPOINT_V1",checkpointWire));
+    if(!rewind)segment=await target();
+    await root.query("SELECT pg_switch_wal()");physical("archive",segment);
+    const anchored=snapshot();
+    f.authority.close();await f.admin.end();await root.end();
+    physical("restore","");
+    root=await connect("vibress");await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS true");
+    f.admin=await connect(f.name);f.pool=new Pool({connectionString:dbUrl(f.name,f.runtime),max:1});
+    f.authority=DisposableDurableRecoveryAuthority.open(f.dir,epochKeys.privateKey,f.anchor,adminKeys.publicKey);
+    expect(snapshot()).toEqual(anchored);
+    // The physical-identity check refuses access on the new timeline. The
+    // same-timeline control above isolates the independent PENDING fence.
+    await expect(run(interrupted)).rejects.toThrow("M03_PROVISIONING_REFUSED:PHYSICAL_IDENTITY");
+    await expect(run(issue())).rejects.toThrow("M03_PROVISIONING_REFUSED:PHYSICAL_IDENTITY");
+    await root.query("ALTER DATABASE "+qi(f.name)+" ALLOW_CONNECTIONS false");
+    expect(await migrations()).toEqual(originalMigrations);expect(await history()).toEqual(originalHistory);
+    expect(await data()).toEqual([
+      {tenant_id:"tenant-a",id:firstId,website:"recovered.example"},
+      {tenant_id:"tenant-a",id:secondId,website:rewind?null:"recovered.example"},
+      {tenant_id:"tenant-b",id:otherId,website:null},
+    ]);
+    expect(await journal()).toEqual(rewind?retainedJournal.slice(0,1):retainedJournal);
+    expect(await progress()).toEqual([{tenant_id:"tenant-a",resource_id:"customers",column_name:"website",chunks:rewind?1:2,affected_total:rewind?"1":"2",complete:false}]);
+    if(scenario==="target-drift"){
+      // Disposable owner updates counters only; resource and chunk data stay unchanged.
+      expect((await f.admin.query("UPDATE public.platform_schema_backfill_targets_v1 SET chunks=chunks+1")).rowCount).toBe(1);
+    }
+    const observed=await collect(true);
+    expect(observed.timeline).toBeGreaterThan(checkpoint.timeline);
+    expect(observed).toMatchObject({databaseOid:checkpoint.databaseOid,systemIdentifier:checkpoint.systemIdentifier,historyDigest:checkpoint.historyDigest});
+    const reattest=JSON.stringify({version:1,newEpoch:randomUUID(),approvalId:randomUUID(),intent:anchored.intent,previous:checkpoint,observed});
+    const verifyReattestation=()=>f.authority.reattestExperimentalProvisioningRecovery(f.admin,reattest,authorize("PROVISIONING_REATTEST_V1",reattest));
+    if(rewind||scenario==="target-drift"){
+      await expect(verifyReattestation()).rejects.toThrow();
+      if(scenario==="target-drift")expect({...observed.dataDigests,"@backfill-targets":checkpoint.dataDigests["@backfill-targets"]}).toEqual(checkpoint.dataDigests);
+      expect(observed.dataDigests["@backfill-targets"]).not.toBe(checkpoint.dataDigests["@backfill-targets"]);
+      expect(snapshot()).toEqual(anchored);
+    }else{
+      expect(observed.dataDigests).toEqual(checkpoint.dataDigests);
+      await verifyReattestation();
+      expect(snapshot()).toMatchObject({pending:true,provisioningOperations:anchored.provisioningOperations});
+    }
+    expect(await history()).toEqual(originalHistory);
+    console.info("M03_PHYSICAL_INTERRUPTED_BACKFILL="+scenario+":SAFE_NO_RESUME");
+  },300000);
+});
+
 // Physical recovery must never convert a missing business witness into rollback.
 describe.skipIf(process.env.M03_NORMATIVE_BUSINESS_PHYSICAL!=="1")("M03 normative business physical outcomes",()=>{
   it("NORM-PHY: lost business COMMIT is observed only with retained signed witness after PITR",async()=>{
-    if(process.env.GITHUB_ACTIONS!=="true"||process.env.M03_PHYSICAL_CONTAINER!=="vibress-m03-physical-ci"||process.env.M03_PHYSICAL_COMPONENT!=="1")throw Error("owned CI physical cluster required");
+    physical("assert-owned");
     const rewind=process.env.M03_NORMATIVE_REWIND==="1";
-    const physical=(...args:string[])=>{const x=spawnSync("bash",["tests/fixtures/m03-actual-physical-cluster.sh",...args],{encoding:"utf8",timeout:120000});if(x.status!==0)throw Error("physical helper failed: "+args[0]);console.info(x.stdout.trim());};
     const f=await lab("business_physical","reference-crm"),m=crm(f);
     await apply(f,m,approval(f,null,m));
     physical("backup");

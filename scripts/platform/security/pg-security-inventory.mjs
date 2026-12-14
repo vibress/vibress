@@ -80,6 +80,7 @@ export function buildPgSecurityInventory(root) {
     ["runtime", "packages/database/src/platform-runtime-role.ts"],
     ["membership-reader", "packages/database/src/platform-membership-reader.ts"],
     ["deployment-verifier", "packages/database/src/platform-deployment-verifier.ts"],
+    ["oidc-identity-reader", "packages/database/src/platform-oidc-principal-resolver.ts"],
   ].map(([kind, file]) => {
     const body = read(root, file);
     const match = body.match(/\|\|\s*"([a-z][a-z0-9_]+)"/);
@@ -154,7 +155,7 @@ export function validateInventory(inventory) {
   }
   if (inventory.migrationCount < 1) errors.push("no migrations inventoried");
   if (!/^[0-9a-f]{64}$/.test(inventory.digest ?? "")) errors.push("invalid digest");
-  if (inventory.roleConfigs.length !== 3) errors.push("expected three serving role configs");
+  if (inventory.roleConfigs.length !== 4) errors.push("expected four serving role configs");
   if ((inventory.totals.forceRls ?? 0) < 1) errors.push("no FORCE RLS evidence found");
   if ((inventory.totals.rlsPolicies ?? 0) < 1) errors.push("no RLS policy evidence found");
   // Absence of evidence is reported as a gap, not as a validation error: the

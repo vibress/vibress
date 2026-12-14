@@ -177,5 +177,10 @@ export const arDictionary: Record<string, string> = {
   "comments.signInToComment": "سجّل الدخول للمشاركة في النقاش",
   "comments.membersOnly": "التعليقات متاحة فقط للأعضاء المسجلين.",
   "comments.disabled": "التعليقات مغلقة لهذا المنشور.",
+  "comments.commentingAs": "التعليق باسم {name}",
+  "comments.reportDetailsPlaceholder": "تفاصيل إضافية (اختياري)...",
+  "footer.poweredBy": "مدعوم من Vibress",
+  "archive.tagCollection": "مجموعة تضم {count} منشورات",
+  "archive.authorPosts": "{count} منشورات بقلم {name}",
 };
 

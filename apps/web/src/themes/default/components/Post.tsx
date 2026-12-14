@@ -118,13 +118,14 @@ export async function Post(props: ThemePostProps) {
                           year: "numeric",
                           month: "short",
                           day: "numeric",
+                          timeZone: props.site.timezone || "UTC",
                         },
                       )}
                     </time>
                   )}
                   <span style={{ opacity: 0.4 }}>&bull;</span>
                   <span className="byline-meta-date">
-                    {t("post.readTime", { minutes: readTimeMins })}
+                    {t("post.readTime", { minutes: readTimeMins }, dateLocale)}
                   </span>
                   {props.site.commentsEnabled !== false && (
                     <>

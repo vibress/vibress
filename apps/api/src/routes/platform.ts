@@ -15,7 +15,11 @@ import {
   IntegrationStatus,
 } from "@vibress/integrations";
 import { WebhookDomainError } from "@vibress/webhooks";
-import { PluginDomainError } from "@vibress/plugins";
+import {
+  PluginDomainError,
+  reconcileInterruptedPluginLifecycle,
+} from "@vibress/plugins";
+import { z } from "zod";
 import { isPlatformPluginOperator } from "@vibress/security";
 import {
   PluginPublicationParamsSchema,
@@ -613,6 +617,48 @@ export async function adminIntegrationRoutes(fastify: FastifyInstance) {
     },
   });
 
+  fastify.post("/plugins/:id/reconcile-lifecycle", {
+    preHandler: [
+      requireStaffSession,
+      requirePermission("plugins.manage"),
+      requirePlatformPluginOperator,
+      validateOrigin,
+    ],
+    handler: async (req, reply) => {
+      const params = PluginPublicationParamsSchema.safeParse(req.params);
+      const body = z
+        .object({ reason: z.string().trim().min(3).max(500) })
+        .safeParse(req.body);
+      if (!params.success || !body.success) {
+        return sendError(
+          reply,
+          "VALIDATION_ERROR",
+          "Valid plugin id and reconciliation reason (min 3 chars) are required",
+          req.id,
+          400,
+        );
+      }
+      try {
+        const report = await reconcileInterruptedPluginLifecycle({
+          pluginId: params.data.id,
+          actorId: req.user!.id,
+          reason: body.data.reason,
+          requestId: req.id,
+        });
+        return reply.status(200).send({ report });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.startsWith("PLUGIN_NOT_FOUND:")) {
+          return sendError(reply, "PLUGIN_NOT_FOUND", message, req.id, 404);
+        }
+        if (err instanceof PluginDomainError) {
+          return sendError(reply, err.code, err.message, req.id, 409);
+        }
+        throw err;
+      }
+    },
+  });
+
   // Scoped external-plugin activation. Publication is resolved exclusively
   // from requireStaffSession, never a caller-controlled tenant ID.
   fastify.get("/plugins/:id/publication-state", {
@@ -856,7 +902,7 @@ export async function requireMachineKey(
 ): Promise<MachineAuthResult | undefined> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) {
-    reply
+    await reply
       .status(401)
       .send({
         errors: [
@@ -873,7 +919,7 @@ export async function requireMachineKey(
   const session = await integrationsService.authenticateApiKey(rawSecret);
   if (!session) {
     // Generic invalid-credential response
-    reply
+    await reply
       .status(401)
       .send({
         errors: [
@@ -893,7 +939,7 @@ export function requireMachineScope(scope: string) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
     const auth = req.machineAuth;
     if (!auth) {
-      reply
+      return reply
         .status(401)
         .send({
           errors: [
@@ -904,10 +950,9 @@ export function requireMachineScope(scope: string) {
             },
           ],
         });
-      return;
     }
     if (!auth.scopes.includes(scope)) {
-      reply
+      return reply
         .status(403)
         .send({
           errors: [
@@ -918,7 +963,6 @@ export function requireMachineScope(scope: string) {
             },
           ],
         });
-      return;
     }
   };
 }
@@ -929,7 +973,8 @@ export async function machineApiRoutes(fastify: FastifyInstance) {
     preHandler: [
       async (req, reply) => {
         const result = await requireMachineKey(req, reply);
-        if (result) req.machineAuth = result;
+        if (!result) return reply;
+        req.machineAuth = result;
       },
     ],
     handler: async (req, reply) => {
@@ -946,7 +991,8 @@ export async function machineApiRoutes(fastify: FastifyInstance) {
     preHandler: [
       async (req, reply) => {
         const result = await requireMachineKey(req, reply);
-        if (result) req.machineAuth = result;
+        if (!result) return reply;
+        req.machineAuth = result;
       },
       requireMachineScope("content.read"),
     ],

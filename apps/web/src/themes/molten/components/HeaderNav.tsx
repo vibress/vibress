@@ -8,12 +8,14 @@ interface HeaderNavProps {
   siteTitle: string;
   siteLogo?: string | undefined;
   settings: Record<string, unknown>;
+  locale?: string | undefined;
 }
 
 export function HeaderNav({
   siteTitle,
   siteLogo,
   settings: _settings,
+  locale,
 }: HeaderNavProps) {
   return (
     <header id="vb-head" className="vb-head vb-outer">
@@ -27,7 +29,7 @@ export function HeaderNav({
           <button
             type="button"
             className="vb-search vb-icon-btn"
-            aria-label={t("search.thisSite")}
+            aria-label={t("search.thisSite", undefined, locale)}
             data-vb-search
           >
             <svg
@@ -49,23 +51,23 @@ export function HeaderNav({
           <button
             type="button"
             className="vb-burger"
-            aria-label={t("menu.toggle")}
+            aria-label={t("menu.toggle", undefined, locale)}
           ></button>
         </div>
 
         <nav className="vb-head-menu">
           <ul className="nav">
             <li className="nav-home">
-              <PreviewAnchor href="/">{t("nav.home")}</PreviewAnchor>
+              <PreviewAnchor href="/">{t("nav.home", undefined, locale)}</PreviewAnchor>
             </li>
             <li className="nav-about">
-              <PreviewAnchor href="/pages/about">{t("nav.about")}</PreviewAnchor>
+              <PreviewAnchor href="/pages/about">{t("nav.about", undefined, locale)}</PreviewAnchor>
             </li>
           </ul>
         </nav>
 
         <div className="vb-head-actions">
-          <MemberActions />
+          <MemberActions locale={locale} />
         </div>
       </div>
     </header>

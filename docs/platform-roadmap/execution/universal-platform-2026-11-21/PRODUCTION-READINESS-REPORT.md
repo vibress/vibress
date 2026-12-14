@@ -9,6 +9,8 @@
 **Remote CI (on `77f3e3d5`):** `9/9 PASSED` across `6` workflows (see [FINAL-CI-EVIDENCE-ADDENDUM.md](./FINAL-CI-EVIDENCE-ADDENDUM.md))  
 **Release authorization:** `RELEASE_AUTHORIZATION_PENDING`
 
+> **Current-candidate note (2026-12-04):** Sections 1–4 below are a historical 2026-11-30 report snapshot and are not current production acceptance. The active local branch is `readiness/production-go`; the current evidence and execution ledger below supersede the historical readiness labels. No evidence changes the production NO-GO, risk-acceptance, release-authorization, or independent-certification status.
+
 ---
 
 ## 1. Separate Release Readiness Assessments by Scope
@@ -48,3 +50,42 @@
 ## 4. Decision
 
 **`PRODUCTION_NO_GO`** (`RISK_ACCEPTANCE_NONE`, `RELEASE_AUTHORIZATION_PENDING`). Candidate is locally frozen and ready for Project Owner authorization of the controlled final GitHub submission and CI matrix.
+
+---
+
+## 5. Current Local Implementation Checkpoint (2026-12-04)
+
+- **Current executable candidate:** `readiness/production-go`, commit `ceba01d9a65bb95efd56ab46c3dc0368b674f678`, tree `0ea0c8ee483b2ff7dae3f2eaf3473ca5ef101c8c`. The prior IAM candidate is `236e6511`; its OIDC source was not changed by this SDK delta.
+- **Implemented since the 2026-11-30 snapshot:** nonproduction OIDC resolves explicit issuer/subject links to existing Platform Principals and requires explicit installation/application/tenant bindings. The packed SDK public CLI now accepts `Uint8Array` instead of leaking Node `Buffer` types; the consumer fixture builds the SDK first and checks declarations without `skipLibCheck`. Migrations `0072`/`0073` are additive; `0061`/`0065` remain unchanged.
+- **Candidate evidence:** OIDC integration at `236e6511` passed 19/19 against disposable Keycloak 26.3.5/PostgreSQL 16. At `ceba01d9`, plugin SDK typecheck and 32 tests, M04 consumer 22 tests, and a clean offline tarball install + strict external TypeScript compile passed. On current docs candidate `3bca1ce6`, repository inventory, PG security inventory, CMS compatibility, SDK compatibility, capability matrix and traceability validators pass; exact bounded output is in `LOCAL-VERIFICATION-REGISTER.json`. These results do not close Epics or certify runtime behavior.
+- **P02 gap exposed:** `m07-external-crm-e2e.test.ts` previously presented test-defined Fastify handlers and an enqueued-but-unconsumed job as CRM/API/Worker proof. They are now labeled mock-only. No authenticated standalone CRM CRUD/custom action or real tenant-scoped worker was run; this does not close M07-E04/E10.
+- **Still open:** D02-C02 and recovery-safe authorization; supported transactional recovery writer/fencing/uncertain-COMMIT; real PG16 PITR forward repair and post-repair application reads/writes; independent Agent 06 review; CMS/Studio/Portal and Arabic/RTL/accessibility acceptance; production-shaped mixed-version, stress/soak and capacity evidence.
+- **External/owner dependencies:** production OIDC registration/revocation/operations are unapproved. A non-rewindable current membership/permission/approval authority contract remains to be implemented and tested. No distribution artifact was published or consumed from the separate distribution workstream.
+- **Actions:** no push, merge, deployment, publication, production DB operation, risk acceptance, or production activation occurred.
+
+## 6. Delivery forecast checkpoint
+
+The existing ledger contains 102 mandatory M00–M08 Core Epics (`89 TESTED_PENDING_REVIEW`, `6 IMPLEMENTED_PENDING_TESTS`, `3 IN_PROGRESS`, `4 BLOCKED`) and 38 optional M09–M12 Epics (`35 TESTED_PENDING_REVIEW`, `3 IMPLEMENTED_PENDING_TESTS`); none are formally closed. The current local SDK fix and validators do not change those statuses. No active hours or representative completed-work throughput were captured, so there is no velocity-derived delivery date. For the bounded criteria-level review of the 89 pending Core Epics, a coarse source-count estimate is **6 / 12 / 24 engineer-days (low / most likely / high)**: 89 records, with 32 having changed recorded evidence paths. This covers only review and evidence reconciliation; it excludes remediation, retesting and independent Agent 06 queue time, and is not a commitment. P01 implementation and production reliability effort remain unestimated because the non-rewindable authority contract and supported workload/hardware budgets are not yet fixed. Record actual effort in the canonical ledger as it is observed; do not infer throughput from this estimate. Existing Epic owners, blockers, and historical independent-review entries remain authoritative; the current candidate has no fresh independent Agent 06 review.
+
+## 7. Core certification backlog — source-applicability triage (2026-12-04)
+
+A mechanical first pass compared each of the 89 Core `TESTED_PENDING_REVIEW` Epics' recorded `sourcePaths`/path-like `testNames` from its pinned review/implementation SHA to candidate `3bca1ce6`. **32 Epics have at least one recorded evidence path changed**: M00 5/11, M02 12/12, M03 8/8, M07 5/9 and M08 2/8. The other 57 have no changed path in the recorded path list. This is path-diff triage only—not review of original criteria, path-list completeness, runtime behavior, or historical review findings. Sixteen of the 89 still carry explicit blockers. No Epic was closed.
+
+**Review assignments prepared for separate sessions (not executed here):** (1) Agent 06: review the 57 no-recorded-path-delta Epics in milestone groups M00–M01, M04–M06, and unaffected rows in M07–M08, validating each full original acceptance matrix and exact historical review scope against candidate `3bca1ce6` before any acceptance; (2) Agent 02/03/05/07: re-review the changed IAM/database/security Epics M02–M03, including live privilege and recovery dependencies; (3) Agent 07/08/09/10/11: re-review changed M07–M08 source paths and obtain actual consumer/runtime/browser evidence; (4) Agent 06: independently reassess all remediations on the frozen final candidate. This environment exposes no reviewer-dispatch tool, so none of these assignments is represented as completed or independent approval.
+
+---
+
+## 8. Phase A+B Branch Reconciliation & Honest Ledger Checkpoint (2026-12-06)
+
+- **Reconciled Integration Baseline:** `readiness/production-go` (`f63be826f5263cd31db617126d7721a79d7cb6e0`), merging `origin/main` (`f674de8c`, PR #246/#247 distribution/CLI/SBOM/installer intact) with `122e0e49` + `e627047e` (`cross-spawn@7: 7.1.1`, `glob@14>minimatch: 11.0.10`, `ws: ^8.23.1`, `argon2@0.45.2`) and `dbd645f1` (`m00-evidence-index.mjs` URL regex + `REPOSITORY_PROTECTION_POLICY.md`), while excluding superseded `readiness/core-ga-certification` SBOM/Vite edits. Migrations `0061` and `0065` remain unchanged byte-for-byte.
+- **Independent Phase A Audit Reassessment (Agent 06):** Reassessed all 140 Epics against actual runtime/source evidence; mock-only, stub-only, in-memory-only, and vacuous-`sourcePaths` `TESTED_PENDING_REVIEW` rows were downgraded to `IN_PROGRESS` (`90`) or `IMPLEMENTED_PENDING_TESTS` (`14`), leaving `32 TESTED_PENDING_REVIEW` and `4 BLOCKED` (`0/140` formally closed).
+- **Release Posture:** **`PRODUCTION_NO_GO`** · **`RISK_ACCEPTANCE_NONE`** · **`RELEASE_AUTHORIZATION_PENDING`**. Phase C source changes remain in separate uncommitted `swarm/*` worktrees and were not integrated into this candidate. No actual independent Agent 06 session or acceptance is evidenced here; those worktree changes are not treated as independent review.
+
+## 9. Current Candidate CI Checkpoint (2026-12-07)
+
+- **Exact CI candidate:** `readiness/production-go` SHA `5c3270672db0706201d3bfaac9509f72bdbf98fb`, tree `1cbe211212cda0a2a9354ff964db7e17e9aa0280`. [GitHub Actions run 47741543481](https://github.com/vibress/vibress/actions/runs/47741543481) completed with overall `success`; all four jobs (`build`, `container-scan`, `e2e`, `platform-reference-e2e`) succeeded.
+- **Build job:** frozen install and production audit passed (`No known vulnerabilities found`); fresh Nx typecheck passed (76 projects); lint and explicit-any guard passed (193/220); unit/boundary/component tests passed (425 files, 3,082 tests) with 1 file and 5 tests skipped; integration tests passed (75 files, 908 tests) with 12 acceptance tests skipped; M05-E01 passed 173/173 and M05-E02 passed 189/189; build and clean-tree checks passed.
+- **Runtime/browser evidence:** platform-reference E2E passed 9/9 against disposable PostgreSQL 16, including the CRM HTTP/RLS journey and M09 visual-builder browser flow; full Playwright E2E passed 225/225. API/Worker container image scans passed under the workflow's High/Critical Trivy gate; the same scanned images passed startup/readiness/shutdown and cleanup smoke.
+- **Unverified skips and limits:** the five Keycloak production-OIDC cases and 12 integration acceptance cases remain unverified (four M03 physical-component, seven M03 physical/process-death recovery, and one C01 logical-restore case). This run does not provide independent Agent 06 reassessment, real PostgreSQL 16 PITR forward-repair acceptance, or production authorization. Test skips are not passes.
+- **Ledger impact:** the run does not close any Epic. The canonical ledger remains 0/140 formally closed (90 `IN_PROGRESS`, 14 `IMPLEMENTED_PENDING_TESTS`, 32 `TESTED_PENDING_REVIEW`, 4 `BLOCKED`); task-level records for the 54 workstream labels are still incomplete. Migrations `0061` and `0065` remain unchanged. All release holds remain in force.
+- **Post-CI checkout delta:** the subsequent local edits are limited to `LOCAL-VERIFICATION-REGISTER.json`, `MASTER-EXECUTION-CHECKLIST.md`, and this report. They record the successful run and its limits; no executable code, workflow, dependency, migration, or acceptance status changed. This documentation-only delta has not itself run through GitHub Actions.

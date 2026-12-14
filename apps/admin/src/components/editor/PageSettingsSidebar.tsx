@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { X, Sparkles } from "lucide-react";
@@ -45,6 +45,16 @@ export const PageSettingsSidebar: React.FC<PageSettingsSidebarProps> = ({
 }) => {
   const { tr } = useAdminLocale();
   const [generatingSeo, setGeneratingSeo] = useState(false);
+
+  // Dismiss on Escape, matching the other admin overlays (MediaPicker, dialogs).
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   const handleGenerateSeoWithAi = async () => {
     if (!pageTitle && !slug) return;

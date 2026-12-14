@@ -99,7 +99,7 @@ export const TEST_SUITES = [
 ];
 
 const SHA = /^[0-9a-f]{40}$/;
-const CI_URL = /^https:\/\/github\.com\/AbdullahZaher\/vibress\/actions\/runs\/\d+$/;
+const CI_URL = /^https:\/\/github\.com\/(?:AbdullahZaher|vibress)\/vibress\/actions\/runs\/\d+$/;
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");

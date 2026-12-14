@@ -1,0 +1,201 @@
+name: Protected npm Public SDK RC Publisher
+
+# Controlled Core M00-M08 prerelease publisher for the approved public SDK allowlist
+# (@vibress/plugin-sdk only). Uses npm Trusted Publishing (OIDC) with provenance.
+# Stable GA tags and npm "latest" dist-tag are strictly prohibited here.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact owner-approved 40-char commit SHA
+        required: true
+        type: string
+      release_tag:
+        description: Prerelease RC tag (e.g. v1.2.0-rc.1)
+        required: true
+        type: string
+      dry_run:
+        description: Rehearsal mode (packs and verifies clean external consumer without publishing)
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-sdk-rc-publish-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  verify-pack-and-consumer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+      - name: Verify exact SHA, strict RC tag/version consistency, and allowlist privacy
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const tag = process.env.RELEASE_TAG || "";
+            if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.[1-9]\d*$/.test(tag)) {
+              throw new Error(`npm RC publisher requires a -rc.N tag (got ${tag})`);
+            }
+            const expectedVersion = tag.slice(1);
+            const sdkPkg = JSON.parse(fs.readFileSync("packages/plugin-sdk/package.json", "utf8"));
+            if (sdkPkg.private !== false) throw new Error("@vibress/plugin-sdk must have private: false");
+            if (sdkPkg.version !== expectedVersion) {
+              throw new Error(`@vibress/plugin-sdk version (${sdkPkg.version}) != tag version (${expectedVersion})`);
+            }
+            const rootPkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            if (rootPkg.private !== true) throw new Error("Root package.json must remain private: true");
+            const roots = ["apps", "packages", "packages/domains"];
+            for (const base of roots) {
+              if (!fs.existsSync(base)) continue;
+              for (const dir of fs.readdirSync(base)) {
+                const rel = path.join(base, dir, "package.json");
+                if (rel === path.join("packages", "plugin-sdk", "package.json")) continue;
+                if (!fs.existsSync(rel)) continue;
+                const pkg = JSON.parse(fs.readFileSync(rel, "utf8"));
+                if (pkg.private !== true) throw new Error(`Internal package ${pkg.name || rel} must remain private: true`);
+              }
+            }
+            console.log(`Allowlist verified across apps/*, packages/*, packages/domains/*: only @vibress/plugin-sdk@${expectedVersion} is public.`);
+          '
+      - name: Build, pack, and verify clean external consumer
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @vibress/plugin-sdk build
+          PACK_DIR="${{ runner.temp }}/sdk-pack"
+          CONSUMER_DIR="${{ runner.temp }}/clean-consumer"
+          mkdir -p "$PACK_DIR" "$CONSUMER_DIR"
+          pnpm --filter @vibress/plugin-sdk pack --pack-destination "$PACK_DIR"
+          TARBALL="$(ls "$PACK_DIR"/vibress-plugin-sdk-*.tgz | head -n 1)"
+          test -f "$TARBALL"
+          cd "$CONSUMER_DIR"
+          npm init -y >/dev/null
+          npm install "$TARBALL" --ignore-scripts
+          node -e '
+            const sdk = require("@vibress/plugin-sdk");
+            if (typeof sdk.definePlugin !== "function") throw new Error("missing definePlugin");
+            if (typeof sdk.validateManifest !== "function") throw new Error("missing validateManifest");
+            const plugin = sdk.definePlugin({
+              manifest: {
+                id: "clean-consumer-smoke",
+                name: "Clean Consumer Smoke",
+                version: "1.0.0",
+                description: "Clean external consumer verification plugin",
+                author: "Vibress Release Verification",
+                vibressApiVersion: sdk.SDK_VERSION,
+                runtime: "tier1-sandbox",
+                entrypoint: "dist/index.js",
+                capabilities: [],
+                permissions: [],
+              },
+            });
+            if (plugin.manifest.id !== "clean-consumer-smoke") throw new Error("unexpected plugin id");
+            console.log("Clean external consumer verification PASSED:", sdk.SDK_VERSION);
+          '
+
+  publish-rc:
+    needs: [verify-pack-and-consumer]
+    if: >-
+      github.repository == 'vibress/vibress' &&
+      !inputs.dry_run &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/readiness/production-go') &&
+      vars.NPM_CORE_RC_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: npm-production
+      url: https://www.npmjs.com/package/@vibress/plugin-sdk
+    permissions:
+      contents: read
+      id-token: write
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+          registry-url: "https://registry.npmjs.org"
+          cache: "pnpm"
+      - name: Verify protected environment SHA pins & Core RC acceptance evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          APPROVED_SHA: ${{ vars.NPM_APPROVED_SHA }}
+          ENVIRONMENT_SHA: ${{ vars.NPM_ENVIRONMENT_APPROVED_SHA }}
+          CORE_RC_AGENT06_REVIEW_VERDICT: ${{ vars.CORE_RC_AGENT06_REVIEW_VERDICT }}
+          CORE_RC_AGENT06_REVIEW_SHA: ${{ vars.CORE_RC_AGENT06_REVIEW_SHA }}
+          VIBRESS_RELEASE_TRUST_FILE: ${{ vars.VIBRESS_RELEASE_TRUST_FILE }}
+          VIBRESS_RELEASE_TRUST_SHA256: ${{ vars.VIBRESS_RELEASE_TRUST_SHA256 }}
+          VIBRESS_RELEASE_EVIDENCE_DIR: ${{ vars.VIBRESS_RELEASE_EVIDENCE_DIR }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$REF_PROTECTED" = "true"
+          printf '%s' "$GITHUB_SHA" | grep -Eq '^[0-9a-f]{40}$'
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$GITHUB_SHA" = "$APPROVED_SHA"
+          test "$GITHUB_SHA" = "$ENVIRONMENT_SHA"
+          printf '%s' "$RELEASE_TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$'
+          test "$(node -p 'require("./packages/plugin-sdk/package.json").version')" = "${RELEASE_TAG#v}"
+          TREE_SHA="$(git rev-parse "${GITHUB_SHA}^{tree}")"
+          CHECKS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" --paginate --slurp)"
+          VIBRESS_CORE_RC_EVIDENCE_JSON="$(CHECKS_JSON="$CHECKS_JSON" TREE_SHA="$TREE_SHA" node -e '
+            const pages = JSON.parse(process.env.CHECKS_JSON || "[]");
+            const rawRuns = Array.isArray(pages) ? pages.flatMap((p) => Array.isArray(p.check_runs) ? p.check_runs : []) : [];
+            const latestByName = new Map();
+            for (const r of rawRuns) {
+              if (!r || typeof r.name !== "string") continue;
+              const prev = latestByName.get(r.name);
+              if (!prev || (typeof r.id === "number" && r.id > (prev.id ?? -1))) latestByName.set(r.name, r);
+            }
+            const runs = [...latestByName.values()];
+            const passed = runs.filter((r) => r.conclusion === "success").map((r) => r.name);
+            const m03 = runs.filter((r) => /M03/i.test(r.name || ""));
+            const m03Passed = m03.filter((r) => r.conclusion === "success").length;
+            const m03Failed = m03.filter((r) => r.conclusion !== "success").length;
+            console.log(JSON.stringify({
+              schemaVersion: 1,
+              scope: "1_core_cms_framework_ga_m00_m08",
+              commit: process.env.GITHUB_SHA,
+              tree: process.env.TREE_SHA,
+              agent06ReviewVerdict: process.env.CORE_RC_AGENT06_REVIEW_VERDICT || "",
+              agent06ReviewSha: process.env.CORE_RC_AGENT06_REVIEW_SHA || "",
+              passedChecks: passed,
+              m03PassedCount: m03Passed,
+              m03FailedCount: m03Failed,
+            }));
+          ')"
+          export VIBRESS_CORE_RC_EVIDENCE_JSON
+          node scripts/evaluate-release-gates.mjs --scope=1_core_cms_framework_ga_m00_m08 --require-rc
+      - name: Publish @vibress/plugin-sdk RC via npm Trusted Publishing (OIDC + provenance, rc dist-tag only)
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @vibress/plugin-sdk build
+          pnpm --filter @vibress/plugin-sdk publish --provenance --access public --tag rc --no-git-checks

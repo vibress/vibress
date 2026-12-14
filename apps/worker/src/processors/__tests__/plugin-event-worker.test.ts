@@ -70,7 +70,10 @@ describe("EXT-401 publication-scoped durable event worker", () => {
     const loadModule = vi.fn(async (_plugin: Plugin, _key?: string) => null);
     const listTrustedFingerprints = vi.fn(async () =>
       new Map([["hello-public", DIGEST]]));
-    const host = createTrustedWorkerPluginHost({ loadModule, listTrustedFingerprints });
+    const verifyExecutionAdmission = vi.fn(async () => undefined);
+    const host = createTrustedWorkerPluginHost({
+      loadModule, listTrustedFingerprints, verifyExecutionAdmission,
+    });
     const expectedReleaseKey = JSON.stringify([
       "plugin-row-a", "1.0.0", "dist/index.mjs", DIGEST,
     ]);
