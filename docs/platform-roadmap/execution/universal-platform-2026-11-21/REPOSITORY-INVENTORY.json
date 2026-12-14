@@ -18,7 +18,7 @@
         "typecheck"
       ],
       "sourceFileCount": 190,
-      "sourceImportCount": 1050,
+      "sourceImportCount": 1051,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -1145,7 +1145,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 7,
+      "exportCount": 8,
       "nxTags": [
         "type:domain"
       ],
@@ -2475,7 +2475,7 @@
     {
       "packageName": "@vibress/billing",
       "entryKind": "typescript-source",
-      "exportCount": 7
+      "exportCount": 8
     },
     {
       "packageName": "@vibress/comments",
