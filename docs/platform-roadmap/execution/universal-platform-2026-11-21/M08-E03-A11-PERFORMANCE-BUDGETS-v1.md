@@ -119,8 +119,8 @@ Before E03 can be accepted, a runner must collect the real external request path
 - [Wave 3 M08-E03 acceptance and end-gate](WAVE-03-M07-M08.md).
 - [M08-E03 ledger entry and recorded implementation/test scope](EPIC-EXECUTION-LEDGER.json) (`M08-E03`; current record says `IMPLEMENTED_PENDING_TESTS`, not formally closed).
 - [Final Epic Acceptance Matrix](FINAL-EPIC-ACCEPTANCE-MATRIX.md) (M08-E03 row and missing staging verification).
-- [Self-hosting system requirements](../../../deployment/SELF_HOSTING.md#1-system-requirements) (2 vCPU/4 GB minimum; 4 vCPU/8 GB recommended; 20 GB SSD/NVMe minimum).
-- [Production topology, PostgreSQL/Redis versions, migration operation and recovery boundaries](../../../deployment/PRODUCTION.md#1-production-architecture-overview).
+- [Self-hosting system requirements](https://github.com/vibress/docs/blob/main/guides/deployment/SELF_HOSTING.md#1-system-requirements) (2 vCPU/4 GB minimum; 4 vCPU/8 GB recommended; 20 GB SSD/NVMe minimum).
+- [Production topology, PostgreSQL/Redis versions, migration operation and recovery boundaries](https://github.com/vibress/docs/blob/main/guides/deployment/PRODUCTION.md#1-production-architecture-overview).
 - [Repository PostgreSQL security-version finding](../WAVE-01-DATABASE-SECURITY-CERTIFICATION.md) (PG 16.16+ requirement).
 - [Golden CMS and independent CRM requirements](../../GOLDEN-APPLICATIONS.md) (distinct CMS/CRM identities; customers/deals/activities, generated CRUD, action, UI and Worker).
 - [Current API performance baseline test](../../../../apps/api/src/__tests__/performance-baseline.test.ts).

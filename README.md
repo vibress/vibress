@@ -153,15 +153,15 @@ pnpm production:smoke
 
 ## Documentation & Operations
 
-Documentation is available in the [`docs/`](docs/) directory:
+Public user, operator, theme, and developer guides live in [`vibress/docs`](https://github.com/vibress/docs/tree/main/guides). Core internal architecture, security, database, and governance documentation remains in [`docs/`](docs/):
 
-- [**Self-Hosting Guide**](docs/deployment/SELF_HOSTING.md) — Step-by-step production deployment on VPS/bare-metal.
-- [**Production Runbook**](docs/deployment/PRODUCTION.md) — Security hardening, environment configuration, and operational guidance.
-- [**Docker Deployment**](docs/deployment/DOCKER.md) — Container topology, volumes, and health checks.
-- [**Backup & Disaster Recovery**](docs/deployment/SELF_HOSTING.md#10-backup--disaster-recovery) — Transactional backup and restore procedures.
-- [**Troubleshooting Runbooks**](docs/deployment/TROUBLESHOOTING.md) — Diagnostic guides and common remediation playbooks.
-- [**Social Icons & Profiles**](docs/administration/SOCIAL_LINKS_GUIDE.md) ([الدليل العربي](docs/administration/SOCIAL_LINKS_GUIDE.ar.md)) — Configure accounts, icon appearance, and theme integration.
-- [**Theme Developer Guide**](docs/themes/developer-guide.md) — Use publication social icons in third-party themes.
+- [**Self-Hosting Guide**](https://github.com/vibress/docs/blob/main/guides/deployment/SELF_HOSTING.md) — Step-by-step production deployment on VPS/bare-metal.
+- [**Production Runbook**](https://github.com/vibress/docs/blob/main/guides/deployment/PRODUCTION.md) — Security hardening, environment configuration, and operational guidance.
+- [**Docker Deployment**](https://github.com/vibress/docs/blob/main/guides/deployment/DOCKER.md) — Container topology, volumes, and health checks.
+- [**Backup & Disaster Recovery**](https://github.com/vibress/docs/blob/main/guides/deployment/SELF_HOSTING.md#5-maintenance-backups--upgrades) — Transactional backup and restore procedures.
+- [**Troubleshooting Runbooks**](https://github.com/vibress/docs/blob/main/guides/deployment/TROUBLESHOOTING.md) — Diagnostic guides and common remediation playbooks.
+- [**Social Icons & Profiles**](https://github.com/vibress/docs/blob/main/guides/administration/SOCIAL_LINKS_GUIDE.md) ([الدليل العربي](https://github.com/vibress/docs/blob/main/guides/administration/SOCIAL_LINKS_GUIDE.ar.md)) — Configure accounts, icon appearance, and theme integration.
+- [**Theme Developer Guide**](https://github.com/vibress/docs/blob/main/guides/themes/developer-guide.md) — Use publication social icons in third-party themes.
 - [**Changelog & Release Notes**](CHANGELOG.md) — Release history and notes.
 
 ---
