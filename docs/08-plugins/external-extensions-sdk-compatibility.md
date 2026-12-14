@@ -1,6 +1,6 @@
 # Extension SDK unification and legacy compatibility RFC
 
-**Status:** ACCEPTED DESIGN DIRECTION — canonical `@vibress/plugin-sdk` + v1 preservation; consumer inventory/legacy adapter contract pending EXT-001/102. No SDK change shipped. [ADR](../adr/2026-10-19-external-extension-host-vnext.md).
+**Status:** ACCEPTED DESIGN DIRECTION — canonical `@vibress/plugin-sdk` + v1 preservation; consumer inventory/legacy adapter contract pending EXT-001/102. No SDK change shipped. [ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md).
 
 ## Existing executable contracts (verified 2026-10-19)
 
@@ -41,4 +41,4 @@
 - Invalid module exports, missing lifecycle hooks, double activation, interrupted deactivation, queue drain and cross-publication event tests.
 - A clean external sample compiles using **only** published SDK packages; no private deep imports. Run conformance against supported host API majors and Docker image versions.
 
-**Decision owner:** Plugin/Theme Reviewer + Architect + Security + QA. Architecture decision accepted in [ADR](../adr/2026-10-19-external-extension-host-vnext.md); exact adapter behavior remains an implementation hold point until consumer evidence/tests exist.
+**Decision owner:** Plugin/Theme Reviewer + Architect + Security + QA. Architecture decision accepted in [ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md); exact adapter behavior remains an implementation hold point until consumer evidence/tests exist.

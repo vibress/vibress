@@ -222,10 +222,6 @@ export default defineConfig({
         __dirname,
         "./packages/observability/src/index.ts",
       ),
-      "@vibress/testing": path.resolve(
-        __dirname,
-        "./packages/testing/src/index.ts",
-      ),
       "@vibress/plugin-core": path.resolve(
         __dirname,
         "./packages/plugin-core/src/index.ts",
@@ -244,10 +240,6 @@ export default defineConfig({
         "./packages/i18n/src/server.ts",
       ),
       "@vibress/i18n": path.resolve(__dirname, "./packages/i18n/src/index.ts"),
-      "@vibress/files": path.resolve(
-        __dirname,
-        "./packages/domains/files/src/index.ts",
-      ),
       "@vibress/ai": path.resolve(
         __dirname,
         "./packages/domains/ai/src/index.ts",

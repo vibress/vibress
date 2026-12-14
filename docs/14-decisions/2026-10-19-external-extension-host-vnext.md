@@ -12,7 +12,7 @@
 - `PluginsService.deactivatePlugin` currently changes DB status but does not invoke `deactivate()`; `executeHook` does not pass the actual event name to `onEvent`. Treat these as implementation defects and test/compatibility constraints, not established extension guarantees.
 - `plugins` and `plugin_settings` are global; no publication-level enablement or safe migration lifecycle exists for external plugins.
 - `requireMemberSession` authenticates a Member but does **not** itself assert Member publication equals independently resolved site publication. New Member extension APIs must enforce that check.
-- Prior accepted [ADR-017](../14-decisions/plugin-trust-model.md) and [plugin runtime ADR-0009](STEP_F_PLUGIN_RUNTIME_ARCHITECTURE.md) establish a **trusted** model but contain some overbroad wording on failure isolation and `process.env` access. Trust boundaries must be described accurately.
+- Prior accepted [ADR-017](plugin-trust-model.md) and [plugin runtime ADR-0009](STEP_F_PLUGIN_RUNTIME_ARCHITECTURE.md) establish a **trusted** model but contain some overbroad wording on failure isolation and `process.env` access. Trust boundaries must be described accurately.
 
 ## Decision — approved architectural invariants
 

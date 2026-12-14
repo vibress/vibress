@@ -28,7 +28,7 @@ Reuse the [8-category weighted scoring rubric](SECOND-REVIEW-AND-SCORECARD-2026-
 
 - Vibress host code: [pool-backed `getDb()`](../../packages/database/src/connection.ts), [AsyncLocalStorage transaction runner](../../packages/database/src/transaction/transaction-runner.ts), [runtime role grants](../../packages/database/src/runtime-role.ts), [Plugin SDK private metadata](../../packages/plugin-sdk/package.json), [synthetic ExtensionHost path](../../packages/plugin-core/src/extension-host.ts), and [CI workflow](../../.github/workflows/ci.yml).
 - PostgreSQL: [Privileges and PUBLIC defaults](https://www.postgresql.org/docs/current/ddl-priv.html); [SECURITY DEFINER and safe search_path](https://www.postgresql.org/docs/current/sql-createfunction.html); [Row Security policies and policy combination](https://www.postgresql.org/docs/current/ddl-rowsecurity.html).
-- Existing audit and integration context: [prelaunch security review](../../SECURITY-REVIEW.md), [Plugin Platform v3](../08-plugins/plugin-platform-master-roadmap-v3.md).
+- Existing audit and integration context: [prelaunch security review](../archive/SECURITY-REVIEW.md), [Plugin Platform v3](../08-plugins/plugin-platform-master-roadmap-v3.md).
 - Earlier reviews: [R01–R16](REVIEW-FINDINGS-2026-11-14.md) and [R17–R25](SECOND-REVIEW-AND-SCORECARD-2026-11-14.md).
 
 ## Decision flow and closure priority

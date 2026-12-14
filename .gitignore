@@ -115,6 +115,9 @@ infrastructure/data/
 /graph.json
 /scripts/media-storage-audit.json
 .qoder/
+.agents/
+.claude/
+admin-ui-design-review-*/
 skills-lock.json
 # Generated into the designer distribution from the canonical starter ZIP
 /VIBRESS_THEME_DESIGNER_PACKAGE/vibress-theme-starter.zip

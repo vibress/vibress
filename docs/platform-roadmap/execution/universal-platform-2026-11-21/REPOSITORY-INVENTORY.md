@@ -12,8 +12,8 @@
 ## Summary
 
 - Applications: 6
-- Packages: 72
-- Private packages: 71
+- Packages: 70
+- Private packages: 69
 - Packages with a build script: 42
 - Migrations: 79 (journal 79, latest 0081_tenant_offboarding_journal)
 - Migration digest: `7c5f8340aafb5b2cb1c667cffa280ac052c906e1f3736802585a005f81a14580`
@@ -61,7 +61,6 @@
 | @vibress/studio-transforms | declared-entry | 1 |
 | @vibress/studio-utils | declared-entry | 8 |
 | @vibress/tenancy | typescript-source | 11 |
-| @vibress/testing | typescript-source | 7 |
 | @vibress/theme-core | typescript-source | 6 |
 | @vibress/themes-registry | typescript-source | 14 |
 | @vibress/ui | typescript-source | 2 |
@@ -75,7 +74,6 @@
 | @vibress/comments | typescript-source | 4 |
 | @vibress/content-modeler | typescript-source | 3 |
 | @vibress/email | typescript-source | 6 |
-| @vibress/files | typescript-source | 3 |
 | @vibress/import-export | typescript-source | 3 |
 | @vibress/integrations | typescript-source | 4 |
 | @vibress/media | typescript-source | 9 |

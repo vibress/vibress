@@ -44,7 +44,7 @@ The rubric is an **expert editorial judgment** against the documents and source 
 - [Runtime DB grants](../../packages/database/src/runtime-role.ts), [migration role](../../packages/database/src/migrate.ts): broad CREATE/functions and owner-run migrations to separate.
 - [Content Modeler](../../packages/domains/content-modeler/src/application/content-modeler-service.ts): legacy publication scoping; application identity migration needed.
 - [Plugin SDK metadata](../../packages/plugin-sdk/package.json): `private: true`; [synthetic extension host](../../packages/plugin-core/src/extension-host.ts): no actual isolated execution.
-- [Prelaunch security review](../../SECURITY-REVIEW.md): conditional launch; RLS not certified.
+- [Prelaunch security review](../archive/SECURITY-REVIEW.md): conditional launch; RLS not certified.
 
 ## Disposition and next action
 

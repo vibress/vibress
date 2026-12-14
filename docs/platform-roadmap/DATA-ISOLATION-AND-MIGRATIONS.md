@@ -1,6 +1,6 @@
 # Application Isolation, PostgreSQL RLS and Migration Authority Contract
 
-> **Target design for architecture review; NOT implemented by this documentation PR.** Sources: [existing pooled connection](../../packages/database/src/connection.ts), [transaction runner](../../packages/database/src/transaction/transaction-runner.ts), [runtime role](../../packages/database/src/runtime-role.ts), [current security report](../../SECURITY-REVIEW.md).
+> **Target design for architecture review; NOT implemented by this documentation PR.** Sources: [existing pooled connection](../../packages/database/src/connection.ts), [transaction runner](../../packages/database/src/transaction/transaction-runner.ts), [runtime role](../../packages/database/src/runtime-role.ts), [current security report](../archive/SECURITY-REVIEW.md).
 
 ## 1. Distinct boundaries, deployment first
 

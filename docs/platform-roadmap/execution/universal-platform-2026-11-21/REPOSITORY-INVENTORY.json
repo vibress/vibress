@@ -600,7 +600,6 @@
       "dependencies": [],
       "dependents": [
         "@vibress/api",
-        "@vibress/files",
         "@vibress/media",
         "@vibress/storage-domain",
         "@vibress/storage-s3",
@@ -936,20 +935,6 @@
       ]
     },
     {
-      "directory": "packages/testing",
-      "packageName": "@vibress/testing",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": false,
-      "entryKind": "typescript-source",
-      "exportCount": 7,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [],
-      "dependents": []
-    },
-    {
       "directory": "packages/theme-core",
       "packageName": "@vibress/theme-core",
       "version": "1.2.0",
@@ -1221,23 +1206,6 @@
       ]
     },
     {
-      "directory": "packages/domains/files",
-      "packageName": "@vibress/files",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": false,
-      "entryKind": "typescript-source",
-      "exportCount": 3,
-      "nxTags": [
-        "type:domain"
-      ],
-      "dependencies": [
-        "@vibress/media",
-        "@vibress/storage-core"
-      ],
-      "dependents": []
-    },
-    {
       "directory": "packages/domains/import-export",
       "packageName": "@vibress/import-export",
       "version": "1.2.0",
@@ -1294,7 +1262,6 @@
       ],
       "dependents": [
         "@vibress/api",
-        "@vibress/files",
         "@vibress/pages",
         "@vibress/posts",
         "@vibress/worker"
@@ -1823,8 +1790,8 @@
   ],
   "summary": {
     "applications": 6,
-    "packages": 72,
-    "privatePackages": 71,
+    "packages": 70,
+    "privatePackages": 69,
     "publicPackages": 1,
     "builtPackages": 42
   },
@@ -2423,11 +2390,6 @@
       "exportCount": 11
     },
     {
-      "packageName": "@vibress/testing",
-      "entryKind": "typescript-source",
-      "exportCount": 7
-    },
-    {
       "packageName": "@vibress/theme-core",
       "entryKind": "typescript-source",
       "exportCount": 6
@@ -2491,11 +2453,6 @@
       "packageName": "@vibress/email",
       "entryKind": "typescript-source",
       "exportCount": 6
-    },
-    {
-      "packageName": "@vibress/files",
-      "entryKind": "typescript-source",
-      "exportCount": 3
     },
     {
       "packageName": "@vibress/import-export",

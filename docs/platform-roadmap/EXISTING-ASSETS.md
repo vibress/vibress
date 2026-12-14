@@ -36,7 +36,7 @@ The current repository exposes Fastify routes and Next.js/React applications own
 - [Publishing implementation phases](../13-roadmap/implementation-phases.md).
 - [Plugin platform v3 roadmap](../08-plugins/plugin-platform-master-roadmap-v3.md) and [execution ledger](../08-plugins/plugin-platform-master-execution-plan.md).
 - [Plugin trust model](../14-decisions/plugin-trust-model.md).
-- [Security review](../../SECURITY-REVIEW.md).
+- [Security review](../archive/SECURITY-REVIEW.md).
 - [Studio readiness source](https://github.com/AbdullahZaher/vibress-studio/blob/main/docs/production-readiness.md).
 
 This plan adds master milestones M00–M12; legacy Plugin Platform M0–M6 stays unchanged. PRs crossing repositories must pin both host and Studio candidate SHAs and validate real host persistence and rendering.

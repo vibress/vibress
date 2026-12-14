@@ -17,11 +17,10 @@ import {
   createMockPost,
   createMockMember,
   withMockEnv,
-} from "@vibress/testing";
+} from "../helpers/testing";
 import { validatePluginManifest, VibressPlugin } from "@vibress/plugin-core";
 import { cn, designTokens } from "@vibress/ui";
 import { createTranslator } from "@vibress/i18n";
-import { FILES_DOMAIN_DEPRECATED } from "@vibress/files";
 
 describe("Platform Packages Suite (H7)", () => {
   describe("@vibress/queue", () => {
@@ -196,7 +195,7 @@ describe("Platform Packages Suite (H7)", () => {
     });
   });
 
-  describe("@vibress/testing", () => {
+  describe("tests/helpers/testing", () => {
     it("generates test user, post, and member mocks", () => {
       const user = createMockUser({ name: "Alice" });
       expect(user.name).toBe("Alice");
@@ -315,12 +314,6 @@ describe("Platform Packages Suite (H7)", () => {
       });
 
       expect(translator.t("greeting")).toBe("Hello");
-    });
-  });
-
-  describe("@vibress/files", () => {
-    it("exports deprecation flag and re-exports media/storage interfaces", () => {
-      expect(FILES_DOMAIN_DEPRECATED).toBe(true);
     });
   });
 });

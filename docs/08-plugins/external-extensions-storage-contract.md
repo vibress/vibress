@@ -1,6 +1,6 @@
 # Versioned extension storage and runtime schema contract — proposed vNext RFC
 
-**Status:** ACCEPTED AS DESIGN DIRECTION, NOT A SHIPPED SDK/API — scoped named-model typed repositories and public runtime-schema adapter; final ABI, SQL and named operations subject to EXT-004/201/203 reviews/tests. [ADR](../adr/2026-10-19-external-extension-host-vnext.md). Current external plugins cannot call the interfaces below.
+**Status:** ACCEPTED AS DESIGN DIRECTION, NOT A SHIPPED SDK/API — scoped named-model typed repositories and public runtime-schema adapter; final ABI, SQL and named operations subject to EXT-004/201/203 reviews/tests. [ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md). Current external plugins cannot call the interfaces below.
 
 ## Design decision
 

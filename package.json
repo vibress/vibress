@@ -44,8 +44,8 @@
     "prod:migrate": "docker compose -f compose.prod.yml run --rm migrate",
     "db:backup": "bash scripts/backup.sh",
     "db:restore": "bash scripts/restore.sh",
-    "production:smoke": "tsx scripts/production-smoke-tests.ts",
-    "production:verify": "tsx scripts/health-check.ts && tsx scripts/production-smoke-tests.ts",
+    "production:smoke": "node scripts/production-smoke-tests.mjs",
+    "production:verify": "tsx scripts/health-check.ts && node scripts/production-smoke-tests.mjs",
     "verify:explicit-any": "node scripts/count-explicit-any.mjs --max 220"
   },
   "devDependencies": {
