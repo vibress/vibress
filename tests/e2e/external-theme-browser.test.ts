@@ -1,9 +1,13 @@
 import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 
 test.describe("External Theme System — End-to-End Browser UI Lifecycle", () => {
-  const starterZipPath = path.resolve(__dirname, "../../content/vibress-theme-starter.zip");
+  const packScriptPath = path.resolve(__dirname, "../../scripts/pack-starter-theme.js");
+  let tmpZipDir: string;
+  let starterZipPath: string;
   let testPostSlug: string;
   let testTagSlug: string;
   let testAuthorSlug: string;
@@ -18,6 +22,12 @@ test.describe("External Theme System — End-to-End Browser UI Lifecycle", () =>
   }
 
   test.beforeAll(async ({ request }) => {
+    tmpZipDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibress-theme-browser-e2e-"));
+    starterZipPath = path.join(tmpZipDir, "vibress-theme-starter.zip");
+    execFileSync(process.execPath, [packScriptPath, "--output", starterZipPath], {
+      stdio: "pipe",
+    });
+
     // 1. Authenticate via admin API
     const loginRes = await request.post("http://localhost:7777/api/admin/v1/auth/login", {
       headers: { "Content-Type": "application/json", Origin: "http://localhost:7777" },
@@ -185,5 +195,11 @@ test.describe("External Theme System — End-to-End Browser UI Lifecycle", () =>
     // Clean up extra pages
     await previewPage.close();
     await publicPage.close();
+  });
+
+  test.afterAll(() => {
+    if (tmpZipDir) {
+      fs.rmSync(tmpZipDir, { recursive: true, force: true });
+    }
   });
 });

@@ -11,8 +11,10 @@ import {
   roles,
 } from "@vibress/database";
 import { eq } from "drizzle-orm";
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import JSZip from "jszip";
 import { hashPassword } from "@vibress/security";
@@ -78,9 +80,17 @@ function buildMultipartFormData(
 describe("E2E External Theme Full Lifecycle & Cold Restart Persistence Gate", () => {
   let app: FastifyInstance;
   let staffCookie: string;
-  const starterZipPath = path.resolve(__dirname, "../../../../content/vibress-theme-starter.zip");
+  const packScriptPath = path.resolve(__dirname, "../../../../scripts/pack-starter-theme.js");
+  let tmpZipDir: string;
+  let starterZipPath: string;
 
   beforeAll(async () => {
+    tmpZipDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibress-theme-e2e-"));
+    starterZipPath = path.join(tmpZipDir, "vibress-theme-starter.zip");
+    execFileSync(process.execPath, [packScriptPath, "--output", starterZipPath], {
+      stdio: "pipe",
+    });
+
     process.env.VIBRESS_ENCRYPTION_KEY =
       process.env.VIBRESS_ENCRYPTION_KEY || "test-encryption-key-for-themes-e2e";
     app = buildApp();
@@ -101,6 +111,9 @@ describe("E2E External Theme Full Lifecycle & Cold Restart Persistence Gate", ()
 
   afterAll(async () => {
     await app.close();
+    if (tmpZipDir) {
+      fs.rmSync(tmpZipDir, { recursive: true, force: true });
+    }
   });
 
   it("Step 1: Admin uploads real official vibress-theme-starter.zip → validation & install succeed", async () => {
