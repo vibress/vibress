@@ -97,14 +97,13 @@ temp/
 .lms-source/
 
 # ============================================================
-# Content Uploads & Local Themes (Preserve Starter & Frozen Release ZIPs)
+# Content Uploads & Local Themes (Preserve Starter Theme Source)
 # ============================================================
 /content/*
 !/content/.gitkeep
 !/content/theme-starter/
 !/content/theme-starter/**
-!/content/vibress-theme-starter.zip
-!/content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip
+/VIBRESS_THEME_DESIGNER_PACKAGE.zip
 apps/api/content/*
 !apps/api/content/.gitkeep
 infrastructure/data/
