@@ -5,25 +5,47 @@
     "production": [
       "default",
       "!{projectRoot}/**/?(*.)+(spec|test).[jt]s?(x)?(.snap)",
-      "!{projectRoot}/tsconfig.spec.json",
-      "!{projectRoot}/jest.config.[jt]s",
-      "!{projectRoot}/.eslintrc.json"
+      "!{projectRoot}/tsconfig.spec.json"
     ],
-    "sharedGlobals": []
+    "sharedGlobals": [
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/pnpm-workspace.yaml",
+      "{workspaceRoot}/nx.json",
+      "{workspaceRoot}/tsconfig.base.json",
+      "{workspaceRoot}/eslint.config.mjs",
+      "{workspaceRoot}/vitest.config.ts",
+      "{workspaceRoot}/vitest.unit.config.ts",
+      "{workspaceRoot}/vitest.m05-e01.config.ts",
+      "{workspaceRoot}/vitest.m05-e02.config.ts",
+      "{workspaceRoot}/vitest.perf.config.ts",
+      "{workspaceRoot}/vitest.platform.config.ts",
+      "{workspaceRoot}/vitest.studio-integration.config.ts",
+      "{workspaceRoot}/vitest.studio-recovery.config.ts",
+      "{workspaceRoot}/vitest.m03-e10-f012.config.mjs",
+      "{workspaceRoot}/vitest.recovery-authority.config.mjs",
+      "{workspaceRoot}/vitest.oidc-keycloak.config.mjs",
+      "{workspaceRoot}/vitest.backfill-operator-privileges.config.mjs",
+      "{workspaceRoot}/vitest.m03-backfill-pitr.config.mjs",
+      "{workspaceRoot}/playwright.config.ts",
+      "{workspaceRoot}/playwright.platform-reference.config.ts",
+      "{workspaceRoot}/playwright.visual-builder.config.ts"
+    ]
   },
   "targetDefaults": {
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["production", "^production"],
+      "outputs": ["{projectRoot}/dist", "{projectRoot}/.next"],
       "cache": true
     },
     "lint": {
-      "inputs": ["default", "{workspaceRoot}/.eslintrc.json"],
+      "inputs": ["default"],
       "cache": true
     },
     "test": {
-      "inputs": ["default", "^production", "{workspaceRoot}/jest.preset.js"],
-      "cache": true
+      "inputs": ["default", "^production"],
+      "cache": false
     },
     "typecheck": {
       "inputs": ["default", "^production"],

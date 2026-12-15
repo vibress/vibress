@@ -1,0 +1,185 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { buildChangePlan, classifyChangedFiles } from "../ci-change-plan.mjs";
+
+const pr = { eventName: "pull_request", hasBase: true };
+
+describe("CI change plan", () => {
+  it("uses the docs-only plan for README and documentation changes", () => {
+    expect(buildChangePlan(["README.md"], pr)).toMatchObject({
+      mode: "docs",
+      runDocs: true,
+      runStatic: false,
+      runUnit: false,
+      runIntegration: false,
+      runE2e: false,
+      runContainer: false,
+      runPlatform: false,
+    });
+    expect(buildChangePlan(["docs/01-architecture/overview.md"], pr).mode).toBe(
+      "docs",
+    );
+  });
+
+  it("selects scoped validation for Admin/Studio-only changes", () => {
+    expect(buildChangePlan(["apps/admin/src/App.tsx"], pr)).toMatchObject({
+      mode: "scoped",
+      categories: ["admin-studio"],
+      runStatic: true,
+      runUnit: true,
+      runIntegration: true,
+      runMigrationReplay: false,
+      runLmsFixtures: true,
+      runE2e: true,
+      runThemeCapture: true,
+      fullSuite: false,
+    });
+  });
+
+  it("selects scoped validation for public-web-only changes", () => {
+    expect(buildChangePlan(["apps/web/src/app/page.tsx"], pr)).toMatchObject({
+      mode: "scoped",
+      categories: ["public-web"],
+      runIntegration: true,
+      runThemeCapture: true,
+      fullSuite: false,
+    });
+  });
+
+  it("runs integration validation for API and domain changes", () => {
+    expect(buildChangePlan(["apps/api/src/routes/posts.ts"], pr)).toMatchObject(
+      {
+        mode: "scoped",
+        categories: ["api-domain"],
+        runIntegration: true,
+        runThemeCapture: false,
+        fullSuite: false,
+      },
+    );
+    expect(
+      buildChangePlan(["packages/domains/posts/src/index.ts"], pr)
+        .runIntegration,
+    ).toBe(true);
+    // Server domains stay in the API category even when consumed by Studio.
+    expect(
+      buildChangePlan(["packages/domains/content-modeler/src/index.ts"], pr),
+    ).toMatchObject({
+      mode: "scoped",
+      categories: ["api-domain"],
+      runIntegration: true,
+      runMigrationReplay: false,
+      runLmsFixtures: true,
+    });
+  });
+
+  it("classifies test-tree changes conservatively", () => {
+    expect(
+      buildChangePlan(["tests/integration/example.test.ts"], pr),
+    ).toMatchObject({
+      mode: "full",
+      runMigrationReplay: true,
+      fullSuite: true,
+    });
+    expect(buildChangePlan(["tests/e2e/smoke.test.ts"], pr)).toMatchObject({
+      mode: "scoped",
+      runE2e: true,
+      runThemeCapture: true,
+    });
+    expect(buildChangePlan(["docs/manifest.json"], pr).mode).toBe("docs");
+    expect(buildChangePlan([".dockerignore"], pr)).toMatchObject({
+      mode: "full",
+      categories: ["infrastructure", "shared"],
+    });
+  });
+
+  it("runs the full plan for database migrations", () => {
+    expect(
+      buildChangePlan(["packages/database/migrations/0080_example.sql"], pr),
+    ).toMatchObject({
+      mode: "full",
+      categories: ["database"],
+      runIntegration: true,
+      runMigrationReplay: true,
+      fullSuite: true,
+    });
+  });
+
+  it("runs the full plan for shared dependencies and lockfiles", () => {
+    expect(buildChangePlan(["pnpm-lock.yaml"], pr)).toMatchObject({
+      mode: "full",
+      categories: ["shared"],
+      fullSuite: true,
+    });
+    expect(buildChangePlan(["packages/security/src/index.ts"], pr).mode).toBe(
+      "full",
+    );
+  });
+
+  it("runs the full plan for CI and infrastructure changes", () => {
+    expect(buildChangePlan([".github/workflows/ci.yml"], pr)).toMatchObject({
+      mode: "full",
+      categories: ["infrastructure", "shared"],
+      fullSuite: true,
+    });
+    expect(buildChangePlan(["compose.prod.yml"], pr).mode).toBe("full");
+  });
+
+  it("selects scoped validation for worker and plugin SDK changes", () => {
+    expect(buildChangePlan(["apps/worker/src/main.ts"], pr)).toMatchObject({
+      mode: "scoped",
+      categories: ["worker-events"],
+      runIntegration: true,
+    });
+    expect(
+      buildChangePlan(["packages/plugin-sdk/src/index.ts"], pr),
+    ).toMatchObject({
+      mode: "scoped",
+      categories: ["plugins-sdk"],
+      runIntegration: true,
+    });
+  });
+
+  it("does not treat mixed documentation and code changes as docs-only", () => {
+    expect(
+      buildChangePlan(["docs/README.md", "apps/admin/src/App.tsx"], pr).mode,
+    ).toBe("scoped");
+    // With --no-renames, a rename emits both paths; the deleted code source
+    // must keep the plan out of docs-only mode.
+    expect(
+      buildChangePlan(
+        ["apps/api/src/routes/posts.ts", "docs/routes/posts.md"],
+        pr,
+      ).mode,
+    ).toBe("scoped");
+    expect(
+      buildChangePlan(["packages/config/src/index.ts", "docs/config.md"], pr)
+        .mode,
+    ).toBe("full");
+  });
+
+  it("falls back to full validation for unknown, empty, or unsafe paths", () => {
+    expect(buildChangePlan([], pr).mode).toBe("full");
+    expect(buildChangePlan(["new-area/feature.ts"], pr)).toMatchObject({
+      mode: "full",
+      categories: ["shared", "unknown"],
+    });
+    expect(classifyChangedFiles(["../outside.ts"]).categories).toContain(
+      "unknown",
+    );
+    expect(classifyChangedFiles(["/absolute.ts"]).categories).toContain(
+      "unknown",
+    );
+  });
+
+  it("forces full validation outside pull requests", () => {
+    expect(
+      buildChangePlan(["apps/admin/src/App.tsx"], {
+        eventName: "schedule",
+        hasBase: true,
+      }),
+    ).toMatchObject({ mode: "full", fullSuite: true, runThemeCapture: true });
+    expect(
+      buildChangePlan(["README.md"], { eventName: "push", hasBase: true }).mode,
+    ).toBe("full");
+  });
+});
