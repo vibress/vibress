@@ -98,6 +98,7 @@ describe("Post Feature Image - Publication Isolation & Media Reference Lifecycle
 
     mockRevisionService = {
       createRevision: vi.fn().mockResolvedValue({ id: "rev-1" }),
+      getRevisionById: vi.fn().mockResolvedValue(null),
     };
 
     mockAuthorRepo = {
@@ -308,6 +309,56 @@ describe("Post Feature Image - Publication Isolation & Media Reference Lifecycle
         "post",
         "post-pub-a",
         [],
+      );
+    });
+
+    it("preserves featureImageId media reference and resolves slug collisions in restoreRevision", async () => {
+      mockPostRepo.findById.mockResolvedValue({
+        ...samplePost,
+        featureImageId: "media-pub-a",
+      });
+      mockRevisionService.getRevisionById.mockResolvedValue({
+        id: "rev-old",
+        resourceType: "post",
+        resourceId: "post-pub-a",
+        revisionNumber: 1,
+        title: "Restored Title",
+        slug: "claimed-slug",
+        excerpt: "Restored Excerpt",
+        content: samplePost.content,
+        contentVersion: 1,
+        createdBy: "author-1",
+        metadata: null,
+        createdAt: new Date(),
+      });
+      mockPostRepo.findBySlug.mockImplementation(async (slug: string) => {
+        if (slug === "claimed-slug") {
+          return { ...samplePost, id: "other-post-id", slug: "claimed-slug" };
+        }
+        return null;
+      });
+      mockPostRepo.update.mockImplementationOnce(async (_id: string, data: Record<string, unknown>) => ({
+        ...samplePost,
+        ...data,
+        featureImageId: "media-pub-a",
+        version: 2,
+      }));
+
+      const restored = await postsService.restoreRevision("post-pub-a", "rev-old", actorContext);
+
+      expect(restored.slug).toBe("claimed-slug-2");
+      expect(mockPostRepo.update).toHaveBeenCalledWith(
+        "post-pub-a",
+        expect.objectContaining({ slug: "claimed-slug-2" }),
+        "pub-a",
+      );
+      expect(mockMediaService.updateResourceMediaReferences).toHaveBeenCalledWith(
+        "post",
+        "post-pub-a",
+        [
+          expect.objectContaining({ mediaId: "a1b2c3d4-e5f6-4a1b-8c2d-3e4f5a6b7c8d" }),
+          { mediaId: "media-pub-a", fieldPath: "featureImage" },
+        ],
       );
     });
   });

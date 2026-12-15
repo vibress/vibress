@@ -29,6 +29,10 @@ import { getConfig } from "@vibress/config";
 import { getDb } from "@vibress/database";
 import { posts, members } from "@vibress/database";
 import { and, eq, inArray } from "drizzle-orm";
+import { parsePaginationParam } from "../helpers/pagination";
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function publicCommentDto(
   comment: Comment,
@@ -94,8 +98,8 @@ export async function publicCommentRoutes(fastify: FastifyInstance) {
       offset?: string;
     };
 
-    const limit = Math.min(Math.max(parseInt(query.limit || "50", 10), 1), 100);
-    const offset = Math.max(parseInt(query.offset || "0", 10), 0);
+    const limit = parsePaginationParam(query.limit, 50, 1, 100);
+    const offset = parsePaginationParam(query.offset, 0, 0);
 
     const db = getDb();
     const postRows = await db
@@ -435,6 +439,17 @@ export async function memberCommentRoutes(fastify: FastifyInstance) {
     preHandler: [requireMemberSession, validateMemberOrigin],
     handler: async (req, reply) => {
       const { id } = req.params as { id: string };
+      if (!UUID_REGEX.test(id)) {
+        return reply.status(400).send({
+          errors: [
+            {
+              code: "VALIDATION_ERROR",
+              message: "Invalid comment ID format",
+              requestId: req.id,
+            },
+          ],
+        });
+      }
       const member = req.member!;
       try {
         const result = await commentsService.toggleLike(
@@ -445,14 +460,14 @@ export async function memberCommentRoutes(fastify: FastifyInstance) {
         return reply.status(200).send(result);
       } catch (err: unknown) {
         if (err instanceof CommentDomainError) {
-          return reply.status(400).send({
+          const status = err.code === "COMMENT_NOT_FOUND" ? 404 : 400;
+          return reply.status(status).send({
             errors: [
               { code: err.code, message: err.message, requestId: req.id },
             ],
           });
         }
-        req.log.warn({ err }, "Handled concurrent error during toggle like");
-        return reply.status(200).send({ liked: true });
+        throw err;
       }
     },
   });
@@ -735,11 +750,8 @@ export async function adminCommentRoutes(fastify: FastifyInstance) {
       limit?: string;
       offset?: string;
     };
-    const limit = Math.min(
-      Math.max(parseInt(query.limit || "50", 10), 1),
-      100,
-    );
-    const offset = Math.max(parseInt(query.offset || "0", 10), 0);
+    const limit = parsePaginationParam(query.limit, 50, 1, 100);
+    const offset = parsePaginationParam(query.offset, 0, 0);
 
     const result = await commentsService.listReports({
       publicationId,

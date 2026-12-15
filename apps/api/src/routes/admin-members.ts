@@ -6,6 +6,7 @@ import {
   validateOrigin,
 } from "../middleware/auth";
 import { MemberNotFoundError, MemberStateError } from "@vibress/members";
+import { parsePaginationParam } from "../helpers/pagination";
 
 export async function adminMemberRoutes(fastify: FastifyInstance) {
   // List members (staff only)
@@ -16,11 +17,13 @@ export async function adminMemberRoutes(fastify: FastifyInstance) {
         string,
         string | undefined
       >;
+      const parsedLimit = parsePaginationParam(limit, 20, 1, 100);
+      const parsedOffset = parsePaginationParam(offset, 0, 0);
       const result = await membersService.listMembers({
         search,
         status: status as "active" | "disabled" | undefined,
-        limit: limit ? parseInt(limit, 10) : 20,
-        offset: offset ? parseInt(offset, 10) : 0,
+        limit: parsedLimit,
+        offset: parsedOffset,
         publicationId: req.publicationContext?.publicationId,
       });
 
@@ -37,8 +40,8 @@ export async function adminMemberRoutes(fastify: FastifyInstance) {
       return reply.status(200).send({
         members,
         total: result.total,
-        limit: parseInt(limit || "20", 10),
-        offset: parseInt(offset || "0", 10),
+        limit: parsedLimit,
+        offset: parsedOffset,
       });
     },
   });

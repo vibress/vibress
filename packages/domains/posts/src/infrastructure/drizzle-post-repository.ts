@@ -30,6 +30,37 @@ import {
 } from "../domain/post";
 import crypto from "node:crypto";
 
+const SLUG_UNIQUE_INDEX = "posts_publication_slug_active_idx";
+
+/**
+ * The publication-scoped partial unique index on (publicationId, slug) is
+ * the ultimate guard against slug races: a concurrent claim between the
+ * service-level availability check and the write surfaces here as 23505.
+ * Convert only that violation to the domain conflict the API maps to 409;
+ * every other database error propagates unchanged.
+ */
+function convertSlugConflict(err: unknown): unknown {
+  const candidate =
+    err && typeof err === "object" && "cause" in err
+      ? (err as { cause?: unknown }).cause
+      : err;
+  const record = candidate as
+    | { code?: unknown; constraint?: unknown; message?: unknown }
+    | null
+    | undefined;
+  if (record?.code !== "23505") return err;
+  const constraint =
+    typeof record.constraint === "string" ? record.constraint : "";
+  const message = typeof record.message === "string" ? record.message : "";
+  if (constraint === SLUG_UNIQUE_INDEX || message.includes(SLUG_UNIQUE_INDEX)) {
+    return new PostDomainError(
+      "CONTENT_CONFLICT",
+      "A post with this slug already exists in this publication",
+    );
+  }
+  return err;
+}
+
 export class DrizzlePostRepository implements PostRepository {
   async findById(id: string, publicationId?: string): Promise<Post | null> {
     const db = getDb();
@@ -63,7 +94,10 @@ export class DrizzlePostRepository implements PostRepository {
     return this.mapToDomain(row);
   }
 
-  async findPublishedBySlug(slug: string, publicationId?: string): Promise<Post | null> {
+  async findPublishedBySlug(
+    slug: string,
+    publicationId?: string,
+  ): Promise<Post | null> {
     const db = getDb();
     const now = new Date();
     const conditions = [
@@ -87,7 +121,11 @@ export class DrizzlePostRepository implements PostRepository {
   }
 
   async create(
-    data: CreatePostData & { slug: string; content: Record<string, unknown>; publicationId?: string },
+    data: CreatePostData & {
+      slug: string;
+      content: Record<string, unknown>;
+      publicationId?: string;
+    },
   ): Promise<Post> {
     const db = getDb();
     const id = data.id || crypto.randomUUID();
@@ -122,7 +160,12 @@ export class DrizzlePostRepository implements PostRepository {
       deletedAt: null,
     };
 
-    const rows = await db.insert(posts).values(insertPayload).returning();
+    let rows;
+    try {
+      rows = await db.insert(posts).values(insertPayload).returning();
+    } catch (err) {
+      throw convertSlugConflict(err);
+    }
     const row = rows[0];
     if (!row) throw new Error("Failed to insert post");
     return this.mapToDomain(row);
@@ -190,11 +233,16 @@ export class DrizzlePostRepository implements PostRepository {
       conditions.push(eq(posts.publicationId, publicationId));
     }
 
-    const [row] = await db
-      .update(posts)
-      .set(updatePayload)
-      .where(and(...conditions))
-      .returning();
+    let row;
+    try {
+      [row] = await db
+        .update(posts)
+        .set(updatePayload)
+        .where(and(...conditions))
+        .returning();
+    } catch (err) {
+      throw convertSlugConflict(err);
+    }
     if (!row) {
       throw new PostDomainError(
         "CONTENT_CONFLICT",
@@ -362,7 +410,10 @@ export class DrizzlePostRepository implements PostRepository {
     };
   }
 
-  async findDueScheduledPosts(now = new Date(), publicationId?: string): Promise<Post[]> {
+  async findDueScheduledPosts(
+    now = new Date(),
+    publicationId?: string,
+  ): Promise<Post[]> {
     const db = getDb();
     const conditions = [
       eq(posts.status, "scheduled"),

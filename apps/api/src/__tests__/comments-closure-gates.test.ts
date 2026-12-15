@@ -457,7 +457,11 @@ describe("Comments Final Evidence Closure Gates", () => {
       expect(likeRes1.statusCode).toBe(200);
       expect(likeRes2.statusCode).toBe(200);
 
-      // Database state should be clean (either 0 or 1 like in commentLikes, never duplicates)
+      // Serialized toggles: one like, one unlike — never a 500 or drift.
+      expect([likeRes1.json().liked, likeRes2.json().liked].sort()).toEqual([
+        false,
+        true,
+      ]);
       const db = getDb();
       const rows = await db
         .select()
@@ -468,7 +472,59 @@ describe("Comments Final Evidence Closure Gates", () => {
             eq(commentLikes.memberId, member2.memberId),
           ),
         );
-      expect(rows.length).toBeLessThanOrEqual(1);
+      expect(rows.length).toBe(0);
+      const [commentRow] = await db
+        .select()
+        .from(comments)
+        .where(eq(comments.id, commentId));
+      expect(commentRow?.likeCount).toBe(0);
+    });
+
+    it("counts simultaneous likes from different members exactly once each", async () => {
+      const createRes = await app.inject({
+        method: "POST",
+        url: "/api/members/v1/comments",
+        headers: { cookie: member1.cookie, origin: "http://localhost:7777" },
+        payload: { postId, body: "Comment for multi-member like race" },
+      });
+      expect(createRes.statusCode).toBe(201);
+      const commentId = createRes.json().comment.id;
+
+      const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+      const likers = await Promise.all(
+        [0, 1, 2].map((index) =>
+          signupMemberForPub(
+            app,
+            `like-race-${suffix}-${index}@example.com`,
+            "pub_default",
+          ),
+        ),
+      );
+      const responses = await Promise.all(
+        likers.map((liker) =>
+          app.inject({
+            method: "POST",
+            url: `/api/members/v1/comments/${commentId}/like`,
+            headers: { cookie: liker.cookie, origin: "http://localhost:7777" },
+          }),
+        ),
+      );
+      for (const res of responses) {
+        expect(res.statusCode).toBe(200);
+        expect(res.json().liked).toBe(true);
+      }
+
+      const db = getDb();
+      const rows = await db
+        .select()
+        .from(commentLikes)
+        .where(eq(commentLikes.commentId, commentId));
+      expect(rows.length).toBe(3);
+      const [commentRow] = await db
+        .select()
+        .from(comments)
+        .where(eq(comments.id, commentId));
+      expect(commentRow?.likeCount).toBe(3);
     });
 
     it("stale moderation transition attempt fails with domain validation error", async () => {

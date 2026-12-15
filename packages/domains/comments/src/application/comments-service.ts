@@ -197,7 +197,11 @@ export class CommentsService {
           actorMemberId: comment.memberId,
           entityType: "comment",
           entityId: comment.id,
-          data: { postId: comment.postId, parentId, publicationId: data.publicationId },
+          data: {
+            postId: comment.postId,
+            parentId,
+            publicationId: data.publicationId,
+          },
         });
       }
     }
@@ -313,15 +317,12 @@ export class CommentsService {
       );
     }
 
+    // The repository toggle recounts likeCount atomically in the same
+    // transaction as the like-row mutation; no separate delta is applied.
     const result = await this.deps.likeRepo.toggle(
       publicationId,
       commentId,
       memberId,
-    );
-    await this.deps.commentRepo.incrementLikeCount(
-      publicationId,
-      commentId,
-      result.liked ? 1 : -1,
     );
 
     if (result.liked) {
@@ -650,4 +651,3 @@ export class CommentsService {
     );
   }
 }
-
