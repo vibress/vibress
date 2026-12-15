@@ -268,4 +268,28 @@ describe("SettingsService", () => {
     const meta = (auditWith.record as any).mock.calls[0][0].metadata;
     expect(JSON.stringify(meta)).not.toContain("Audited Title");
   });
+
+  it("fresh-install default navigation only links to valid built-in routes", async () => {
+    const emptyRepo: SettingRepository = {
+      ...repo,
+      getMany: vi.fn(async () => []),
+    };
+    const service = makeService({ repo: emptyRepo });
+    const publicSettings = await service.getPublicSettings();
+    const site = publicSettings.site as Record<string, unknown>;
+
+    expect(site.primaryNav).toEqual([{ id: "1", label: "Home", url: "/" }]);
+    expect(site.secondaryNav).toEqual([]);
+
+    const allNavJson = JSON.stringify([site.primaryNav, site.secondaryNav]);
+    for (const deadPath of [
+      "/posts",
+      "/authors",
+      "/pages/about",
+      "/pages/privacy",
+      "/pages/terms",
+    ]) {
+      expect(allNavJson).not.toContain(deadPath);
+    }
+  });
 });
