@@ -3,8 +3,8 @@
   "method": "static-read-only-source-scan",
   "databaseContacted": false,
   "grantsApplied": false,
-  "migrationCount": 78,
-  "digest": "82a442a8043936d3dfd31c47bba7c90bb76c654157f1e819a6675a1ea07f7fa8",
+  "migrationCount": 79,
+  "digest": "7c5f8340aafb5b2cb1c667cffa280ac052c906e1f3736802585a005f81a14580",
   "totals": {
     "securityDefiner": 23,
     "searchPath": 27,
@@ -46,8 +46,8 @@
     "bypassRlsReferences": 44,
     "nonSuperuserChecks": 69,
     "searchPathHardening": 11,
-    "r26References": 7,
-    "f012References": 4
+    "r26References": 4,
+    "f012References": 1
   },
   "migrations": [
     {
@@ -1287,6 +1287,22 @@
       "sha256": "0f8c8b38d796489f6b6669ea2b04d3efee27c28208017e83c7aa954a745964a2",
       "securityDefiner": 1,
       "searchPath": 1,
+      "forceRls": 0,
+      "rlsPolicies": 0,
+      "restrictivePolicies": 0,
+      "publicGrants": 0,
+      "defaultPrivileges": 0,
+      "views": 0,
+      "foreignTables": 0,
+      "truncateGrants": 0,
+      "referencesGrants": 0,
+      "auditFunctions": 0
+    },
+    {
+      "name": "0081_tenant_offboarding_journal.sql",
+      "sha256": "a0f52bfecc1e08db0fdf4527df2082d738667e6d404b2095de82a6112466c4f2",
+      "securityDefiner": 0,
+      "searchPath": 0,
       "forceRls": 0,
       "rlsPolicies": 0,
       "restrictivePolicies": 0,

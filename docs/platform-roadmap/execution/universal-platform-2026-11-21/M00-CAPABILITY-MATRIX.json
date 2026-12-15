@@ -43,7 +43,7 @@
       "id": "CAP-04",
       "name": "Generated CRUD REST/OpenAPI",
       "category": "RESTRICTED_EXPERIMENTAL",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-02-M03-M06.md",
+      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
       "evidencePresent": true,
       "status": "CONTRACT_ONLY",
       "generallyAvailable": false
@@ -52,7 +52,7 @@
       "id": "CAP-05",
       "name": "Generated Admin UI",
       "category": "RESTRICTED_EXPERIMENTAL",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-02-M03-M06.md",
+      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
       "evidencePresent": true,
       "status": "NOT_EVIDENCED",
       "generallyAvailable": false
@@ -88,7 +88,7 @@
       "id": "CAP-09",
       "name": "Published public SDK and CLI",
       "category": "PLANNED",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-03-M07-M08.md",
+      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
       "evidencePresent": true,
       "status": "NOT_EVIDENCED",
       "generallyAvailable": false
@@ -106,7 +106,7 @@
       "id": "CAP-11",
       "name": "Visual Builder",
       "category": "PLANNED",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-04-M09-M10.md",
+      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
       "evidencePresent": true,
       "status": "NOT_EVIDENCED",
       "generallyAvailable": false
@@ -115,7 +115,7 @@
       "id": "CAP-12",
       "name": "AI-native development",
       "category": "PLANNED",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-04-M09-M10.md",
+      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
       "evidencePresent": true,
       "status": "NOT_EVIDENCED",
       "generallyAvailable": false
@@ -124,7 +124,7 @@
       "id": "CAP-13",
       "name": "Cloud control plane",
       "category": "PLANNED",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-05-M11-M12.md",
+      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
       "evidencePresent": true,
       "status": "NOT_EVIDENCED",
       "generallyAvailable": false
@@ -133,7 +133,7 @@
       "id": "CAP-14",
       "name": "Marketplace",
       "category": "PLANNED",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-05-M11-M12.md",
+      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
       "evidencePresent": true,
       "status": "NOT_EVIDENCED",
       "generallyAvailable": false
@@ -142,7 +142,7 @@
       "id": "CAP-15",
       "name": "M04 Batch 03 runtime",
       "category": "UNSUPPORTED_PROHIBITED",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/RELEASE-AND-GOVERNANCE-GATES.md",
+      "evidence": "AGENTS.md",
       "evidencePresent": true,
       "status": "NOT_AUTHORIZED",
       "generallyAvailable": false
@@ -151,7 +151,7 @@
       "id": "CAP-16",
       "name": "Production application hosting",
       "category": "UNSUPPORTED_PROHIBITED",
-      "evidence": "docs/platform-roadmap/execution/universal-platform-2026-11-21/RELEASE-AND-GOVERNANCE-GATES.md",
+      "evidence": "AGENTS.md",
       "evidencePresent": true,
       "status": "NO_GO",
       "generallyAvailable": false
@@ -160,7 +160,7 @@
       "id": "CAP-17",
       "name": "Native mobile / arbitrary compute",
       "category": "UNSUPPORTED_PROHIBITED",
-      "evidence": "docs/platform-roadmap/milestones/M00-engineering-baseline.md",
+      "evidence": "AGENTS.md",
       "evidencePresent": true,
       "status": "OUT_OF_SCOPE",
       "generallyAvailable": false

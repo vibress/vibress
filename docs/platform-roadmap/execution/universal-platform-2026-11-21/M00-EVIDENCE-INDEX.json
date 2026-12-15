@@ -11,11 +11,11 @@
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
-      "sha256": "a5050316fba55e2ddf83297c0440ca96e1dfa94b34e9f122f2c1f59f4ff3626a"
+      "sha256": "ce126fdbc878e9c68af2251ec6db4d5a17e7eaf9dcdd187853dc4b711f94e739"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-CAPABILITY-MATRIX.json",
-      "sha256": "b6be7855a0dd87b0226daa18933276d2ef7e21f00ca6a21133c2f0ac26aeed1d"
+      "sha256": "9e0cdd9ba35b0cc6ee49526d60ae0b92f1a29d9a906aca1d1655f0ab0b7f48fb"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json",
