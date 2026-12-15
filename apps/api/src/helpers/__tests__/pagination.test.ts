@@ -28,5 +28,15 @@ describe("parsePaginationParam", () => {
     expect(parsePaginationParam("25", 50, 1, 100)).toBe(25);
     expect(parsePaginationParam("0", 0, 0)).toBe(0);
     expect(parsePaginationParam("42", 0, 0)).toBe(42);
+    expect(parsePaginationParam(" 20 ", 50, 1, 100)).toBe(20);
+    expect(parsePaginationParam("+20", 50, 1, 100)).toBe(20);
+    expect(parsePaginationParam("020", 50, 1, 100)).toBe(20);
+  });
+
+  it("returns defaultValue for partially-numeric strings", () => {
+    expect(parsePaginationParam("20oops", 50, 1, 100)).toBe(50);
+    expect(parsePaginationParam("20.5", 50, 1, 100)).toBe(50);
+    expect(parsePaginationParam("1e3", 50, 1, 100)).toBe(50);
+    expect(parsePaginationParam("0x10", 50, 1, 100)).toBe(50);
   });
 });
