@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { Client } from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { getConfig } from "@vibress/config";
 import { provisionRuntimeRole, readRuntimeRoleConfig } from "../runtime-role";
+import * as schema from "../schema";
+import { seedDatabase } from "../seed";
 
 describe("runtime role configuration", () => {
   it("is skipped without a password", () => {
@@ -214,5 +217,34 @@ describe("least-privilege runtime role", () => {
                'public.platform_schema_submit_plan(text,text,text,text)', 'EXECUTE') AS operator
     `);
     expect(privileges).toEqual({ ddl: false, operator: false });
+  });
+
+  it("runs seedDatabase cleanly without DDL when migration-installed immutability trigger exists", async () => {
+    const runtimeDb = drizzle(runtime, { schema });
+    const { rows: [priv] } = await runtime.query<{ ddl: boolean }>(
+      "SELECT has_schema_privilege(current_user, 'public', 'CREATE') AS ddl",
+    );
+    expect(priv?.ddl).toBe(false);
+
+    await expect(
+      seedDatabase({ skipDevUsers: true, db: runtimeDb }),
+    ).resolves.toBeUndefined();
+
+    const { rows: triggers } = await runtime.query<{ tgenabled: string }>(
+      `SELECT t.tgenabled
+         FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_proc p ON p.oid = t.tgfoid
+         JOIN pg_namespace pn ON pn.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+          AND c.relname = 'comment_moderation_events'
+          AND t.tgname = 'trg_immutable_comment_moderation_events'
+          AND pn.nspname = 'public'
+          AND p.proname = 'prevent_comment_moderation_events_mutation'
+          AND NOT t.tgisinternal`,
+    );
+    expect(triggers).toHaveLength(1);
+    expect(["O", "A"]).toContain(triggers[0]?.tgenabled);
   });
 });

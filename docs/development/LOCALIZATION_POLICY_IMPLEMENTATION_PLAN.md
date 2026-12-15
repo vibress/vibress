@@ -214,8 +214,8 @@ browser/build/security gates. Do not deploy this branch as production-ready.
 ## 6. Related documentation
 
 - [Decision / source of truth](../14-decisions/publication-language-policy.md)
-- [Owner language setup guide](../administration/LANGUAGE_CONFIGURATION_GUIDE.md)
-- [Staff translation workflow](../administration/TRANSLATION_WORKFLOW_GUIDE.md)
+- [Owner language setup guide](https://github.com/vibress/docs/blob/main/guides/administration/LANGUAGE_CONFIGURATION_GUIDE.md)
+- [Staff translation workflow](https://github.com/vibress/docs/blob/main/guides/administration/TRANSLATION_WORKFLOW_GUIDE.md)
 - [Translation engineering guide](TRANSLATION_MANAGEMENT_GUIDE.md)
 - [Theme localization](THEME_LOCALIZATION_GUIDE.md)
 - [Plugin localization](PLUGIN_LOCALIZATION_GUIDE.md)

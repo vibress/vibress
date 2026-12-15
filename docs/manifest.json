@@ -37,5 +37,6 @@
     "settings-system-tools-boundary.md",
     "theme-engine.md"
   ],
-  "document_count_scope": "Historical initial curated documentation catalog; not a live count of all Markdown documents under docs/"
+  "document_count_scope": "Historical initial curated documentation catalog; not a live count of all Markdown documents under docs/",
+  "public_guides_repository": "https://github.com/vibress/docs/tree/main/guides"
 }
