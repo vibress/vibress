@@ -6,7 +6,7 @@
 **Scope:** Setup, Admin/Studio, public web, API, content models, translation workflow, themes, plugins, SEO, migrations  
 **Supersedes:** Any documentation or code-level assumption that English is always the source/default publication language, that Arabic is implicitly enabled, or that multilingual tools must appear on a single-language publication.
 
-> Historical implementation and certification reports remain evidence of their original scope and date, **not** verification of this policy. See [implementation plan](../development/LOCALIZATION_POLICY_IMPLEMENTATION_PLAN.md).
+> Historical implementation and certification reports remain evidence of their original scope and date, **not** verification of this policy.
 
 ## 1. Decision
 
@@ -102,6 +102,6 @@ The existing database tables are an implementation starting point, not proof tha
 
 ## 9. Implementation tracking
 
-Execution order: **T1 canonical policy and migration safety → T2 setup/settings → T4 feature/API gating → T3 complete Admin localization → T5 public routing/SEO → T6 full translation/upgrade verification**. Detailed file map, acceptance cases and deployment gates: [Localization Policy Implementation Plan](../development/LOCALIZATION_POLICY_IMPLEMENTATION_PLAN.md).
+Execution order: **T1 canonical policy and migration safety → T2 setup/settings → T4 feature/API gating → T3 complete Admin localization → T5 public routing/SEO → T6 full translation/upgrade verification**.
 
 **Policy acceptance is not code rollout.** Until the implementation and CI checks complete, behavior described here is the required future contract, not an assertion about the deployed application.

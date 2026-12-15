@@ -16,7 +16,6 @@
     "10-api",
     "11-testing",
     "12-infrastructure",
-    "13-roadmap",
     "14-decisions",
     "15-conventions",
     "16-checklists"
@@ -33,7 +32,6 @@
     "email-provider-boundary.md",
     "member-identity-boundary.md",
     "plugin-trust-model.md",
-    "post-v1-hardening-scope.md",
     "settings-system-tools-boundary.md",
     "theme-engine.md"
   ],
