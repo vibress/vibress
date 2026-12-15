@@ -7,9 +7,22 @@ import { canonicalizeLocale, getLocalePrefix } from "@vibress/i18n";
 import { ContentApiClient } from "./content-api-client";
 
 const DEFAULT_PUBLIC_SITE_URL = "http://localhost:7777";
-const UNSAFE_HOST_CHARS_RE = /[@/\\?#\s\x00-\x1f\x7f]/;
+const UNSAFE_HOST_PUNCTUATION_RE = /[@/\\?#\s]/;
 const BARE_HOST_AUTHORITY_RE =
   /^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(?::[0-9]{1,5})?$/;
+
+function hasUnsafeHostChars(value: string): boolean {
+  if (UNSAFE_HOST_PUNCTUATION_RE.test(value)) {
+    return true;
+  }
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function normalizeOrigin(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== "string") return null;
@@ -61,7 +74,7 @@ function resolveOriginFromRequest(request: Request | undefined): string | null {
 
   if (hostHeader) {
     if (
-      UNSAFE_HOST_CHARS_RE.test(hostHeader) ||
+      hasUnsafeHostChars(hostHeader) ||
       !BARE_HOST_AUTHORITY_RE.test(hostHeader)
     ) {
       return null;
