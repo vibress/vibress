@@ -14,6 +14,9 @@ export const MEMBER_AUTH_CHANGED_EVENT = "vibress:member-auth-changed";
 
 let cachedMember: HeaderMember | null | undefined = undefined;
 let inFlightSession: Promise<HeaderMember | null> | null = null;
+// Bumped on every invalidation so a stale in-flight response can never
+// overwrite the cache after a login/logout change.
+let sessionGeneration = 0;
 const sessionListeners = new Set<(member: HeaderMember | null) => void>();
 
 function fetchMemberSession(): Promise<HeaderMember | null> {
@@ -24,7 +27,8 @@ function fetchMemberSession(): Promise<HeaderMember | null> {
     return inFlightSession;
   }
 
-  inFlightSession = fetch("/api/members/v1/session", {
+  const generation = sessionGeneration;
+  const request = fetch("/api/members/v1/session", {
     credentials: "include",
   })
     .then(async (res) => {
@@ -35,7 +39,9 @@ function fetchMemberSession(): Promise<HeaderMember | null> {
       } | null;
       const nextMember =
         data?.authenticated && data?.member ? data.member : null;
-      cachedMember = nextMember;
+      if (generation === sessionGeneration) {
+        cachedMember = nextMember;
+      }
       return nextMember;
     })
     .catch(() => {
@@ -43,16 +49,20 @@ function fetchMemberSession(): Promise<HeaderMember | null> {
       return null;
     })
     .finally(() => {
-      inFlightSession = null;
+      if (inFlightSession === request) {
+        inFlightSession = null;
+      }
     });
 
-  return inFlightSession;
+  inFlightSession = request;
+  return request;
 }
 
 /**
  * Clears the cached member session and refreshes any mounted `useMember` subscribers.
  */
 export function invalidateMemberSession(): void {
+  sessionGeneration += 1;
   cachedMember = undefined;
   inFlightSession = null;
   if (sessionListeners.size > 0) {

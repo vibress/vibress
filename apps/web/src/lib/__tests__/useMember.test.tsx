@@ -151,4 +151,54 @@ describe("Public web fonts & useMember session deduplication", () => {
       root.unmount();
     });
   });
+
+  it("ignores a stale in-flight response that resolves after invalidation", async () => {
+    const staleMember: HeaderMember = { id: "mem_old", email: "old@example.com", name: null };
+    const freshMember: HeaderMember = { id: "mem_new", email: "new@example.com", name: null };
+    let resolveStale: (v: unknown) => void = () => undefined;
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveStale = resolve; }),
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ authenticated: true, member: freshMember }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<MemberProbe testId="header" />);
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(MEMBER_AUTH_CHANGED_EVENT));
+    });
+    expect(container.querySelector('[data-testid="header"]')?.textContent).toBe(
+      "new@example.com",
+    );
+
+    await act(async () => {
+      resolveStale({
+        ok: true,
+        json: async () => ({ authenticated: true, member: staleMember }),
+      });
+    });
+    // The stale (pre-invalidation) response must not replace the fresh cache.
+    const remount = document.createElement("div");
+    document.body.appendChild(remount);
+    const root2 = createRoot(remount);
+    await act(async () => {
+      root2.render(<MemberProbe testId="again" />);
+    });
+    expect(remount.querySelector('[data-testid="again"]')?.textContent).toBe(
+      "new@example.com",
+    );
+
+    await act(async () => {
+      root2.unmount();
+      root.unmount();
+    });
+    remount.remove();
+  });
 });
