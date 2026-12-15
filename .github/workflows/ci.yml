@@ -1,10 +1,11 @@
 name: CI
 
+env:
+  PINNED_LMS_COMMIT: "4ae44d903b723e4411ab2a090e19e99ff87a0923"
+
 on:
   push:
-    # Temporarily suspended for docs/native-admin-ui-plan-20261025 during local-only validation session.
-    # RESTORATION PROCEDURE: Re-add 'docs/native-admin-ui-plan-20261025' to the push.branches list below before final release approval.
-    branches: [main, feat/plugin-platform-completion-phases-1-4-20261021, feat/plugin-platform-roadmap-execution-20261024, integration/wave1-agents-01-06-20261116, integration/wave1-final-remediation-20261116, experiment/m03-s03-p06-e2a-l1-d1-final-engineering-20261118, experiment/m03-scoped-recovery-lifecycle-20261118, experiment/m03-final-engineering-closure-20261118, experiment/m03-normative-schema-infrastructure-20261119, experiment/m03-remaining-functional-20261119, experiment/m03-remaining-functional-exec-20261119]
+    branches: [main, readiness/production-go]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,16 +13,63 @@ on:
     - cron: "17 2 * * 1"
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      categories: ${{ steps.plan.outputs.categories }}
+      changed_files_count: ${{ steps.plan.outputs.changed_files_count }}
+      run_docs: ${{ steps.plan.outputs.run_docs }}
+      run_static: ${{ steps.plan.outputs.run_static }}
+      run_unit: ${{ steps.plan.outputs.run_unit }}
+      run_integration: ${{ steps.plan.outputs.run_integration }}
+      run_m05: ${{ steps.plan.outputs.run_m05 }}
+      run_migration_replay: ${{ steps.plan.outputs.run_migration_replay }}
+      run_lms_fixtures: ${{ steps.plan.outputs.run_lms_fixtures }}
+      run_package_build: ${{ steps.plan.outputs.run_package_build }}
+      run_e2e: ${{ steps.plan.outputs.run_e2e }}
+      run_container: ${{ steps.plan.outputs.run_container }}
+      run_platform: ${{ steps.plan.outputs.run_platform }}
+      run_theme_capture: ${{ steps.plan.outputs.run_theme_capture }}
+      full_suite: ${{ steps.plan.outputs.full_suite }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      head_sha: ${{ steps.plan.outputs.head_sha }}
 
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Determine validation plan
+        id: plan
+        env:
+          CI_CHANGE_EVENT_NAME: ${{ github.event_name }}
+          CI_CHANGE_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_CHANGE_PUSH_BEFORE_SHA: ${{ github.event.before }}
+          CI_CHANGE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci-change-plan.mjs --github-output
+
+  static-validation:
+    name: Static validation
+    if: ${{ needs.changes.outputs.run_static == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NX_DAEMON: "false"
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -49,26 +97,161 @@ jobs:
 
       - name: Typecheck (fresh execution)
         if: always() && !cancelled()
+        env:
+          CI_MODE: ${{ needs.changes.outputs.mode }}
+          CI_BASE_SHA: ${{ needs.changes.outputs.base_sha }}
+          CI_HEAD_SHA: ${{ needs.changes.outputs.head_sha }}
         run: |
+          set -euo pipefail
           pnpm --filter @vibress/plugin-sdk build
-          pnpm exec nx run-many --target=typecheck --all --skip-nx-cache
+          # Fresh execution intentionally bypasses the Nx task cache for this
+          # mandatory gate; do not replace it with cached typecheck results.
+          if [ "$CI_MODE" = "scoped" ]; then
+            test -n "$CI_BASE_SHA"
+            test -n "$CI_HEAD_SHA"
+            pnpm exec nx affected --target=typecheck --base="$CI_BASE_SHA" --head="$CI_HEAD_SHA" --skip-nx-cache
+          else
+            pnpm exec nx run-many --target=typecheck --all --skip-nx-cache
+          fi
 
       - name: Lint
         if: always() && !cancelled()
-        run: pnpm lint
+        env:
+          CI_MODE: ${{ needs.changes.outputs.mode }}
+          CI_BASE_SHA: ${{ needs.changes.outputs.base_sha }}
+          CI_HEAD_SHA: ${{ needs.changes.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$CI_MODE" = "scoped" ]; then
+            test -n "$CI_BASE_SHA"
+            test -n "$CI_HEAD_SHA"
+            pnpm exec nx affected --target=lint --base="$CI_BASE_SHA" --head="$CI_HEAD_SHA"
+          else
+            pnpm lint
+          fi
 
       - name: Verify explicit-any regression guard
         if: always() && !cancelled()
         run: pnpm verify:explicit-any
 
+      - name: Validate documentation links
+        if: always() && !cancelled()
+        run: pnpm docs:validate-links
+
+      - name: Enforce production dependency audit
+        if: always()
+        run: test "${{ steps.production_audit.outcome }}" = "success"
+
+  docs-validation:
+    name: Documentation validation
+    if: ${{ needs.changes.outputs.run_docs == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+
+      - name: Validate documentation links
+        run: node scripts/validate-docs-links.mjs docs README.md
+
+  lms-fixtures:
+    name: Pinned LMS fixtures
+    if: ${{ needs.changes.outputs.run_lms_fixtures == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+
+      - name: Verify pinned LMS source matches candidate helper
+        id: lms_pin
+        run: |
+          set -euo pipefail
+          expected="$(sed -n 's/.*PINNED_LMS_COMMIT = "\([0-9a-f]*\)".*/\1/p' tests/helpers/lms-source-provider.ts | head -n 1)"
+          test -n "$expected"
+          test "$expected" = "$PINNED_LMS_COMMIT"
+          printf 'value=%s\n' "$expected" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned LMS repository
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: AbdullahZaher/vibress-lms
+          ref: ${{ steps.lms_pin.outputs.value }}
+          path: .lms-source
+
+      - name: Validate pinned LMS and build both release fixtures
+        run: |
+          set -euo pipefail
+          test "$(git -C .lms-source rev-parse HEAD)" = "$PINNED_LMS_COMMIT"
+          cd .lms-source
+          npm install
+          npm run verify:local
+
+      - name: Upload pinned LMS fixture artifacts
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: lms-fixtures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lms-source/dist/**
+          if-no-files-found: error
+          retention-days: 1
+
+  unit-tests:
+    name: Unit tests (shard ${{ matrix.shard }}/2)
+    if: ${{ needs.changes.outputs.run_unit == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+
+      # Subprocess-based tests resolve @vibress/plugin-sdk through its
+      # package entry point (dist), which the old serial job built during
+      # typecheck. Build it explicitly in this isolated job.
+      - name: Build plugin SDK for subprocess-based tests
+        run: pnpm --filter @vibress/plugin-sdk build
+
       - name: Start infrastructure
         id: start_test_infrastructure
-        if: always() && !cancelled()
         run: docker compose -f compose.dev.yml up -d --wait
 
       - name: Verify disposable CI services before test connections
         id: disposable_identity
-        if: always() && steps.start_test_infrastructure.outcome == 'success' && !cancelled()
+        if: steps.start_test_infrastructure.outcome == 'success'
         env:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
         run: |
@@ -97,7 +280,7 @@ jobs:
           curl -fsS http://127.0.0.1:9000/minio/health/ready >/dev/null
 
       - name: Initialize disposable integration S3 buckets
-        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
+        if: steps.disposable_identity.outcome == 'success'
         run: |
           MINIO_CONTAINER="$(docker compose -f compose.dev.yml ps -q minio)"
           docker exec "$MINIO_CONTAINER" sh -ec '
@@ -109,34 +292,15 @@ jobs:
 
       - name: Generate disposable test encryption key
         id: disposable_test_key
-        if: always() && !cancelled()
         run: |
           key="$(openssl rand -hex 32)"
           echo "::add-mask::$key"
           printf 'value=%s\n' "$key" >> "$GITHUB_OUTPUT"
 
-      - name: Checkout pinned LMS repository
-        if: always() && !cancelled()
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: AbdullahZaher/vibress-lms
-          ref: 4ae44d903b723e4411ab2a090e19e99ff87a0923
-          path: .lms-source
-
-      - name: Validate pinned LMS and build both release fixtures
-        if: always() && !cancelled()
-        run: |
-          cd .lms-source
-          npm install
-          npm run verify:local
-
-      - name: Validate documentation links
-        if: always() && !cancelled()
-        run: pnpm docs:validate-links
-
-      - name: Test (unit, boundary, component)
-        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
-        # Disposable container identity and published ports were checked above.
+      - name: Test (unit, boundary, component) shard ${{ matrix.shard }}/2
+        if: steps.disposable_identity.outcome == 'success'
+        # Each shard runs on its own runner with its own disposable services.
+        # File parallelism remains disabled inside the shard process.
         env:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
           REDIS_URL: "redis://127.0.0.1:6380"
@@ -147,10 +311,121 @@ jobs:
           RECOVERY_AUTHORITY_S3_DISPOSABLE: "YES"
           RECOVERY_AUTHORITY_S3_ACCESS_KEY: "minioadmin"
           RECOVERY_AUTHORITY_S3_SECRET_KEY: "minioadmin"
-        run: pnpm test:unit
+        run: pnpm exec vitest run --no-file-parallelism --config vitest.unit.config.ts --shard=${{ matrix.shard }}/2
 
-      - name: Test (integration)
-        if: always() && steps.disposable_identity.outcome == 'success' && !cancelled()
+  integration-tests:
+    name: Integration tests (shard ${{ matrix.shard }}/2)
+    if: ${{ needs.changes.outputs.run_integration == 'true' }}
+    needs: [changes, lms-fixtures]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+
+      # Subprocess-based tests resolve @vibress/plugin-sdk through its
+      # package entry point (dist), which the old serial job built during
+      # typecheck. Build it explicitly in this isolated job.
+      - name: Build plugin SDK for subprocess-based tests
+        run: pnpm --filter @vibress/plugin-sdk build
+
+      - name: Checkout pinned LMS repository
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: AbdullahZaher/vibress-lms
+          ref: ${{ env.PINNED_LMS_COMMIT }}
+          path: .lms-source
+
+      - name: Download pinned LMS fixture artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: lms-fixtures-${{ github.run_id }}-*
+          path: .lms-source/dist
+          merge-multiple: true
+
+      # The provider rebuilds when checkout mtimes exceed artifact mtimes.
+      # Refreshing downloaded artifacts keeps the prebuilt fixtures in use.
+      - name: Refresh LMS fixture artifact timestamps
+        run: find .lms-source/dist -type f -exec touch {} +
+
+      - name: Start infrastructure
+        id: start_test_infrastructure
+        run: docker compose -f compose.dev.yml up -d --wait
+
+      - name: Verify disposable CI services before test connections
+        id: disposable_identity
+        if: steps.start_test_infrastructure.outcome == 'success'
+        env:
+          DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+        run: |
+          set -euo pipefail
+          test "$DATABASE_URL" = "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+          PG_CONTAINER="$(docker compose -f compose.dev.yml ps -q postgres)"
+          REDIS_CONTAINER="$(docker compose -f compose.dev.yml ps -q redis)"
+          MINIO_CONTAINER="$(docker compose -f compose.dev.yml ps -q minio)"
+          for entry in "postgres:$PG_CONTAINER" "redis:$REDIS_CONTAINER" "minio:$MINIO_CONTAINER"; do
+            service="${entry%%:*}"
+            container="${entry#*:}"
+            test -n "$container"
+            test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$container")" = "$service"
+            test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$container")" = "$GITHUB_WORKSPACE"
+          done
+          test "$(docker inspect -f '{{.Config.Image}}' "$PG_CONTAINER")" = postgres:16-alpine
+          test "$(docker port "$PG_CONTAINER" 5432/tcp)" = 127.0.0.1:5433
+          test "$(docker port "$REDIS_CONTAINER" 6379/tcp)" = 127.0.0.1:6380
+          test "$(docker port "$MINIO_CONTAINER" 9000/tcp)" = 127.0.0.1:9000
+          PG_IDENTITY="$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -At -F: -c 'SELECT current_database(),current_user,(SELECT rolsuper::text FROM pg_roles WHERE rolname=current_user),current_setting($$server_version_num$$)')"
+          test "${PG_IDENTITY%%:*}" = vibress
+          test "$(printf '%s' "$PG_IDENTITY" | cut -d: -f2-3)" = vibress:true
+          PG_VERSION="${PG_IDENTITY##*:}"
+          test "$PG_VERSION" -ge 160016 && test "$PG_VERSION" -lt 170000
+          test "$(docker exec "$REDIS_CONTAINER" redis-cli ping)" = PONG
+          curl -fsS http://127.0.0.1:9000/minio/health/ready >/dev/null
+
+      - name: Initialize disposable integration S3 buckets
+        if: steps.disposable_identity.outcome == 'success'
+        run: |
+          MINIO_CONTAINER="$(docker compose -f compose.dev.yml ps -q minio)"
+          docker exec "$MINIO_CONTAINER" sh -ec '
+            mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+            mc mb local/vibress-test-bucket --ignore-existing
+            mc mb local/vibress-test-bucket-a --ignore-existing
+            mc mb local/vibress-test-bucket-b --ignore-existing
+          '
+
+      - name: Generate disposable test encryption key
+        id: disposable_test_key
+        run: |
+          key="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          printf 'value=%s\n' "$key" >> "$GITHUB_OUTPUT"
+
+      - name: Test (integration) shard ${{ matrix.shard }}/2
+        if: steps.disposable_identity.outcome == 'success'
+        # Each shard runs on its own runner with its own disposable services.
+        # File parallelism remains disabled inside the shard process.
         env:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
           REDIS_URL: "redis://127.0.0.1:6380"
@@ -164,10 +439,50 @@ jobs:
           VIBRESS_TEST_STORAGE_BUCKET_B: "vibress-test-bucket-b"
           VIBRESS_TEST_STORAGE_ACCESS_KEY: "minioadmin"
           VIBRESS_TEST_STORAGE_SECRET_KEY: "minioadmin"
-        run: pnpm test:integration
+        run: pnpm exec vitest run --no-file-parallelism tests/integration --exclude tests/integration/m05-e01-runtime.test.ts --exclude tests/integration/m05-e01-deployment-identity.test.ts --shard=${{ matrix.shard }}/2
+
+  m05-tests:
+    name: M05 runtime tests
+    if: ${{ needs.changes.outputs.run_m05 == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+
+      # M05 subprocess compositions resolve @vibress/plugin-sdk through its
+      # package entry point (dist), which the old serial job built during
+      # typecheck. Build it explicitly in this isolated job.
+      - name: Build plugin SDK for subprocess-based tests
+        run: pnpm --filter @vibress/plugin-sdk build
+
+      - name: Generate disposable test encryption key
+        id: disposable_test_key
+        run: |
+          key="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          printf 'value=%s\n' "$key" >> "$GITHUB_OUTPUT"
 
       - name: Test M05-E01/E02 on isolated PostgreSQL and Redis
-        if: always() && !cancelled()
         env:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:56381/m05_e01_disposable"
           REDIS_URL: "redis://127.0.0.1:56379"
@@ -225,29 +540,194 @@ jobs:
           pnpm exec vitest run --no-file-parallelism --config vitest.m05-e01.config.ts
           pnpm exec vitest run --no-file-parallelism --config vitest.m05-e02.config.ts
 
+  migration-replay:
+    name: Locale migration replay
+    if: ${{ needs.changes.outputs.run_migration_replay == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+
+      - name: Start disposable PostgreSQL
+        run: docker compose -f compose.dev.yml up -d --wait postgres
+
+      - name: Verify disposable PostgreSQL 16 fixture
+        env:
+          DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+        run: |
+          set -euo pipefail
+          test "$DATABASE_URL" = "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+          PG_CONTAINER="$(docker compose -f compose.dev.yml ps -q postgres)"
+          test -n "$PG_CONTAINER"
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$PG_CONTAINER")" = postgres
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$PG_CONTAINER")" = "$GITHUB_WORKSPACE"
+          test "$(docker port "$PG_CONTAINER" 5432/tcp)" = 127.0.0.1:5433
+          identity="$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -At -F: -c 'SELECT current_database(),current_user,(SELECT rolsuper::text FROM pg_roles WHERE rolname=current_user)')"
+          test "${identity%%:*}" = vibress
+          test "$(printf '%s' "$identity" | cut -d: -f2-3)" = vibress:true
+          version=$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -Atqc "SHOW server_version_num")
+          test "$version" -ge 160016 && test "$version" -lt 170000
+
+      - name: Apply migrations and seed
+        env:
+          DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
+        run: |
+          pnpm --filter @vibress/database run db:migrate
+          pnpm --filter @vibress/database run db:seed
+
       - name: Verify locale migration 0038 replay invariants
-        if: always() && !cancelled()
+        env:
+          DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
         run: pnpm exec tsx packages/database/scripts/verify-migration-0038.ts
 
+  package-build:
+    name: Build candidate packages
+    if: ${{ needs.changes.outputs.run_package_build == 'true' }}
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NX_DAEMON: "false"
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+
+      - name: Restore Nx cache
+        id: nx-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-node24-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', 'nx.json', 'tsconfig.base.json', 'eslint.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-nx-node24-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', 'nx.json', 'tsconfig.base.json', 'eslint.config.mjs') }}-
+
+      - name: Install dependencies
+        run: |
+          git rev-parse HEAD HEAD^{tree}
+          test "$(node -v)" = v24.22.3
+          test "$(pnpm -v)" = 11.22.0
+          pnpm install --frozen-lockfile
+
       - name: Build
-        if: always() && !cancelled()
-        run: pnpm build
+        env:
+          CI_MODE: ${{ needs.changes.outputs.mode }}
+          CI_BASE_SHA: ${{ needs.changes.outputs.base_sha }}
+          CI_HEAD_SHA: ${{ needs.changes.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$CI_MODE" = "scoped" ]; then
+            test -n "$CI_BASE_SHA"
+            test -n "$CI_HEAD_SHA"
+            pnpm exec nx affected --target=build --base="$CI_BASE_SHA" --head="$CI_HEAD_SHA"
+          else
+            pnpm exec nx run-many --target=build --all
+          fi
 
       - name: Verify clean Git tree
-        if: always() && !cancelled()
         run: pnpm verify:clean-tree
 
-      - name: Enforce production dependency audit
-        if: always()
-        run: test "${{ steps.production_audit.outcome }}" = "success"
+      - name: Save Nx cache
+        if: ${{ steps.nx-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .nx/cache
+          key: ${{ runner.os }}-nx-node24-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml', 'nx.json', 'tsconfig.base.json', 'eslint.config.mjs') }}-${{ github.sha }}
 
-  container-scan:
+  build:
     if: always() && !cancelled()
+    needs:
+      [
+        changes,
+        static-validation,
+        docs-validation,
+        unit-tests,
+        integration-tests,
+        m05-tests,
+        migration-replay,
+        lms-fixtures,
+        package-build,
+      ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify required build prerequisites
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          STATIC_SELECTED: ${{ needs.changes.outputs.run_static }}
+          STATIC_RESULT: ${{ needs.static-validation.result }}
+          DOCS_SELECTED: ${{ needs.changes.outputs.run_docs }}
+          DOCS_RESULT: ${{ needs.docs-validation.result }}
+          UNIT_SELECTED: ${{ needs.changes.outputs.run_unit }}
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+          INTEGRATION_SELECTED: ${{ needs.changes.outputs.run_integration }}
+          INTEGRATION_RESULT: ${{ needs.integration-tests.result }}
+          M05_SELECTED: ${{ needs.changes.outputs.run_m05 }}
+          M05_RESULT: ${{ needs.m05-tests.result }}
+          MIGRATION_SELECTED: ${{ needs.changes.outputs.run_migration_replay }}
+          MIGRATION_RESULT: ${{ needs.migration-replay.result }}
+          LMS_SELECTED: ${{ needs.changes.outputs.run_lms_fixtures }}
+          LMS_RESULT: ${{ needs.lms-fixtures.result }}
+          PACKAGE_SELECTED: ${{ needs.changes.outputs.run_package_build }}
+          PACKAGE_RESULT: ${{ needs.package-build.result }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            static-validation="$STATIC_SELECTED:$STATIC_RESULT" \
+            docs-validation="$DOCS_SELECTED:$DOCS_RESULT" \
+            unit-tests="$UNIT_SELECTED:$UNIT_RESULT" \
+            integration-tests="$INTEGRATION_SELECTED:$INTEGRATION_RESULT" \
+            m05-tests="$M05_SELECTED:$M05_RESULT" \
+            migration-replay="$MIGRATION_SELECTED:$MIGRATION_RESULT" \
+            lms-fixtures="$LMS_SELECTED:$LMS_RESULT" \
+            package-build="$PACKAGE_SELECTED:$PACKAGE_RESULT"
+
+  container-work:
+    name: Container image scan and smoke
+    if: ${{ needs.changes.outputs.run_container == 'true' }}
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    needs: build
-    # Image vulnerability gates must run BEFORE merging, on the exact PR head.
-    # Continue to run on main pushes to validate the released runtime images.
+    # Image vulnerability gates run on the exact candidate source in parallel
+    # with the other validation jobs; they do not depend on the build wrapper.
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -267,8 +747,8 @@ jobs:
           load: true
           build-args: |
             GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=vibress-api
+          cache-to: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'type=gha,mode=max,scope=vibress-api' || '' }}
 
       - name: Build worker image
         uses: docker/build-push-action@v7
@@ -280,8 +760,8 @@ jobs:
           load: true
           build-args: |
             GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=vibress-worker
+          cache-to: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'type=gha,mode=max,scope=vibress-worker' || '' }}
 
       - name: Scan API image
         uses: aquasecurity/trivy-action@v0.36.0
@@ -443,20 +923,40 @@ jobs:
           path: artifacts/wave1-gate5-smoke.json
           if-no-files-found: warn
           retention-days: 14
-  # PR gate: gateway smoke + media streaming, image picker, and traversal checks.
-  # Main and Studio Beta PR #141: full Playwright suite including fresh-install wizard.
-  e2e:
+  container-scan:
+    if: always() && !cancelled()
+    needs: [changes, container-work]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    needs: build
-    # An audit finding still fails build and blocks merging. Run the browser
-    # smoke gate to collect independent functional evidence in that case.
-    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && (needs.build.result == 'success' || needs.build.result == 'failure')
+    timeout-minutes: 5
 
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.number == 141 && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify required container scan
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CONTAINER_SELECTED: ${{ needs.changes.outputs.run_container }}
+          CONTAINER_RESULT: ${{ needs.container-work.result }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            container-work="$CONTAINER_SELECTED:$CONTAINER_RESULT"
+
+  # PR gate: gateway smoke + media streaming, image picker, and traversal checks.
+  # Full Playwright suite: main/readiness pushes, manual dispatch, and schedule.
+  # Pull requests (scoped or full plan) keep the curated PR suite.
+  e2e-work:
+    name: Browser E2E and fresh-install validation
+    if: ${{ needs.changes.outputs.run_e2e == 'true' }}
+    needs: [changes, lms-fixtures]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7.0.1
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -476,22 +976,53 @@ jobs:
           test "$(pnpm -v)" = 11.22.0
           pnpm install --frozen-lockfile
 
+      - name: Restore Next.js cache
+        id: next-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: ${{ runner.os }}-next-node24-${{ hashFiles('pnpm-lock.yaml', 'apps/web/package.json', 'apps/web/next.config.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-next-node24-${{ hashFiles('pnpm-lock.yaml', 'apps/web/package.json', 'apps/web/next.config.mjs') }}-
+
+      - name: Restore Playwright Chromium cache
+        id: playwright-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-node24-${{ hashFiles('pnpm-lock.yaml') }}-chromium-e2e
+          restore-keys: |
+            ${{ runner.os }}-playwright-node24-${{ hashFiles('pnpm-lock.yaml') }}-
+
       - name: Build plugin SDK for clean-checkout E2E servers
         run: pnpm --filter @vibress/plugin-sdk build
 
-      # The PR browser acceptance suite builds the exact signed LMS source candidate.
-      # This is separate from the build job because GitHub runners do not share checkouts.
-      - name: Checkout pinned LMS candidate for Native Admin UI PR acceptance
-        if: github.event_name == 'pull_request'
+      # The browser acceptance suite uses the exact signed LMS source candidate
+      # and the fixture artifacts built once by the lms-fixtures job.
+      - name: Checkout pinned LMS candidate for Native Admin UI acceptance
         uses: actions/checkout@v7.0.1
         with:
           repository: AbdullahZaher/vibress-lms
-          ref: 4ae44d903b723e4411ab2a090e19e99ff87a0923
+          ref: ${{ env.PINNED_LMS_COMMIT }}
           path: .lms-source
 
+      - name: Download pinned LMS fixture artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: lms-fixtures-${{ github.run_id }}-*
+          path: .lms-source/dist
+          merge-multiple: true
+
+      # The provider rebuilds when checkout mtimes exceed artifact mtimes.
+      # Refreshing downloaded artifacts keeps the prebuilt fixtures in use.
+      - name: Refresh LMS fixture artifact timestamps
+        run: find .lms-source/dist -type f -exec touch {} +
+
       - name: Run E2E suite (dev stack + fresh-install wizard)
+        id: e2e-run
         env:
-          FULL_STUDIO_BETA_E2E: ${{ github.event.pull_request.number == 141 }}
+          FULL_E2E: ${{ needs.changes.outputs.full_suite }}
+          THEME_CAPTURE: ${{ needs.changes.outputs.run_theme_capture }}
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
           REDIS_URL: "redis://127.0.0.1:6380"
           VIBRESS_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -560,7 +1091,7 @@ jobs:
           done
           curl -sf http://127.0.0.1:7777/ >/dev/null || { echo 'gateway -> web round-trip failed'; tail -40 /tmp/web.log; tail -40 /tmp/api.log; exit 1; }
 
-          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$FULL_STUDIO_BETA_E2E" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$FULL_E2E" = "true" ]; then
             # --- Fresh-install stack (setup wizard E2E, :8899) ---
             # No `--wait`: the one-shot migrate service exits (0) and
             # `up --wait` treats any exited container as a failure.
@@ -580,7 +1111,7 @@ jobs:
           # run its fallback pnpm dev webServer and collide with ports.
           export PLAYWRIGHT_SKIP_WEBSERVER=1
           mkdir -p artifacts/theme-studio-ci
-          if [ "$FULL_STUDIO_BETA_E2E" = "true" ]; then
+          if [ "$FULL_E2E" = "true" ]; then
             pnpm exec playwright --version
             node -e 'const { chromium } = require("@playwright/test"); (async () => { const browser = await chromium.launch(); console.log("Chromium " + browser.version()); await browser.close(); })().catch(error => { console.error(error); process.exitCode = 1; });'
             pnpm exec playwright test --list
@@ -610,8 +1141,28 @@ jobs:
             npx playwright test
           fi
 
-          # Capture reproducible Theme Studio visual evidence matrix (60 screenshots across viewports, locales, themes, editor, upload dialog)
-          THEME_STUDIO_BASE_URL="http://127.0.0.1:7777" THEME_STUDIO_ADMIN_EMAIL="owner@example.com" THEME_STUDIO_ADMIN_PASSWORD="OwnerPass123!" THEME_STUDIO_OUTPUT="artifacts/theme-studio-ci" pnpm exec tsx scripts/capture-theme-studio-qa.ts
+          # Capture reproducible Theme Studio visual evidence only for relevant
+          # UI/theme changes and full-suite validation. The capture script still
+          # asserts the complete screenshot matrix when it runs.
+          if [ "$THEME_CAPTURE" = "true" ]; then
+            THEME_STUDIO_BASE_URL="http://127.0.0.1:7777" THEME_STUDIO_ADMIN_EMAIL="owner@example.com" THEME_STUDIO_ADMIN_PASSWORD="OwnerPass123!" THEME_STUDIO_OUTPUT="artifacts/theme-studio-ci" pnpm exec tsx scripts/capture-theme-studio-qa.ts
+          fi
+
+      - name: Save Next.js cache
+        # Only a passed E2E run proves the web build completed successfully;
+        # failed runs do not persist a partial Next.js cache.
+        if: ${{ steps.e2e-run.outcome == 'success' && steps.next-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: ${{ runner.os }}-next-node24-${{ hashFiles('pnpm-lock.yaml', 'apps/web/package.json', 'apps/web/next.config.mjs') }}-${{ github.sha }}
+
+      - name: Save Playwright Chromium cache
+        if: ${{ always() && steps.playwright-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-node24-${{ hashFiles('pnpm-lock.yaml') }}-chromium-e2e
 
       - name: Upload Playwright failure artifacts
         if: failure()
@@ -645,14 +1196,36 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  e2e:
+    if: always() && !cancelled()
+    needs: [changes, e2e-work]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify required browser E2E
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          E2E_SELECTED: ${{ needs.changes.outputs.run_e2e }}
+          E2E_RESULT: ${{ needs.e2e-work.result }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            e2e-work="$E2E_SELECTED:$E2E_RESULT"
 
   # Mandatory Wave 1 reference CRM browser acceptance, independent from
   # the legacy CMS browser smoke suite. Uses a disposable PostgreSQL fixture.
-  platform-reference-e2e:
-    if: always() && !cancelled()
+  platform-reference-work:
+    name: Platform Reference browser E2E
+    if: ${{ needs.changes.outputs.run_platform == 'true' }}
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: build
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@v7.0.1
@@ -700,6 +1273,15 @@ jobs:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
         run: pnpm db:migrate
 
+      - name: Restore Playwright Chromium cache
+        id: playwright-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-node24-${{ hashFiles('pnpm-lock.yaml') }}-chromium-platform
+          restore-keys: |
+            ${{ runner.os }}-playwright-node24-${{ hashFiles('pnpm-lock.yaml') }}-
+
       - name: Install Chromium
         run: pnpm exec playwright install chromium --with-deps
 
@@ -708,6 +1290,35 @@ jobs:
           DATABASE_URL: "postgresql://vibress:vibress@127.0.0.1:5433/vibress"
         run: pnpm test:e2e:platform-reference
 
+      - name: Save Playwright Chromium cache
+        if: ${{ always() && steps.playwright-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-node24-${{ hashFiles('pnpm-lock.yaml') }}-chromium-platform
+
       - name: Tear down disposable database
         if: always()
         run: docker compose -f compose.dev.yml down --volumes
+
+  platform-reference-e2e:
+    if: always() && !cancelled()
+    needs: [changes, platform-reference-work]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify required Platform Reference E2E
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          PLATFORM_SELECTED: ${{ needs.changes.outputs.run_platform }}
+          PLATFORM_RESULT: ${{ needs.platform-reference-work.result }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            platform-reference-work="$PLATFORM_SELECTED:$PLATFORM_RESULT"
