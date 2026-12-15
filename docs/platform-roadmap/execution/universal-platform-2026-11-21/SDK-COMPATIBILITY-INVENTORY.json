@@ -3,7 +3,7 @@
   "policyStatus": "UNCHANGED_PENDING_AUTHORIZED_OWNER_APPROVAL",
   "packagesPublished": false,
   "observed": {
-    "hostVersion": "1.2.0-rc.2",
+    "hostVersion": "0.2.0",
     "node": ">=24.22.3 <25",
     "pnpmEngine": ">=11.17.0",
     "packageManager": "pnpm@11.22.0",
@@ -13,7 +13,7 @@
     "pluginSdkPrivate": false,
     "schemaEngineVersion": "1.2.0",
     "schemaEnginePrivate": true,
-    "composeVersionFallback": "${VIBRESS_VERSION:-1.2.0}",
+    "composeVersionFallback": "${VIBRESS_VERSION:-0.2.0}",
     "migrationJournalEntries": 79,
     "latestMigrationTag": "0081_tenant_offboarding_journal",
     "supportMatrixDocumented": true,

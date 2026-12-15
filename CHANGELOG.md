@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.0] - Unreleased (Early-Development Version Reset — PUBLICATION FROZEN)
+
+### Summary
+Vibress Core development version has been reset from legacy pre-release `1.2.0-rc.2` to `0.2.0` to accurately reflect **early-development software** rather than a mature `1.x` production release. Publication remains frozen (`RELEASE_PUBLICATION_FROZEN`); no `v0.2.0` Git tag, GitHub Release, npm publish, or GHCR image push is authorized by this reset.
+
+### SemVer Transition & Downgrade / Migration Protections (`1.2.0-rc.2` → `0.2.0`)
+- **Explicit SemVer Ordering Reset**: Under strict SemVer precedence, `0.2.0 < 1.2.0-rc.2`. Operators, automation, and installers MUST treat `0.2.0` as the active successor development line and MUST NOT auto-select legacy `1.x` / `1.2.0-rc.*` pre-release tags or attempt automatic downgrades.
+- **Forward-Only Database Migrations**: Released PostgreSQL migrations `0000`–`0081` (with `0061` unchanged) remain strictly forward-only and immutable. Never run destructive schema rollbacks when moving from a `1.2.0-rc.*` development environment to `0.2.0`.
+- **Independent Subsystem Versioning**: `@vibress/plugin-sdk`, `packages/studio-*`, `@vibress/platform-kernel`, themes, and plugins remain independently versioned and are not forcibly synchronized to `0.2.0`.
+
+### Changed
+- **Core Package & Runtime Version Defaults**: Updated root `package.json`, Core apps (`apps/{api,admin,web,worker,portal}/package.json`), `@vibress/config` default `VIBRESS_VERSION`, API health/OpenAPI/What's New fallbacks, `.github/whats-new.json`, `compose.prod.yml` fallback, `docker/{api,worker}.Dockerfile`, `.env.example`, `infrastructure/env.prod.example`, and `scripts/install.sh` default to `0.2.0`.
+- **Preserved Contracts & Historical Artifacts**: Preserved API path versions (`/v1/`), `compose.dist.yml` fail-closed `${VIBRESS_VERSION:?...}` requirement, historical `v1.1.0` upgrade verification scripts, and all prior `CHANGELOG.md` entries verbatim.
+
+---
+
 ## [1.2.0-rc.2] - Unreleased Candidate (RELEASE_PUBLICATION_FROZEN)
 
 ### Summary
