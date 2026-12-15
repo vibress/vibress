@@ -17,6 +17,7 @@
     "@vibress/api-contracts": "workspace:*",
     "@vibress/i18n": "workspace:*",
     "@vibress/theme-core": "workspace:*",
+    "@vibress/utils": "workspace:*",
     "@vibress/studio-cards": "workspace:*",
     "@vibress/studio-core": "workspace:*",
     "@vibress/studio-html": "workspace:*",

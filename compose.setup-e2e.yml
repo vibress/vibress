@@ -94,6 +94,19 @@ services:
       timeout: 3s
       retries: 10
 
+  portal:
+    build:
+      context: .
+      dockerfile: docker/spa.Dockerfile
+      args:
+        APP: portal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/portal/"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
   web:
     build:
       context: .
@@ -122,6 +135,7 @@ services:
     depends_on:
       - api
       - admin
+      - portal
       - web
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
