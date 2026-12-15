@@ -50,4 +50,4 @@ This decision **extends**, not silently deletes or rewrites, existing trusted-on
 
 ## Validation of this ADR
 
-Reviewed current source and draft contracts, including SDK/core ABI, host loader, Member middleware, global plugin schema and theme routes. **No code, database migration, tests, builds, CI, security audit or operational rehearsal executed by this documentation change.** See the [RFC approval record](../08-plugins/EXTENSION_RFC_APPROVAL.md) for status and decision traceability.
+Reviewed current source and draft contracts, including SDK/core ABI, host loader, Member middleware, global plugin schema and theme routes. **No code, database migration, tests, builds, CI, security audit or operational rehearsal executed by this documentation change.**

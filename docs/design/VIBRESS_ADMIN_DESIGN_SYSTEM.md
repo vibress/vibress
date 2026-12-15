@@ -585,7 +585,7 @@ The top **Select** button followed the desired minimal, modern design; however, 
 
 ## Theme Studio — Design Contract (2026-11-02)
 
-See [Theme Studio Roadmap](./VIBRESS_THEME_STUDIO_ROADMAP_2026-11-02.md). This extends, not replaces, the shared Admin design system.
+See the Theme Studio design rules below. This extends, not replaces, the shared Admin design system.
 
 - **One navigation system:** preserve the sole Admin sidebar and Settings categories. Theme Studio is a focused full-width management surface, not nested navigation.
 - **Always reveal publication state:** Settings → Site → Themes must communicate the server-confirmed published theme (name/version) and report loading/failure without assuming a default.

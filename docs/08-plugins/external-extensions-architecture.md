@@ -89,7 +89,7 @@ A trusted in-process JS module has effective process privileges even if its SDK 
 
 ## 8. Implementation-blocking specifications
 
-The typed storage and shared runtime-schema direction is [accepted by the ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md) but not implemented. Sensitive implementation remains blocked until [SDK ABI and legacy adapter](external-extensions-sdk-compatibility.md), [principal publication binding, typed data and legacy migration](external-extensions-identity-data.md) and [immutable release integrity, Admin/Next.js assets and worker lifecycle](external-extensions-package-and-ui.md) have explicit decisions, test fixtures and owners. `packages/theme-core/src/route-contract.ts` does not register extension pages today. `PluginsService.deactivatePlugin` does not call `deactivate()`, and `executeHook` does not forward the actual event name correctly; those are functional blockers for credible lifecycle documentation.
+The typed storage and shared runtime-schema direction is [accepted by the ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md) but not implemented. Sensitive implementation remains blocked until [SDK ABI and legacy adapter](external-extensions-sdk-compatibility.md), principal publication binding, typed data and legacy migration, and immutable release integrity, Admin/Next.js assets and worker lifecycle have explicit decisions, test fixtures and owners. `packages/theme-core/src/route-contract.ts` does not register extension pages today. `PluginsService.deactivatePlugin` does not call `deactivate()`, and `executeHook` does not forward the actual event name correctly; those are functional blockers for credible lifecycle documentation.
 
 ## 9. Adopted architecture choices requiring concrete implementation and contract freeze
 
@@ -107,4 +107,4 @@ The typed storage and shared runtime-schema direction is [accepted by the ADR](.
 
 Pass the pilot without editing private core files for the **individual LMS module**, including: two publications with no cross-read/write; authenticated/unauthorized/missing/disabled paths; fresh deployment and upgrade with existing data; rollback decision tested; Arabic+English locale and RTL keyboard navigation; theme fallback; worker crash and retry recovery; ability to reinstall after disable with content intact.
 
-Related docs: [contracts](external-extensions-contracts.md), [security/operations](external-extensions-security-operations.md), [execution plan](external-extensions-roadmap.md), [existing ADR](../14-decisions/plugin-trust-model.md).
+Related docs: [contracts](external-extensions-contracts.md), [existing ADR](../14-decisions/plugin-trust-model.md).

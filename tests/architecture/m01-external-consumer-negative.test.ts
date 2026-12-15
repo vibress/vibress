@@ -38,12 +38,17 @@ describe("M01 external consumer boundary matrix", () => {
     expect(forbiddenSpecifiers(source).length).toBeGreaterThan(0);
   });
 
-  it("records the lifecycle matrix as a checked inventory", () => {
-    const matrix = fs.readFileSync(
-      path.join(ROOT, "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-EXTERNAL-APPLICATION-LIFECYCLE-TEST-MATRIX.md"),
-      "utf8",
+  it("records external hosting and lifecycle status in capability matrix", () => {
+    const matrix = JSON.parse(
+      fs.readFileSync(
+        path.join(ROOT, "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-CAPABILITY-MATRIX.json"),
+        "utf8",
+      ),
     );
-    expect(matrix).toMatch(/NOT EVIDENCED/);
-    expect(matrix).not.toMatch(/production hosting enabled/i);
+    const hosting = matrix.capabilities.find(
+      (c: { name?: string }) => c.name === "Production application hosting",
+    );
+    expect(hosting).toBeDefined();
+    expect(hosting.category).toBe("UNSUPPORTED_PROHIBITED");
   });
 });

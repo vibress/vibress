@@ -19,7 +19,7 @@ const DIMENSIONS = [
   ["delayed-jobs", "tests/integration/worker-scheduling.test.ts", "Delayed job references"],
   ["transactional-outbox", "tests/integration/outbox.test.ts", "Outbox persistence and replay"],
   ["urls-localized-content", "tests/integration/multilingual-production-verification.test.ts", "Existing URLs and localized content"],
-  ["migration-restore-invariants", "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-BACKFILL-PITR-DRILL-REPORT.md", "Migration/restore evidence"],
+  ["migration-restore-invariants", "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-A-RECOVERY-AUTHORITY-TEST-LOG.txt", "Migration/restore evidence"],
   ["kernel-identity-boundary", "packages/tenancy/src/scope.ts", "pub_default is rejected as application/tenant identity"],
 ];
 

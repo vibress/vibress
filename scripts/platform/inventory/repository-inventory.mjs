@@ -508,7 +508,6 @@ export function writeInventory(root, inventory) {
   const file = path.join(root, INVENTORY_RELATIVE_PATH);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(inventory, null, 2)}\n`, "utf8");
-  fs.writeFileSync(path.join(root, INVENTORY_MARKDOWN_PATH), renderMarkdown(inventory), "utf8");
 }
 
 export function readCommittedInventory(root) {

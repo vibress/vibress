@@ -7,7 +7,6 @@ on:
       - "packages/queue/src/**"
       - "apps/worker/src/**"
       - "apps/api/src/**"
-      - "docs/platform-roadmap/execution/W1-T06-RESOURCE-ISOLATION-VERIFICATION.md"
       - ".github/workflows/w1t06-resource-isolation.yml"
   workflow_dispatch:
 
