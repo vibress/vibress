@@ -7,7 +7,7 @@ WORKDIR /repo
 
 # ---- Dependencies + build ----
 FROM base AS builder
-ARG VIBRESS_VERSION=1.2.0
+ARG VIBRESS_VERSION=0.2.0
 ARG GIT_SHA=HEAD
 ARG BUILD_DATE=""
 
@@ -25,7 +25,7 @@ RUN mkdir -p /repo/runtime_node_modules && \
 
 # ---- Runtime: non-root, minimal immutable runtime, hardened container ----
 FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
-ARG VIBRESS_VERSION=1.2.0
+ARG VIBRESS_VERSION=0.2.0
 ARG GIT_SHA=HEAD
 ARG BUILD_DATE=""
 

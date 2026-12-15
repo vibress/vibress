@@ -7,7 +7,7 @@
       "description": "Edit and build content together in real time.",
       "icon": "sparkles",
       "publishedAt": "2026-09-13T00:00:00Z",
-      "minVersion": "1.0.0"
+      "minVersion": "0.2.0"
     }
   ]
 }
