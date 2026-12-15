@@ -4,7 +4,7 @@ This guide describes how to build, translate, and package Vibress plugins with f
 
 ---
 
-> **Policy update (accepted; implementation pending):** [Publication Language Policy](../14-decisions/publication-language-policy.md) supersedes all example fallbacks that presume `en` or `ar` is always enabled. A plugin must receive the **host-validated publication locale context** through a documented contract, rather than selecting a language from an untrusted header or accessing publication tables. Locale-context API rollout is tracked in [T1/T5](LOCALIZATION_POLICY_IMPLEMENTATION_PLAN.md).
+> **Policy update (accepted; implementation pending):** [Publication Language Policy](../14-decisions/publication-language-policy.md) supersedes all example fallbacks that presume `en` or `ar` is always enabled. A plugin must receive the **host-validated publication locale context** through a documented contract, rather than selecting a language from an untrusted header or accessing publication tables. Locale-context API rollout is tracked under T1/T5 of the policy.
 
 ## 1. Using the `@vibress/i18n` SDK
 

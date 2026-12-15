@@ -5,7 +5,7 @@ set -Eeuo pipefail
 # Vibress Genuine v1.1.0 -> v1.2.0 Upgrade Compatibility & Data Integrity Drill
 # ==============================================================================
 # Certifies:
-# Phase 1: Provision authentic, immutable v1.1.0 release schema from git tag v1.1.0
+# Phase 1: Provision authentic, immutable historical v1.1.0 release schema
 #          (verifying commit identity 002334fc81299ee3588c23d731a79687342a7413,
 #          running exactly migrations 0000 to 0026 into an isolated PostgreSQL cluster).
 # Phase 2: Seed realistic customer fixtures across all core domains matching v1.1.0:
@@ -43,8 +43,8 @@ DRILL_PORT="8789"
 DRILL_DB="vibress_v110_upgrade"
 DRILL_PG_PORT="55432"
 BACKUP_DIR="./backups"
-V110_TAG="v1.1.0"
-EXPECTED_V110_COMMIT="002334fc81299ee3588c23d731a79687342a7413"
+V110_COMMIT="002334fc81299ee3588c23d731a79687342a7413"
+EXPECTED_V110_MIGRATIONS_TREE="ba416d6903714498880233ea1a5c56413f1887f7"
 
 V110_MIGRATIONS_DIR="$(mktemp -d /tmp/vibress-v110-mig.XXXXXX)"
 COMPOSE_CMD=(docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
@@ -69,24 +69,25 @@ echo "==========================================================================
 # --- Phase 1: Provision Genuine v1.1.0 Release Source & Database ---
 echo -e "\n[Phase 1/6] Verifying immutable v1.1.0 release source and provisioning isolated stack..."
 
-ACTUAL_V110_COMMIT=$(git rev-parse "${V110_TAG}^{commit}" 2>/dev/null || true)
-if [ -z "${ACTUAL_V110_COMMIT}" ]; then
-  echo "Error: Git tag '${V110_TAG}' not found in repository!" >&2
+if ! git cat-file -e "${V110_COMMIT}^{commit}" 2>/dev/null; then
+  echo "Error: Historical v1.1.0 commit '${V110_COMMIT}' not found in repository (shallow clone?)!" >&2
   exit 1
 fi
-echo "Verified v1.1.0 release tag: ${V110_TAG} (${ACTUAL_V110_COMMIT})"
-if [ "${ACTUAL_V110_COMMIT}" != "${EXPECTED_V110_COMMIT}" ]; then
-  echo "Warning: v1.1.0 tag points to ${ACTUAL_V110_COMMIT}, expected baseline ${EXPECTED_V110_COMMIT}"
+ACTUAL_V110_MIGRATIONS_TREE=$(git rev-parse "${V110_COMMIT}:packages/database/migrations" 2>/dev/null || true)
+if [ "${ACTUAL_V110_MIGRATIONS_TREE}" != "${EXPECTED_V110_MIGRATIONS_TREE}" ]; then
+  echo "Error: Historical migrations tree mismatch for ${V110_COMMIT}: got '${ACTUAL_V110_MIGRATIONS_TREE}', expected '${EXPECTED_V110_MIGRATIONS_TREE}'" >&2
+  exit 1
 fi
+echo "Verified historical v1.1.0 commit: ${V110_COMMIT} (migrations tree ${ACTUAL_V110_MIGRATIONS_TREE})"
 V120_COMMIT=$(git rev-parse HEAD)
 echo "Current v1.2.0 target commit: ${V120_COMMIT}"
 
-# Extract authentic migrations from git tag v1.1.0
-git archive "${V110_TAG}" packages/database/migrations | tar -x -C "${V110_MIGRATIONS_DIR}"
+# Extract authentic migrations from historical commit ${V110_COMMIT}
+git archive "${V110_COMMIT}" packages/database/migrations | tar -x -C "${V110_MIGRATIONS_DIR}"
 V110_MIG_COUNT=$(find "${V110_MIGRATIONS_DIR}/packages/database/migrations" -maxdepth 1 -name "*.sql" | wc -l | tr -d ' ')
-echo "Extracted ${V110_MIG_COUNT} authentic migrations from ${V110_TAG} (expected 27: 0000..0026)."
+echo "Extracted ${V110_MIG_COUNT} authentic migrations from ${V110_COMMIT} (expected 27: 0000..0026)."
 if [ "${V110_MIG_COUNT}" -ne 27 ]; then
-  echo "Error: Unexpected migration count in ${V110_TAG} archive: ${V110_MIG_COUNT}" >&2
+  echo "Error: Unexpected migration count in ${V110_COMMIT} archive: ${V110_MIG_COUNT}" >&2
   exit 1
 fi
 

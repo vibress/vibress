@@ -20,9 +20,9 @@ The three generated theme `.zip` binaries (`content/vibress-theme-starter.zip`, 
 
 Raw-file consumers (`raw.githubusercontent.com/vibress/vibress/main/...`) must migrate to the verified GitHub Release assets (with companion SHA-256 checksums):
 
-| Retired Core Raw Path | Authoritative Release Asset URL | Verified SHA-256 |
+| Retired Core Raw Path | Authoritative Source / Release Asset | Verified SHA-256 |
 | :--- | :--- | :--- |
-| `content/vibress-theme-starter.zip` | `https://github.com/vibress/vibress/releases/download/v1.1.0/vibress-theme-starter.zip` (or build locally via `node scripts/pack-starter-theme.js --output <path>`) | `077339c4d522accb81ff780b98b37879c5a3c6d87972bf8bf3300c856c4eed5c` |
+| `content/vibress-theme-starter.zip` | Build locally from `content/theme-starter/` via `node scripts/pack-starter-theme.js --output <path>`, or use `VIBRESS_THEME_DESIGNER_PACKAGE/starter-theme/` in `vibress/themes` | `077339c4d522accb81ff780b98b37879c5a3c6d87972bf8bf3300c856c4eed5c` |
 | `content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip` | `https://github.com/vibress/themes/releases/download/v1.1.0/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip` | `80f535ef2298875520172c8ba6de0b5654fd70bfd75f97fa307cbddaa535b043` |
 | `VIBRESS_THEME_DESIGNER_PACKAGE.zip` | `https://github.com/vibress/themes/releases/download/v1.1.0/VIBRESS_THEME_DESIGNER_PACKAGE.zip` | `237766c4530b2ef20af7143853a32085d4de4bf69464fdf2ea5d7c609615b626` |
 
@@ -45,6 +45,13 @@ Companion `vibress/themes` `v1.1.0` checksum manifest: `https://github.com/vibre
 ## Historical reports
 
 The twelve former root-level Markdown reports are preserved in Git history (`ff608cdc`). Keep historical SHAs and conclusions intact. The [docs manifest](../manifest.json) carries its original curated count, not a live total; this is explicitly annotated to prevent mistaken deletion of later documentation.
+
+## Documentation anti-bloat rules
+
+- Never commit temporary agent plans, progress reports, prompts, or task summaries (`task_plan.md`, `findings.md`, `progress.md`, `*_MASTER_PROMPT.md`).
+- Keep execution reports in PR descriptions, issues, or external evidence archives.
+- Maintain one authoritative document per responsibility; update existing docs instead of creating replacement files.
+- Keep permanent engineering evidence where genuinely required.
 
 ## Change gate
 

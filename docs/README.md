@@ -15,7 +15,6 @@ The system is designed as a **TypeScript modular monolith** with strong domain b
 ## Canonical publication language policy (accepted; implementation pending)
 
 - **Authoritative product/architecture decision:** [Single language by default; publication-scoped localization](14-decisions/publication-language-policy.md).
-- **Engineering rollout:** [Localization Policy Implementation Plan](development/LOCALIZATION_POLICY_IMPLEMENTATION_PLAN.md) (T1–T6, compatibility and release gates).
 - **Owner documentation:** [Language Configuration Guide](https://github.com/vibress/docs/blob/main/guides/administration/LANGUAGE_CONFIGURATION_GUIDE.md) · [الدليل العربي لإعداد اللغات](https://github.com/vibress/docs/blob/main/guides/administration/LANGUAGE_CONFIGURATION_GUIDE.ar.md).
 - **Translation workflow:** [Staff Handbook](https://github.com/vibress/docs/blob/main/guides/administration/TRANSLATION_WORKFLOW_GUIDE.md).
 
@@ -114,7 +113,6 @@ vibress-ecosystem/
 - `10-api/` — API conventions and contracts
 - `11-testing/` — test strategy
 - `12-infrastructure/` — development and production deployment
-- `13-roadmap/` — recommended implementation phases
 
 This documentation defines **Architecture v1** for Vibress.
 

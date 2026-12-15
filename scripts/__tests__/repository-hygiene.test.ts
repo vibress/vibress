@@ -68,6 +68,18 @@ describe("repository hygiene compatibility", () => {
     }
   });
 
+  it("does not track temporary agent scratch or plan markdown files at repo root", () => {
+    const tracked = trackedFiles();
+    for (const scratchFile of ["task_plan.md", "findings.md", "progress.md"]) {
+      expect(tracked.has(scratchFile), scratchFile).toBe(false);
+    }
+    for (const filePath of tracked) {
+      if (!filePath.includes("/") && filePath.endsWith("_MASTER_PROMPT.md")) {
+        expect(tracked.has(filePath), filePath).toBe(false);
+      }
+    }
+  });
+
   it("keeps committed admin redesign screenshots unique and valid PNGs", () => {
     const directory = path.join(root, "docs/design/screenshots/redesign");
     const filenames = readdirSync(directory).filter((name) => name.endsWith(".png")).sort();
