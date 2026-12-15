@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign, verify, createHash, createPrivateKey, createPublicKey } from "node:crypto";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import * as path from "node:path";
 import { definePlugin, type PluginDefinition } from "./index.js";
 
@@ -247,6 +247,32 @@ export function cliInitApplication(
   return written;
 }
 
+function collectHandwrittenSourceFiles(targetDir: string): string[] {
+  const srcRoot = path.join(targetDir, "src");
+  if (!existsSync(srcRoot)) return [];
+  const discovered: string[] = [];
+  const walk = (dir: string): void => {
+    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && /\.(?:ts|tsx|js|mjs|cjs)$/.test(entry.name)) {
+        discovered.push(path.relative(targetDir, full).split(path.sep).join("/"));
+      }
+    }
+  };
+  walk(srcRoot);
+  // Keep deterministic canonical order with src/index.ts and src/routes.ts first if present.
+  const priority = ["src/index.ts", "src/routes.ts"];
+  const ordered = priority.filter((p) => discovered.includes(p));
+  for (const rel of discovered) {
+    if (!priority.includes(rel)) ordered.push(rel);
+  }
+  return ordered;
+}
+
 /**
  * M07-E05 — Plans and optionally applies a safe application upgrade on disk
  * while preserving developer-owned handwritten source files.
@@ -259,13 +285,16 @@ export function cliUpgradeApplication(
   if (!existsSync(manifestPath)) {
     throw new Error(`missing vibress.app.json in ${targetDir}`);
   }
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+  const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`invalid vibress.app.json in ${targetDir}`);
+  }
+  const manifest = parsed as Record<string, unknown>;
+  if (manifest.apiVersion !== undefined && typeof manifest.apiVersion !== "string") {
+    throw new Error(`invalid apiVersion in ${manifestPath}`);
+  }
   const rawApi = typeof manifest.apiVersion === "string" ? manifest.apiVersion.replace(/^\^/, "") : "1.0.0";
-  const trackedFiles = ["vibress.app.json"];
-  const srcIndex = path.join(targetDir, "src", "index.ts");
-  if (existsSync(srcIndex)) trackedFiles.push("src/index.ts");
-  const routesPath = path.join(targetDir, "src", "routes.ts");
-  if (existsSync(routesPath)) trackedFiles.push("src/routes.ts");
+  const trackedFiles = ["vibress.app.json", ...collectHandwrittenSourceFiles(targetDir)];
 
   const report = planUpgradeWithOwnership({
     fromAbi: rawApi,

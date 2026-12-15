@@ -123,7 +123,7 @@
         "typecheck"
       ],
       "sourceFileCount": 11,
-      "sourceImportCount": 44,
+      "sourceImportCount": 46,
       "dependencies": [
         "@vibress/database",
         "@vibress/platform-kernel",
@@ -2575,6 +2575,10 @@
       "httpRoutes": [
         "/crm/customers",
         "/crm/customers",
+        "/crm/customers/:id",
+        "/crm/customers/:id",
+        "/crm/customers/:id",
+        "/crm/customers/:id/archive",
         "/health"
       ]
     }

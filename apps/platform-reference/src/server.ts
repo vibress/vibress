@@ -17,6 +17,7 @@ import {
 import type { PlatformMembershipResolver } from "@vibress/database";
 import type { ReferenceTokenDirectory } from "./token-directory";
 import { IdentityDeniedError, type ProductionOidcAuthenticationAdapter } from "./production-oidc-authentication-adapter";
+import { isReferenceActionHttpErrorBody } from "./application";
 
 export interface ReferenceServerOptions {
   readonly application: ApplicationDefinition;
@@ -129,6 +130,9 @@ export async function createReferenceServer(
       requestId: request.id,
       body: request.body,
     });
+    if (result.status === 200 && isReferenceActionHttpErrorBody(result.body)) {
+      return reply.status(result.body.status).send({ error: result.body.error });
+    }
     return reply.status(result.status).send(result.body);
   });
 

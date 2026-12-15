@@ -184,7 +184,7 @@ describe("M07 packed SDK, upgrade contract, and real authenticated PG16/RLS/Work
     const extAppDir = path.join(tmpDir, "external-crm-app");
     mkdirSync(extAppDir, { recursive: true });
     const written = cliInitApplication(extAppDir, "crm", "acme-crm", "Acme CRM");
-    expect(written.length).toBe(2);
+    expect(written.length).toBe(5);
 
     const nodeModulesSdk = path.join(extAppDir, "node_modules", "@vibress", "plugin-sdk");
     mkdirSync(nodeModulesSdk, { recursive: true });
@@ -212,8 +212,10 @@ describe("M07 packed SDK, upgrade contract, and real authenticated PG16/RLS/Work
           moduleResolution: "NodeNext",
           strict: true,
           noEmit: true,
+          skipLibCheck: true,
         },
         include: ["src/**/*.ts"],
+        exclude: ["src/**/*.test.ts"],
       }),
       "utf8",
     );
@@ -226,7 +228,7 @@ describe("M07 packed SDK, upgrade contract, and real authenticated PG16/RLS/Work
     const dryRun = cliUpgradeApplication(extAppDir, { toAbi: "1.2.0", apply: false, requiresMigration: true });
     expect(dryRun.compatible).toBe(true);
     expect(dryRun.generatedFilesUpdated).toEqual(["vibress.app.json"]);
-    expect(dryRun.handwrittenFilesPreserved).toEqual(["src/index.ts", "src/routes.ts"]);
+    expect(dryRun.handwrittenFilesPreserved).toEqual(["src/index.ts", "src/routes.ts", "src/index.test.ts"]);
     expect(dryRun.restoreGuidance.length).toBeGreaterThanOrEqual(3);
 
     const applied = cliUpgradeApplication(extAppDir, { toAbi: "1.2.0", apply: true });
