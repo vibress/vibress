@@ -60,7 +60,7 @@
 | @vibress/studio-testing | declared-entry | 3 |
 | @vibress/studio-transforms | declared-entry | 1 |
 | @vibress/studio-utils | declared-entry | 7 |
-| @vibress/tenancy | typescript-source | 11 |
+| @vibress/tenancy | typescript-source | 12 |
 | @vibress/theme-core | typescript-source | 6 |
 | @vibress/themes-registry | typescript-source | 14 |
 | @vibress/utils | typescript-source | 6 |

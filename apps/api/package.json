@@ -68,6 +68,7 @@
     "@vibress/studio-renderer": "workspace:*",
     "@vibress/subscriptions": "workspace:*",
     "@vibress/tags": "workspace:*",
+    "@vibress/tenancy": "workspace:*",
     "@vibress/theme-core": "workspace:*",
     "@vibress/themes": "workspace:*",
     "@vibress/themes-registry": "workspace:*",

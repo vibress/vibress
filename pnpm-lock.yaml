@@ -371,6 +371,9 @@ importers:
       '@vibress/tags':
         specifier: workspace:*
         version: link:../../packages/domains/tags
+      '@vibress/tenancy':
+        specifier: workspace:*
+        version: link:../../packages/tenancy
       '@vibress/theme-core':
         specifier: workspace:*
         version: link:../../packages/theme-core
@@ -579,6 +582,9 @@ importers:
       '@vibress/pages':
         specifier: workspace:*
         version: link:../../packages/domains/pages
+      '@vibress/platform-kernel':
+        specifier: workspace:*
+        version: link:../../packages/platform-kernel
       '@vibress/plugins':
         specifier: workspace:*
         version: link:../../packages/domains/plugins
