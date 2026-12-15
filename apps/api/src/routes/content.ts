@@ -348,6 +348,14 @@ function extractRequestedLocale(
   return { locale: null, invalidExplicit: false };
 }
 
+  function decodeSlugParam(rawSlug: string): string {
+    try {
+      return decodeURIComponent(rawSlug).normalize("NFC");
+    } catch {
+      return rawSlug.normalize("NFC");
+    }
+  }
+
   // Published-only, host-scoped alternate URLs for SEO. The source record
   // cannot be resolved across publications or via a disabled locale slug.
   async function serveAlternates(
@@ -355,7 +363,7 @@ function extractRequestedLocale(
     req: FastifyRequest,
     reply: import("fastify").FastifyReply,
   ) {
-    const { slug } = req.params as { slug: string };
+    const slug = decodeSlugParam((req.params as { slug: string }).slug);
     const pubId = req.publicationContext!.publicationId;
     const site = await buildPublicSiteIdentity(pubId);
     const selection = extractRequestedLocale(req, site.enabledLocales);
@@ -530,7 +538,7 @@ function extractRequestedLocale(
   // Public Single Post by Slug
   fastify.get("/posts/:slug", {
     handler: async (req, reply) => {
-      const { slug } = req.params as { slug: string };
+      const slug = decodeSlugParam((req.params as { slug: string }).slug);
       const pubId = req.publicationContext!.publicationId;
       const site = await buildPublicSiteIdentity(pubId);
       const selection = extractRequestedLocale(req, site.enabledLocales);
@@ -746,7 +754,7 @@ function extractRequestedLocale(
   // Public Single Page by Slug
   fastify.get("/pages/:slug", {
     handler: async (req, reply) => {
-      const { slug } = req.params as { slug: string };
+      const slug = decodeSlugParam((req.params as { slug: string }).slug);
       const pubId = req.publicationContext!.publicationId;
       const site = await buildPublicSiteIdentity(pubId);
       const selection = extractRequestedLocale(req, site.enabledLocales);
@@ -862,7 +870,7 @@ function extractRequestedLocale(
   // Public Tag Detail
   fastify.get("/tags/:slug", {
     handler: async (req, reply) => {
-      const { slug } = req.params as { slug: string };
+      const slug = decodeSlugParam((req.params as { slug: string }).slug);
       const pubId = req.publicationContext?.publicationId;
       const tag = await tagsService.findBySlug(slug, pubId);
 
@@ -885,7 +893,7 @@ function extractRequestedLocale(
   // Public Tag Posts Archive
   fastify.get("/tags/:slug/posts", {
     handler: async (req, reply) => {
-      const { slug } = req.params as { slug: string };
+      const slug = decodeSlugParam((req.params as { slug: string }).slug);
       const pubId = req.publicationContext?.publicationId;
       const tag = await tagsService.findBySlug(slug, pubId);
 
@@ -1020,7 +1028,7 @@ function extractRequestedLocale(
   // Public Author Detail
   fastify.get("/authors/:slug", {
     handler: async (req, reply) => {
-      const { slug } = req.params as { slug: string };
+      const slug = decodeSlugParam((req.params as { slug: string }).slug);
       const author = await authorsService.findAuthorBySlug(
         slug,
         req.publicationContext?.publicationId,
@@ -1047,7 +1055,7 @@ function extractRequestedLocale(
   // Public Author Posts Archive
   fastify.get("/authors/:slug/posts", {
     handler: async (req, reply) => {
-      const { slug } = req.params as { slug: string };
+      const slug = decodeSlugParam((req.params as { slug: string }).slug);
       const author = await authorsService.findAuthorBySlug(
         slug,
         req.publicationContext?.publicationId,

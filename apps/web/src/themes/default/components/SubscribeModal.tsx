@@ -18,7 +18,9 @@ export function SubscribeModal({
 }: SubscribeModalProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -42,14 +44,43 @@ export function SubscribeModal({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || submitting) return;
+
+    setSubmitting(true);
+    setErrorMessage(null);
+
+    try {
+      const res = await fetch("/api/members/v1/auth/request", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+
+      if (!res.ok) {
+        let message = t("subscribe.error", undefined, locale);
+        try {
+          const data = (await res.json()) as {
+            errors?: Array<{ message?: string }>;
+          };
+          if (data?.errors?.[0]?.message) {
+            message = data.errors[0].message;
+          }
+        } catch {
+          // Non-JSON error body
+        }
+        setErrorMessage(message);
+        return;
+      }
+
       setSubmitted(true);
-      setTimeout(() => {
-        setSubmitted(false);
-        onClose();
-      }, 2000);
+    } catch {
+      setErrorMessage(t("subscribe.error", undefined, locale));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -124,8 +155,27 @@ export function SubscribeModal({
               />
             </div>
 
-            <button type="submit" className="subscribe-modal-submit">
-              {t("modal.submit", undefined, locale)}
+            {errorMessage && (
+              <p
+                role="alert"
+                style={{
+                  color: "#dc2626",
+                  fontSize: "0.875rem",
+                  margin: "0 0 0.75rem",
+                }}
+              >
+                {errorMessage}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="subscribe-modal-submit"
+              disabled={submitting}
+            >
+              {submitting
+                ? t("subscribe.submitting", undefined, locale)
+                : t("modal.submit", undefined, locale)}
             </button>
 
             <p className="subscribe-modal-footer-text">

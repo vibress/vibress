@@ -19,14 +19,17 @@ export const RESERVED_SLUGS = new Set([
   "pages",
 ]);
 
+const NON_SLUG_CHARS_RE = new RegExp("[^\\p{L}\\p{N}\\s_-]", "gu");
+
 export function slugify(input: string): string {
   if (typeof input !== "string") return "";
   return input
+    .normalize("NFD") // Separate Latin accented characters
+    .replace(/[\u0300-\u036f]/g, "") // Remove Latin combining diacritics
+    .normalize("NFC") // Recompose Unicode letters (e.g. Arabic hamza, Hangul)
     .toLowerCase()
     .trim()
-    .normalize("NFD") // Separate accented characters
-    .replace(/[\u0300-\u036f]/g, "") // Remove accents
-    .replace(/[^a-z0-9\s-]/g, "") // Remove non-alphanumeric except spaces and hyphens
+    .replace(NON_SLUG_CHARS_RE, "") // Keep Unicode letters/numbers, spaces, underscores, hyphens
     .replace(/[\s_]+/g, "-") // Replace spaces and underscores with single hyphen
     .replace(/-+/g, "-") // Replace multiple hyphens with single hyphen
     .replace(/^-+|-+$/g, ""); // Trim leading and trailing hyphens
