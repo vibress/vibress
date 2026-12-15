@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useAdminLocale } from "../../../lib/admin-locale";
 import { SettingsCard } from "../SettingsCard";
 import { SettingsCardRow } from "../SettingsCardRow";
 import { SettingsModalPortal } from "../SettingsModalPortal";
@@ -38,6 +39,7 @@ interface IntegrationsPlatformCardProps {
 export const IntegrationsPlatformCard: React.FC<
   IntegrationsPlatformCardProps
 > = ({ isHighlighted }) => {
+  const { tr } = useAdminLocale();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [keys, setKeys] = useState<AdminApiKey[]>([]);
   const [webhooks, setWebhooks] = useState<AdminWebhookEndpoint[]>([]);
@@ -165,7 +167,7 @@ export const IntegrationsPlatformCard: React.FC<
               </Badge>
             </div>
           }
-          actionLabel="Manage integrations"
+          actionLabel={tr("Manage integrations")}
           onAction={handleOpen}
         />
       </SettingsCard>

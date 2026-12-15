@@ -51,6 +51,8 @@ interface PostSettingsSidebarProps {
   scheduledAtStr: string;
   setScheduledAtStr: (val: string) => void;
   handleSchedule: () => void;
+  scheduling?: boolean | undefined;
+  scheduleError?: string | null | undefined;
   canPublish: boolean;
   postId?: string | undefined;
   revisions: Revision[];
@@ -87,6 +89,8 @@ export const PostSettingsSidebar: React.FC<PostSettingsSidebarProps> = ({
   scheduledAtStr,
   setScheduledAtStr,
   handleSchedule,
+  scheduling = false,
+  scheduleError = null,
   canPublish,
   postId,
   revisions,
@@ -369,10 +373,18 @@ export const PostSettingsSidebar: React.FC<PostSettingsSidebarProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={handleSchedule}
+                  disabled={!scheduledAtStr || scheduling}
+                  loading={scheduling}
+                  loadingLabel={tr("Scheduling...")}
                   className="text-sm w-full"
                 >
                   {tr("Schedule")}
                 </Button>
+                {scheduleError && (
+                  <p role="alert" className="text-xs text-destructive font-medium">
+                    {scheduleError}
+                  </p>
+                )}
               </div>
             </div>
           )}

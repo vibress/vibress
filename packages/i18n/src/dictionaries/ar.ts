@@ -182,5 +182,7 @@ export const arDictionary: Record<string, string> = {
   "footer.poweredBy": "مدعوم من Vibress",
   "archive.tagCollection": "مجموعة تضم {count} منشورات",
   "archive.authorPosts": "{count} منشورات بقلم {name}",
+  "analytics.latest_post_performance": "أداء أحدث مقال",
+  "settings.manage_integrations": "إدارة التكاملات",
 };
 
