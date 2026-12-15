@@ -1,0 +1,154 @@
+import fs from "node:fs";
+import path from "node:path";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  invalidateMemberSession,
+  MEMBER_AUTH_CHANGED_EVENT,
+  useMember,
+  type HeaderMember,
+} from "../useMember";
+
+function collectSourceFiles(dir: string): string[] {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectSourceFiles(fullPath));
+    } else if (
+      /\.(css|ts|tsx|js|jsx)$/.test(entry.name) &&
+      !/\.test\./.test(entry.name)
+    ) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+function MemberProbe({ testId }: { testId: string }) {
+  const member = useMember();
+  return (
+    <div data-testid={testId}>
+      {member ? member.email : "anonymous"}
+    </div>
+  );
+}
+
+describe("Public web fonts & useMember session deduplication", () => {
+  const originalFetch = global.fetch;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    invalidateMemberSession();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    container.remove();
+    invalidateMemberSession();
+    vi.restoreAllMocks();
+  });
+
+  it("contains zero external fonts.googleapis.com references in apps/web/src", () => {
+    const webSrcDir = path.resolve(__dirname, "../..");
+    const files = collectSourceFiles(webSrcDir);
+    const matches: string[] = [];
+    for (const file of files) {
+      if (file.endsWith("useMember.test.tsx")) continue;
+      const content = fs.readFileSync(file, "utf8");
+      if (content.includes("fonts.googleapis.com")) {
+        matches.push(path.relative(webSrcDir, file));
+      }
+    }
+    expect(matches).toEqual([]);
+  });
+
+  it("calls /api/members/v1/session and deduplicates concurrent useMember mounts", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ authenticated: false, member: null }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <>
+          <MemberProbe testId="header" />
+          <MemberProbe testId="comments" />
+        </>,
+      );
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/members/v1/session", {
+      credentials: "include",
+    });
+    expect(container.querySelector('[data-testid="header"]')?.textContent).toBe(
+      "anonymous",
+    );
+    expect(
+      container.querySelector('[data-testid="comments"]')?.textContent,
+    ).toBe("anonymous");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("shares authenticated member across subscribers and refreshes on auth change", async () => {
+    const signedInMember: HeaderMember = {
+      id: "mem_1",
+      email: "reader@example.com",
+      name: "Reader",
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ authenticated: false, member: null }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ authenticated: true, member: signedInMember }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <>
+          <MemberProbe testId="header" />
+          <MemberProbe testId="comments" />
+        </>,
+      );
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="header"]')?.textContent).toBe(
+      "anonymous",
+    );
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(MEMBER_AUTH_CHANGED_EVENT));
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-testid="header"]')?.textContent).toBe(
+      "reader@example.com",
+    );
+    expect(
+      container.querySelector('[data-testid="comments"]')?.textContent,
+    ).toBe("reader@example.com");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});
