@@ -15,6 +15,9 @@ const forbiddenTracked = [
   "scripts/capture-settings-screenshots.ts",
   "scripts/media-storage-audit.json",
   "VIBRESS_THEME_DESIGNER_PACKAGE/vibress-theme-starter.zip",
+  "VIBRESS_THEME_DESIGNER_PACKAGE.zip",
+  "content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip",
+  "content/vibress-theme-starter.zip",
   "apps/admin/src/assets/images/vibress-logo.png",
   "apps/web/public/theme-assets/student.html",
   "apps/web/public/theme-assets/shared/studio-cards.css",
@@ -89,10 +92,7 @@ describe("repository hygiene compatibility", () => {
   it("retains stable public paths and canonical theme distribution", () => {
     const tracked = trackedFiles();
     for (const filePath of [
-      "content/vibress-theme-starter.zip",
       "content/theme-starter/theme.json",
-      "content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip",
-      "VIBRESS_THEME_DESIGNER_PACKAGE.zip",
       "apps/web/public/student.html",
       "apps/web/public/theme-assets/vibress-default/1.0.0/preview.jpg",
       "apps/web/public/theme-assets/vibress-minimal/1.0.0/preview.jpg",
