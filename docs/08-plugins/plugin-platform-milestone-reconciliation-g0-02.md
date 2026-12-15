@@ -87,7 +87,7 @@ Every historical ticket and deliverable is evaluated against four distinct, non-
 | `PLUG-SDK-02` | Versioned schemas & ABI negotiation | **Implemented** | **Verified** | N/A | **Pending G3** | [`packages/plugin-sdk/src/index.ts`](../../packages/plugin-sdk/src/index.ts) |
 | `PLUG-SDK-03` | Standalone example & contract test harness | **Implemented** | **Verified** | N/A | **Pending G3** | [`tests/fixtures/plugins/hello-public`](../../tests/fixtures/plugins/hello-public) (canonical example in `vibress/plugins`) |
 | `PLUG-SDK-04` | Deterministic packaging & signing CLI | **Implemented** | **Verified** | N/A | **Pending G3** | [`packages/plugin-sdk/src/cli.ts`](../../packages/plugin-sdk/src/cli.ts) |
-| `PLUG-SDK-05` | Comprehensive developer documentation | **Implemented** | **Verified** | N/A | **Pending G3** | [`docs/developer/plugin-sdk.md`](../developer/plugin-sdk.md) |
+| `PLUG-SDK-05` | Comprehensive developer documentation | **Implemented** | **Verified** | N/A | **Pending G3** | [`vibress/docs/guides/developer/plugin-sdk.md`](https://github.com/vibress/docs/blob/main/guides/developer/plugin-sdk.md) |
 
 ---
 

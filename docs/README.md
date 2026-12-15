@@ -1,7 +1,7 @@
 # Vibress Architecture Documentation
 
 > [!NOTE]
-> **Public Documentation Transition (`RELEASE_PUBLICATION_FROZEN`):** Public user, operator, theme, and developer guides (`docs/administration/`, `docs/deployment/`, `docs/developer/`, and `docs/themes/`) are now mirrored into [`vibress/docs`](https://github.com/vibress/docs) (`vibress/docs#2`). Under the current publication freeze, these guides are intentionally **retained in Core** so live `SELF_HOSTING.md`, operator runbooks, and bilingual links remain intact until public hosting for `vibress/docs` is separately authorized.
+> **Public Documentation Cutover:** Public user, operator, theme, and developer guides (`docs/administration/`, `docs/deployment/`, `docs/developer/`, and `docs/themes/`) are published on the live bilingual documentation site at [**https://vibress.github.io/docs/**](https://vibress.github.io/docs/) ([English](https://vibress.github.io/docs/en/getting-started.html) · [العربية](https://vibress.github.io/docs/ar/getting-started.html)) and maintained in the [`vibress/docs`](https://github.com/vibress/docs) source repository ([`guides/`](https://github.com/vibress/docs/tree/main/guides)). Each directory in Core now contains a concise bilingual (`EN`/`AR`) `README.md` pointer while all internal architecture, security, database, and governance documentation remains in Core.
 
 Vibress is a modern publishing, membership, newsletter, analytics, and extensibility platform inspired by the architectural strengths of Ghost while avoiding legacy coupling.
 
@@ -17,15 +17,15 @@ The system is designed as a **TypeScript modular monolith** with strong domain b
 
 - **Authoritative product/architecture decision:** [Single language by default; publication-scoped localization](14-decisions/publication-language-policy.md).
 - **Engineering rollout:** [Localization Policy Implementation Plan](development/LOCALIZATION_POLICY_IMPLEMENTATION_PLAN.md) (T1–T6, compatibility and release gates).
-- **Owner documentation:** [Language Configuration Guide](administration/LANGUAGE_CONFIGURATION_GUIDE.md) · [الدليل العربي لإعداد اللغات](administration/LANGUAGE_CONFIGURATION_GUIDE.ar.md).
-- **Translation workflow:** [Staff Handbook](administration/TRANSLATION_WORKFLOW_GUIDE.md).
+- **Owner documentation:** [Language Configuration Guide](https://github.com/vibress/docs/blob/main/guides/administration/LANGUAGE_CONFIGURATION_GUIDE.md) · [الدليل العربي لإعداد اللغات](https://github.com/vibress/docs/blob/main/guides/administration/LANGUAGE_CONFIGURATION_GUIDE.ar.md).
+- **Translation workflow:** [Staff Handbook](https://github.com/vibress/docs/blob/main/guides/administration/TRANSLATION_WORKFLOW_GUIDE.md).
 
 This policy is **adopted as the target contract**, not yet implemented or certified. Historical localization reports retain their original results and must not be interpreted as verification of the new single-language-by-default behavior.
 
 ## Social media links and theme documentation
 
-- [Publication social links — owner guide](administration/SOCIAL_LINKS_GUIDE.md) · [دليل الإدارة بالعربية](administration/SOCIAL_LINKS_GUIDE.ar.md).
-- [Liquid theme developer guide](themes/developer-guide.md) · [Templating reference](themes/templating.md) · [Public site API](10-api/themes-api.md).
+- [Publication social links — owner guide](https://github.com/vibress/docs/blob/main/guides/administration/SOCIAL_LINKS_GUIDE.md) · [دليل الإدارة بالعربية](https://github.com/vibress/docs/blob/main/guides/administration/SOCIAL_LINKS_GUIDE.ar.md).
+- [Liquid theme developer guide](https://github.com/vibress/docs/blob/main/guides/themes/developer-guide.md) · [Templating reference](https://github.com/vibress/docs/blob/main/guides/themes/templating.md) · [Public site API](10-api/themes-api.md).
 - Default, Minimal and Molten render the social icons in their footers. Custom themes choose where to place them.
 
 ## Vibress Studio 9+ delivery and host release gates

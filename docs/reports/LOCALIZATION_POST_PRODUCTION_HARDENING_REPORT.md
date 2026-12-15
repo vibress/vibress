@@ -134,7 +134,7 @@ Comprehensive developer and administrator guides have been authored:
 
 1. [Theme Localization Guide](../development/THEME_LOCALIZATION_GUIDE.md)
 2. [Plugin Localization Guide](../development/PLUGIN_LOCALIZATION_GUIDE.md)
-3. [Multilingual Administration Guide](../administration/MULTILINGUAL_ADMIN_GUIDE.md)
+3. [Multilingual Administration Guide](https://github.com/vibress/docs/blob/main/guides/administration/MULTILINGUAL_ADMIN_GUIDE.md)
 
 ---
 

@@ -40,7 +40,7 @@ Returns site metadata and the active theme identity + safe presentation settings
 
 No authentication required. Contains only presentation-safe settings — never secrets.
 
-The additive `site.socialLinks` field is a publication-owned, ordered array of `{ id, platform, label, url, iconUrl }`. It defaults to `[]` when no profiles exist. Each `url` is validated HTTPS; each `iconUrl` references a locally hosted SVG. Existing clients can safely ignore this new field, while custom Liquid themes can access `site.socialLinks` directly. See the [owner guide](../administration/SOCIAL_LINKS_GUIDE.md) and [Liquid reference](../themes/templating.md).
+The additive `site.socialLinks` field is a publication-owned, ordered array of `{ id, platform, label, url, iconUrl }`. It defaults to `[]` when no profiles exist. Each `url` is validated HTTPS; each `iconUrl` references a locally hosted SVG. Existing clients can safely ignore this new field, while custom Liquid themes can access `site.socialLinks` directly. See the [owner guide](https://github.com/vibress/docs/blob/main/guides/administration/SOCIAL_LINKS_GUIDE.md) and [Liquid reference](https://github.com/vibress/docs/blob/main/guides/themes/templating.md).
 
 The active theme is resolved from the request host's authoritative publication context. The response carries an internal `x-vibress-publication-id` header for the Web theme renderer; callers cannot select a publication by providing a raw publication ID. The JSON response shape is unchanged.
 
