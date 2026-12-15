@@ -113,6 +113,36 @@ describe("Unauthenticated /admin/login and /admin/setup avoid 401 console noise"
     expect(getPublicationLocaleContextApi).toHaveBeenCalledTimes(1);
   });
 
+  it("fetches locale context when authentication resolves while still on /admin/login", async () => {
+    let setUserIdFn: ((id: string | null) => void) | undefined;
+    function Capture() {
+      const { setUserId } = useAdminLocale();
+      setUserIdFn = setUserId;
+      return null;
+    }
+
+    window.history.replaceState({}, "", "/admin/login");
+    await act(async () => {
+      root.render(
+        <AdminLocaleProvider>
+          <Capture />
+        </AdminLocaleProvider>,
+      );
+    });
+    expect(getPublicationLocaleContextApi).not.toHaveBeenCalled();
+
+    // Production order: the session resolves (setUserId) before navigation
+    // away from /admin/login. The context must still be fetched, exactly once.
+    await act(async () => {
+      setUserIdFn?.("user-1");
+    });
+    expect(getPublicationLocaleContextApi).toHaveBeenCalledTimes(1);
+
+    window.history.replaceState({}, "", "/admin");
+    await act(async () => {});
+    expect(getPublicationLocaleContextApi).toHaveBeenCalledTimes(1);
+  });
+
   it("does not call /auth/me or /locales/context when setup is incomplete (/admin/setup)", async () => {
     window.history.replaceState({}, "", "/admin/setup");
     vi.mocked(fetchSetupStatus).mockResolvedValue({ installed: false });
@@ -125,7 +155,9 @@ describe("Unauthenticated /admin/login and /admin/setup avoid 401 console noise"
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(container.querySelector('[data-testid="setup-wizard"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="setup-wizard"]'),
+    ).not.toBeNull();
     expect(apiRequest).not.toHaveBeenCalledWith("/auth/me");
     expect(getPublicationLocaleContextApi).not.toHaveBeenCalled();
   });
@@ -143,7 +175,9 @@ describe("Unauthenticated /admin/login and /admin/setup avoid 401 console noise"
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(container.querySelector('[data-testid="login-page"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="login-page"]'),
+    ).not.toBeNull();
     expect(getPublicationLocaleContextApi).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  * @vitest-environment-options { "url": "http://localhost/" }
  */
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arDictionary, enDictionary } from "@vibress/i18n";
@@ -27,11 +27,18 @@ vi.mock("../../lib/api", () => ({
 }));
 
 vi.mock("../../lib/api/operations", () => ({
-  getPublicationLocaleContextApi: vi.fn().mockResolvedValue({ primaryLocale: "en" }),
+  getPublicationLocaleContextApi: vi
+    .fn()
+    .mockResolvedValue({ primaryLocale: "en" }),
 }));
 
 function TranslationProbe({ keys }: { keys: string[] }) {
-  const { tr } = useAdminLocale();
+  const { tr, setUserId } = useAdminLocale();
+  // The locale context endpoint is staff-only: simulate an authenticated
+  // staff user so the provider fetches the publication locale.
+  useEffect(() => {
+    setUserId("test-user");
+  }, [setUserId]);
   return (
     <div>
       {keys.map((k) => (
@@ -64,10 +71,18 @@ describe("Admin i18n and UX polish regressions", () => {
   });
 
   it("provides Arabic translations for Latest post performance and Manage integrations", async () => {
-    expect(enDictionary["analytics.latest_post_performance"]).toBe("Latest post performance");
-    expect(arDictionary["analytics.latest_post_performance"]).toBe("أداء أحدث مقال");
-    expect(enDictionary["settings.manage_integrations"]).toBe("Manage integrations");
-    expect(arDictionary["settings.manage_integrations"]).toBe("إدارة التكاملات");
+    expect(enDictionary["analytics.latest_post_performance"]).toBe(
+      "Latest post performance",
+    );
+    expect(arDictionary["analytics.latest_post_performance"]).toBe(
+      "أداء أحدث مقال",
+    );
+    expect(enDictionary["settings.manage_integrations"]).toBe(
+      "Manage integrations",
+    );
+    expect(arDictionary["settings.manage_integrations"]).toBe(
+      "إدارة التكاملات",
+    );
 
     vi.mocked(getPublicationLocaleContextApi).mockResolvedValueOnce({
       primaryLocale: "ar",
@@ -79,14 +94,21 @@ describe("Admin i18n and UX polish regressions", () => {
     await act(async () => {
       root.render(
         <AdminLocaleProvider>
-          <TranslationProbe keys={["Latest post performance", "Manage integrations"]} />
+          <TranslationProbe
+            keys={["Latest post performance", "Manage integrations"]}
+          />
           <IntegrationsPlatformCard />
         </AdminLocaleProvider>,
       );
     });
 
-    expect(container.querySelector('[data-key="Latest post performance"]')?.textContent).toBe("أداء أحدث مقال");
-    expect(container.querySelector('[data-key="Manage integrations"]')?.textContent).toBe("إدارة التكاملات");
+    expect(
+      container.querySelector('[data-key="Latest post performance"]')
+        ?.textContent,
+    ).toBe("أداء أحدث مقال");
+    expect(
+      container.querySelector('[data-key="Manage integrations"]')?.textContent,
+    ).toBe("إدارة التكاملات");
     expect(container.textContent).toContain("إدارة التكاملات");
     expect(container.textContent).not.toContain("Manage integrations");
   });
@@ -138,7 +160,9 @@ describe("Admin i18n and UX polish regressions", () => {
       );
     });
 
-    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Account menu"]');
+    const trigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Account menu"]',
+    );
     expect(trigger).not.toBeNull();
     await act(async () => {
       trigger!.click();
