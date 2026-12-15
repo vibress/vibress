@@ -670,8 +670,6 @@ importers:
         specifier: ^5.5.3
         version: 5.9.3
 
-  packages/cli: {}
-
   packages/config:
     dependencies:
       zod:
