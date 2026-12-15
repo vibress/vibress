@@ -239,6 +239,12 @@ jobs:
           test "$(pnpm -v)" = 11.22.0
           pnpm install --frozen-lockfile
 
+      # Subprocess-based tests resolve @vibress/plugin-sdk through its
+      # package entry point (dist), which the old serial job built during
+      # typecheck. Build it explicitly in this isolated job.
+      - name: Build plugin SDK for subprocess-based tests
+        run: pnpm --filter @vibress/plugin-sdk build
+
       - name: Start infrastructure
         id: start_test_infrastructure
         run: docker compose -f compose.dev.yml up -d --wait
@@ -338,6 +344,12 @@ jobs:
           test "$(node -v)" = v24.22.3
           test "$(pnpm -v)" = 11.22.0
           pnpm install --frozen-lockfile
+
+      # Subprocess-based tests resolve @vibress/plugin-sdk through its
+      # package entry point (dist), which the old serial job built during
+      # typecheck. Build it explicitly in this isolated job.
+      - name: Build plugin SDK for subprocess-based tests
+        run: pnpm --filter @vibress/plugin-sdk build
 
       - name: Checkout pinned LMS repository
         uses: actions/checkout@v7.0.1
@@ -456,6 +468,12 @@ jobs:
           test "$(node -v)" = v24.22.3
           test "$(pnpm -v)" = 11.22.0
           pnpm install --frozen-lockfile
+
+      # M05 subprocess compositions resolve @vibress/plugin-sdk through its
+      # package entry point (dist), which the old serial job built during
+      # typecheck. Build it explicitly in this isolated job.
+      - name: Build plugin SDK for subprocess-based tests
+        run: pnpm --filter @vibress/plugin-sdk build
 
       - name: Generate disposable test encryption key
         id: disposable_test_key

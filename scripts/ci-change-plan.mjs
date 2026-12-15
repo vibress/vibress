@@ -264,10 +264,13 @@ export function buildChangePlan(
     runContainer: mode !== "docs",
     runPlatform: mode !== "docs",
     runThemeCapture:
-      mode === "full" ||
+      (mode === "full" && eventName !== "pull_request") ||
       categories.has("admin-studio") ||
       categories.has("public-web"),
-    fullSuite: mode === "full",
+    // Full Playwright suite runs on push/dispatch/schedule. Pull requests
+    // keep the curated PR suite in both scoped and full plans, matching the
+    // pre-existing PR gate; the scheduled/push full run is the backstop.
+    fullSuite: eventName !== "pull_request",
   };
 }
 

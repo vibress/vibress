@@ -78,7 +78,8 @@ describe("CI change plan", () => {
     ).toMatchObject({
       mode: "full",
       runMigrationReplay: true,
-      fullSuite: true,
+      // PRs keep the curated E2E suite even in the full plan.
+      fullSuite: false,
     });
     expect(buildChangePlan(["tests/e2e/smoke.test.ts"], pr)).toMatchObject({
       mode: "scoped",
@@ -100,7 +101,7 @@ describe("CI change plan", () => {
       categories: ["database"],
       runIntegration: true,
       runMigrationReplay: true,
-      fullSuite: true,
+      fullSuite: false,
     });
   });
 
@@ -108,7 +109,7 @@ describe("CI change plan", () => {
     expect(buildChangePlan(["pnpm-lock.yaml"], pr)).toMatchObject({
       mode: "full",
       categories: ["shared"],
-      fullSuite: true,
+      fullSuite: false,
     });
     expect(buildChangePlan(["packages/security/src/index.ts"], pr).mode).toBe(
       "full",
@@ -119,7 +120,7 @@ describe("CI change plan", () => {
     expect(buildChangePlan([".github/workflows/ci.yml"], pr)).toMatchObject({
       mode: "full",
       categories: ["infrastructure", "shared"],
-      fullSuite: true,
+      fullSuite: false,
     });
     expect(buildChangePlan(["compose.prod.yml"], pr).mode).toBe("full");
   });
@@ -179,7 +180,7 @@ describe("CI change plan", () => {
       }),
     ).toMatchObject({ mode: "full", fullSuite: true, runThemeCapture: true });
     expect(
-      buildChangePlan(["README.md"], { eventName: "push", hasBase: true }).mode,
-    ).toBe("full");
+      buildChangePlan(["README.md"], { eventName: "push", hasBase: true }),
+    ).toMatchObject({ mode: "full", fullSuite: true });
   });
 });
