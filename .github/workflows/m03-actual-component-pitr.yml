@@ -35,6 +35,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source, pinned toolchain, frozen install
         run: |
           git rev-parse HEAD HEAD^{tree}
@@ -83,6 +84,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source and frozen install
         run: |
           git rev-parse HEAD HEAD^{tree}
@@ -121,6 +123,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source and frozen install
         run: |
           git rev-parse HEAD HEAD^{tree}
@@ -153,6 +156,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source and frozen install
         run: |
           git rev-parse HEAD HEAD^{tree}
@@ -181,6 +185,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source and frozen install
         run: |
           git rev-parse HEAD HEAD^{tree}
@@ -209,6 +214,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source and validation
         run: |
           git rev-parse HEAD HEAD^{tree}
@@ -265,6 +271,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source, pinned toolchain, frozen install
         run: |
           git rev-parse HEAD HEAD^{tree}
@@ -302,6 +309,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Exact source and validation
         run: |
           git rev-parse HEAD HEAD^{tree}
