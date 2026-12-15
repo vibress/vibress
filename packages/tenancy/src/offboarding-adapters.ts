@@ -323,6 +323,44 @@ export function createTenantOffboardingAdapters(
     }
   };
 
+  const assertNoPersistedLegalHoldWithClient = async (
+    client: OffboardingDbClient,
+    surface: string,
+  ): Promise<void> => {
+    const holdRes = await client.query<{ legal_hold: boolean }>(
+      `SELECT legal_hold FROM platform_tenant_offboarding_jobs
+        WHERE installation_id = $1
+          AND application_id = $2
+          AND tenant_id = $3
+          AND legal_hold = true
+        LIMIT 1`,
+      [installationId, applicationId, tenantId],
+    );
+    if (holdRes.rows.some((row) => row.legal_hold === true)) {
+      throw new LifecycleContractError(
+        `destructive ${surface} offboarding refused: persisted legal hold is active`,
+      );
+    }
+  };
+
+  const assertNoPersistedLegalHold = async (surface: string): Promise<void> => {
+    if (!options.pool) {
+      throw new LifecycleContractError(
+        `destructive ${surface} offboarding refused: DB pool is required to verify persisted legal hold`,
+      );
+    }
+    await withAdapterTx(
+      options.pool,
+      installationId,
+      applicationId,
+      tenantId,
+      true,
+      async (client) => {
+        await assertNoPersistedLegalHoldWithClient(client, surface);
+      },
+    );
+  };
+
   const exportSqlRows = async (): Promise<Readonly<Record<string, number>>> => {
     return withAdapterTx(
       options.pool,
@@ -356,20 +394,7 @@ export function createTenantOffboardingAdapters(
       tenantId,
       false,
       async (client) => {
-        const holdRes = await client.query<{ legal_hold: boolean }>(
-          `SELECT legal_hold FROM platform_tenant_offboarding_jobs
-            WHERE installation_id = $1
-              AND application_id = $2
-              AND tenant_id = $3
-              AND legal_hold = true
-            LIMIT 1`,
-          [installationId, applicationId, tenantId],
-        );
-        if (holdRes.rows.some((row) => row.legal_hold === true)) {
-          throw new LifecycleContractError(
-            "destructive SQL offboarding refused: persisted legal hold is active",
-          );
-        }
+        await assertNoPersistedLegalHoldWithClient(client, "SQL");
 
         for (const spec of tables) {
           const sql = spec.applicationColumn
@@ -384,6 +409,7 @@ export function createTenantOffboardingAdapters(
 
   const purgeQueueJobs = async (): Promise<number> => {
     assertDestructiveAllowed("QUEUE");
+    await assertNoPersistedLegalHold("QUEUE");
     if (queues.length === 0) {
       return 0;
     }
@@ -418,6 +444,7 @@ export function createTenantOffboardingAdapters(
 
   const deleteS3Prefix = async (): Promise<number> => {
     assertDestructiveAllowed("OBJECT_STORAGE");
+    await assertNoPersistedLegalHold("OBJECT_STORAGE");
     if (!options.s3Client) {
       throw new LifecycleContractError(
         "OBJECT_STORAGE offboarding adapter requires an s3Client instance",

@@ -331,4 +331,53 @@ describe("createTenantOffboardingAdapters (M02-E11)", () => {
     await expect(rogueAdapters.deleteS3Prefix()).rejects.toThrow(/outside tenant prefix/);
     expect(rogueS3.deleteKeys).not.toHaveBeenCalled();
   });
+
+  it("fails closed on purgeQueueJobs and deleteS3Prefix when persisted DB legal_hold = true", async () => {
+    const { pool, queries } = makeFakePool({ persistedLegalHold: true });
+    const jobRemove = vi.fn(async () => undefined);
+    const queue: OffboardingQueueLike = {
+      name: "vibress-platform-actions",
+      getJobs: vi.fn(async () => [
+        {
+          id: "j-hold",
+          data: { tenantId: "tenant-alpha", applicationId: "crm-app" },
+          remove: jobRemove,
+        },
+      ]),
+    };
+    const s3Client: OffboardingS3ClientLike = {
+      listKeys: vi.fn(async () => ({
+        keys: ["tenants/tenant-alpha/file.png"],
+      })),
+      deleteKeys: vi.fn(async () => 1),
+    };
+
+    const adapters = createTenantOffboardingAdapters({
+      pool,
+      installationId: "inst-1",
+      applicationId: "crm-app",
+      tenantId: "tenant-alpha",
+      confirmDestructiveExecution: true,
+      legalHold: false,
+      queues: [queue],
+      s3Client,
+    });
+
+    await expect(adapters.purgeQueueJobs()).rejects.toThrow(
+      /destructive QUEUE offboarding refused: persisted legal hold is active/,
+    );
+    expect(queue.getJobs).not.toHaveBeenCalled();
+    expect(jobRemove).not.toHaveBeenCalled();
+
+    await expect(adapters.deleteS3Prefix()).rejects.toThrow(
+      /destructive OBJECT_STORAGE offboarding refused: persisted legal hold is active/,
+    );
+    expect(s3Client.listKeys).not.toHaveBeenCalled();
+    expect(s3Client.deleteKeys).not.toHaveBeenCalled();
+
+    const holdQueries = queries.filter((q) => q.sql.includes("FROM platform_tenant_offboarding_jobs"));
+    expect(holdQueries).toHaveLength(2);
+    expect(queries.filter((q) => q.sql === "BEGIN READ ONLY")).toHaveLength(2);
+    expect(queries.filter((q) => q.sql === "ROLLBACK")).toHaveLength(2);
+  });
 });
