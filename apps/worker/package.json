@@ -40,6 +40,7 @@
     "@vibress/settings": "workspace:*",
     "@vibress/studio-renderer": "workspace:*",
     "@vibress/plugins": "workspace:*",
+    "@vibress/platform-kernel": "workspace:*",
     "@vibress/api-contracts": "workspace:*",
     "@vibress/tenancy": "workspace:*"
   },

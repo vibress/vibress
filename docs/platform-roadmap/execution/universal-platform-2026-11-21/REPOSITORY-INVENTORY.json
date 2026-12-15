@@ -48,8 +48,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 95,
-      "sourceImportCount": 629,
+      "sourceFileCount": 96,
+      "sourceImportCount": 637,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -100,6 +100,7 @@
         "@vibress/studio-renderer",
         "@vibress/subscriptions",
         "@vibress/tags",
+        "@vibress/tenancy",
         "@vibress/theme-core",
         "@vibress/themes",
         "@vibress/themes-registry",
@@ -178,7 +179,7 @@
         "typecheck"
       ],
       "sourceFileCount": 18,
-      "sourceImportCount": 90,
+      "sourceImportCount": 93,
       "dependencies": [
         "@vibress/analytics",
         "@vibress/api-contracts",
@@ -194,6 +195,7 @@
         "@vibress/newsletters",
         "@vibress/observability",
         "@vibress/pages",
+        "@vibress/platform-kernel",
         "@vibress/plugins",
         "@vibress/posts",
         "@vibress/queue",
@@ -461,7 +463,8 @@
         "@vibress/platform-reference",
         "@vibress/plugins",
         "@vibress/schema-engine",
-        "@vibress/tenancy"
+        "@vibress/tenancy",
+        "@vibress/worker"
       ]
     },
     {
@@ -907,7 +910,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 11,
+      "exportCount": 12,
       "nxTags": [
         "type:platform"
       ],
@@ -915,6 +918,7 @@
         "@vibress/platform-kernel"
       ],
       "dependents": [
+        "@vibress/api",
         "@vibress/database",
         "@vibress/platform-reference",
         "@vibress/worker"
@@ -2359,7 +2363,7 @@
     {
       "packageName": "@vibress/tenancy",
       "entryKind": "typescript-source",
-      "exportCount": 11
+      "exportCount": 12
     },
     {
       "packageName": "@vibress/theme-core",
