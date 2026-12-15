@@ -1,0 +1,15 @@
+{
+  "id": "sample-seo-enhancer",
+  "name": "Sample SEO Enhancer",
+  "version": "1.0.0",
+  "vibressApiVersion": "1.0.0",
+  "description": "Trusted example using the current public PluginModule interface.",
+  "entrypoint": "index.js",
+  "capabilities": [
+    "content.read",
+    "events.subscribe"
+  ],
+  "hooks": [
+    "onEvent"
+  ]
+}
