@@ -142,6 +142,14 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# An explicitly requested configuration file (via --env-file or the ENV_FILE
+# environment variable) must never be silently ignored: a missing file would
+# otherwise let the restore target fall back to defaults before destructive work.
+if [ -n "${ENV_FILE:-}" ] && [ ! -e "${ENV_FILE}" ]; then
+  echo "Error: Environment file not found: ${ENV_FILE}" >&2
+  exit 1
+fi
+
 # Load environment configuration from .env if present (aligning with Docker Compose)
 ENV_FILE="${ENV_FILE:-.env}"
 if [ -f "${ENV_FILE}" ]; then
