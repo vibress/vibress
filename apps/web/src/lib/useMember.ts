@@ -62,11 +62,12 @@ function fetchMemberSession(): Promise<HeaderMember | null> {
  * Clears the cached member session and refreshes any mounted `useMember` subscribers.
  */
 export function invalidateMemberSession(): void {
-  sessionGeneration += 1;
+  const generation = ++sessionGeneration;
   cachedMember = undefined;
   inFlightSession = null;
   if (sessionListeners.size > 0) {
     void fetchMemberSession().then((member) => {
+      if (generation !== sessionGeneration) return;
       sessionListeners.forEach((listener) => {
         listener(member);
       });
@@ -100,8 +101,9 @@ export function useMember(): HeaderMember | null {
       window.addEventListener(MEMBER_AUTH_CHANGED_EVENT, handleAuthChanged);
     }
 
+    const generation = sessionGeneration;
     void fetchMemberSession().then((resolved) => {
-      if (active) setMember(resolved);
+      if (active && generation === sessionGeneration) setMember(resolved);
     });
 
     return () => {

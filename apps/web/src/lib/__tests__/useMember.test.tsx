@@ -36,6 +36,23 @@ function MemberProbe({ testId }: { testId: string }) {
   );
 }
 
+function deferred<T>() {
+  let resolve: (value: T | PromiseLike<T>) => void = () => undefined;
+  let reject: (reason?: unknown) => void = () => undefined;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function sessionResponse(member: HeaderMember | null): Response {
+  return new Response(
+    JSON.stringify({ authenticated: member !== null, member }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
 describe("Public web fonts & useMember session deduplication", () => {
   const originalFetch = global.fetch;
   let container: HTMLDivElement;
@@ -184,7 +201,134 @@ describe("Public web fonts & useMember session deduplication", () => {
         json: async () => ({ authenticated: true, member: staleMember }),
       });
     });
+    expect(container.querySelector('[data-testid="header"]')?.textContent).toBe(
+      "new@example.com",
+    );
+
     // The stale (pre-invalidation) response must not replace the fresh cache.
+    const remount = document.createElement("div");
+    document.body.appendChild(remount);
+    const root2 = createRoot(remount);
+    await act(async () => {
+      root2.render(<MemberProbe testId="again" />);
+    });
+    expect(remount.querySelector('[data-testid="again"]')?.textContent).toBe(
+      "new@example.com",
+    );
+
+    await act(async () => {
+      root2.unmount();
+      root.unmount();
+    });
+    remount.remove();
+  });
+
+  it("does not notify subscribers from an outdated consecutive invalidation", async () => {
+    const initial = deferred<Response>();
+    const outdatedRefresh = deferred<Response>();
+    const latestRefresh = deferred<Response>();
+    const staleMember: HeaderMember = {
+      id: "mem_old",
+      email: "old@example.com",
+      name: null,
+    };
+    const intermediateMember: HeaderMember = {
+      id: "mem_middle",
+      email: "middle@example.com",
+      name: null,
+    };
+    const latestMember: HeaderMember = {
+      id: "mem_new",
+      email: "new@example.com",
+      name: null,
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(() => initial.promise)
+      .mockImplementationOnce(() => outdatedRefresh.promise)
+      .mockImplementationOnce(() => latestRefresh.promise);
+    global.fetch = fetchMock;
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <>
+          <MemberProbe testId="header" />
+          <MemberProbe testId="comments" />
+        </>,
+      );
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(MEMBER_AUTH_CHANGED_EVENT));
+      window.dispatchEvent(new CustomEvent(MEMBER_AUTH_CHANGED_EVENT));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      latestRefresh.resolve(sessionResponse(latestMember));
+    });
+    for (const request of [outdatedRefresh, initial]) {
+      await act(async () => {
+        request.resolve(
+          sessionResponse(request === initial ? staleMember : intermediateMember),
+        );
+      });
+    }
+
+    for (const testId of ["header", "comments"]) {
+      expect(container.querySelector(`[data-testid="${testId}"]`)?.textContent).toBe(
+        "new@example.com",
+      );
+    }
+
+    const remount = document.createElement("div");
+    document.body.appendChild(remount);
+    const root2 = createRoot(remount);
+    await act(async () => {
+      root2.render(<MemberProbe testId="again" />);
+    });
+    expect(remount.querySelector('[data-testid="again"]')?.textContent).toBe(
+      "new@example.com",
+    );
+
+    await act(async () => {
+      root2.unmount();
+      root.unmount();
+    });
+    remount.remove();
+  });
+
+  it("does not let a stale failed request clear a newer successful session", async () => {
+    const staleRequest = deferred<Response>();
+    const latestMember: HeaderMember = {
+      id: "mem_new",
+      email: "new@example.com",
+      name: null,
+    };
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(() => staleRequest.promise)
+      .mockResolvedValueOnce(sessionResponse(latestMember));
+    global.fetch = fetchMock;
+
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<MemberProbe testId="header" />);
+    });
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(MEMBER_AUTH_CHANGED_EVENT));
+    });
+    expect(container.querySelector('[data-testid="header"]')?.textContent).toBe(
+      "new@example.com",
+    );
+
+    await act(async () => {
+      staleRequest.reject(new Error("stale request failed"));
+    });
+    expect(container.querySelector('[data-testid="header"]')?.textContent).toBe(
+      "new@example.com",
+    );
+
     const remount = document.createElement("div");
     document.body.appendChild(remount);
     const root2 = createRoot(remount);
