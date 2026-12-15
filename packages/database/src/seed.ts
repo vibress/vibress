@@ -1,4 +1,6 @@
 import { getDb, closeDbPool } from "./connection";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import type * as schema from "./schema";
 import {
   roles,
   permissions,
@@ -134,10 +136,59 @@ export interface SeedOptions {
    * credentials must NEVER be created on a production instance.
    */
   skipDevUsers?: boolean;
+  /**
+   * Optional Drizzle database session override (for example, testing
+   * seed execution under a least-privilege non-owner runtime role).
+   */
+  db?: NodePgDatabase<typeof schema>;
+}
+
+async function ensureCommentModerationEventsImmutabilityTrigger(
+  db: NodePgDatabase<typeof schema>,
+): Promise<void> {
+  // Migration 0027 installs the immutability function and trigger as the
+  // migration/owner role. Non-owner runtime roles (e.g. vibress_app) lack
+  // schema CREATE and table ownership privileges, so avoid DDL whenever the
+  // migration-installed trigger is already present and enabled.
+  const existing = await db.execute(sql`
+    SELECT 1
+    FROM pg_trigger t
+    JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_proc p ON p.oid = t.tgfoid
+    JOIN pg_namespace pn ON pn.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = 'comment_moderation_events'
+      AND t.tgname = 'trg_immutable_comment_moderation_events'
+      AND pn.nspname = 'public'
+      AND p.proname = 'prevent_comment_moderation_events_mutation'
+      AND NOT t.tgisinternal
+      AND t.tgenabled IN ('O', 'A')
+    LIMIT 1
+  `);
+
+  if (existing.rows.length > 0) {
+    return;
+  }
+
+  await db.execute(sql`
+    CREATE OR REPLACE FUNCTION prevent_comment_moderation_events_mutation()
+    RETURNS TRIGGER AS $$
+    BEGIN
+      RAISE EXCEPTION 'comment_moderation_events is an immutable audit log. UPDATE and DELETE operations are prohibited at database engine level.';
+    END;
+    $$ LANGUAGE plpgsql;
+
+    DROP TRIGGER IF EXISTS trg_immutable_comment_moderation_events ON "comment_moderation_events";
+    CREATE TRIGGER trg_immutable_comment_moderation_events
+    BEFORE UPDATE OR DELETE ON "comment_moderation_events"
+    FOR EACH ROW
+    EXECUTE FUNCTION prevent_comment_moderation_events_mutation();
+  `);
 }
 
 export const seedDatabase = async (options?: SeedOptions): Promise<void> => {
-  const db = getDb();
+  const db = options?.db ?? getDb();
   const now = new Date();
 
   console.log("Seeding system roles...");
@@ -477,21 +528,8 @@ export const seedDatabase = async (options?: SeedOptions): Promise<void> => {
     });
   }
 
-  // 6. Ensure audit log immutability trigger exists
-  await db.execute(sql`
-    CREATE OR REPLACE FUNCTION prevent_comment_moderation_events_mutation()
-    RETURNS TRIGGER AS $$
-    BEGIN
-      RAISE EXCEPTION 'comment_moderation_events is an immutable audit log. UPDATE and DELETE operations are prohibited at database engine level.';
-    END;
-    $$ LANGUAGE plpgsql;
-
-    DROP TRIGGER IF EXISTS trg_immutable_comment_moderation_events ON "comment_moderation_events";
-    CREATE TRIGGER trg_immutable_comment_moderation_events
-    BEFORE UPDATE OR DELETE ON "comment_moderation_events"
-    FOR EACH ROW
-    EXECUTE FUNCTION prevent_comment_moderation_events_mutation();
-  `);
+  // 6. Ensure audit log immutability trigger exists (no DDL when migration 0027 already installed it)
+  await ensureCommentModerationEventsImmutabilityTrigger(db);
 
   if (!skipDevUsers) {
     const { seedFixturePost } = await import("./seed-fixture-post");
