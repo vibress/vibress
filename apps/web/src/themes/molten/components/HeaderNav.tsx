@@ -60,9 +60,6 @@ export function HeaderNav({
             <li className="nav-home">
               <PreviewAnchor href="/">{t("nav.home", undefined, locale)}</PreviewAnchor>
             </li>
-            <li className="nav-about">
-              <PreviewAnchor href="/pages/about">{t("nav.about", undefined, locale)}</PreviewAnchor>
-            </li>
           </ul>
         </nav>
 

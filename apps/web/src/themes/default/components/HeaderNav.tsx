@@ -42,14 +42,9 @@ export function HeaderNav({
                   </li>
                 ))
               ) : (
-                <>
-                  <li className="nav-home nav-current">
-                    <a href={toPreviewHref("/", previewNavigation)}>{t("nav.home", undefined, locale)}</a>
-                  </li>
-                  <li className="nav-about">
-                    <a href={toPreviewHref(previewNavigation ? "/pages/about" : "/about", previewNavigation)}>{t("nav.about", undefined, locale)}</a>
-                  </li>
-                </>
+                <li className="nav-home nav-current">
+                  <a href={toPreviewHref("/", previewNavigation)}>{t("nav.home", undefined, locale)}</a>
+                </li>
               )}
             </ul>
           </nav>
