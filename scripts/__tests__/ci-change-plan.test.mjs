@@ -19,6 +19,48 @@ describe("CI change plan", () => {
     expect(buildChangePlan(["docs/01-architecture/overview.md"], pr).mode).toBe(
       "docs",
     );
+    expect(buildChangePlan(["docs/09-studio/editor-guide.mdx"], pr).mode).toBe(
+      "docs",
+    );
+  });
+
+  it("does not fast-path contractual, executable, or sensitive docs", () => {
+    const fullCases = [
+      // JSON contracts and evidence indexes consumed by validators/tests.
+      "docs/manifest.json",
+      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-EVIDENCE-INDEX.json",
+      "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
+      // Security/governance specifications and decisions.
+      "docs/06-security/REPOSITORY_PROTECTION_POLICY.md",
+      "docs/14-decisions/0001-example-decision.md",
+      "docs/reports/evidence/example-report.md",
+      "docs/15-conventions/security-policy.md",
+      "docs/vulnerability-management.md",
+      "docs/vulnerabilities/register.md",
+      // Non-Markdown files under docs.
+      "docs/design/screenshots/preview.png",
+      "docs/administration/checklist.txt",
+    ];
+    for (const file of fullCases) {
+      expect(buildChangePlan([file], pr).mode, file).toBe("full");
+      expect(buildChangePlan([file], pr).runDocs, file).toBe(false);
+    }
+    // SQL under docs is a database change, never documentation-only.
+    expect(
+      buildChangePlan(
+        [
+          "docs/platform-roadmap/execution/R26-ROLE-PRIVILEGE-READONLY-AUDIT.sql",
+        ],
+        pr,
+      ),
+    ).toMatchObject({ mode: "full", categories: ["database"] });
+    // Sensitive docs mixed with inert docs still leave the fast path.
+    expect(
+      buildChangePlan(
+        ["README.md", "docs/06-security/REPOSITORY_PROTECTION_POLICY.md"],
+        pr,
+      ).mode,
+    ).toBe("full");
   });
 
   it("selects scoped validation for Admin/Studio-only changes", () => {
@@ -86,7 +128,10 @@ describe("CI change plan", () => {
       runE2e: true,
       runThemeCapture: true,
     });
-    expect(buildChangePlan(["docs/manifest.json"], pr).mode).toBe("docs");
+    expect(buildChangePlan(["docs/manifest.json"], pr)).toMatchObject({
+      mode: "full",
+      categories: ["shared", "unknown"],
+    });
     expect(buildChangePlan([".dockerignore"], pr)).toMatchObject({
       mode: "full",
       categories: ["infrastructure", "shared"],

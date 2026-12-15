@@ -158,7 +158,7 @@ jobs:
           node-version: "24.22.3"
 
       - name: Validate documentation links
-        run: node scripts/validate-docs-links.mjs docs
+        run: node scripts/validate-docs-links.mjs docs README.md
 
   lms-fixtures:
     name: Pinned LMS fixtures
@@ -684,6 +684,10 @@ jobs:
     timeout-minutes: 5
 
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Verify required build prerequisites
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
@@ -704,35 +708,17 @@ jobs:
           PACKAGE_SELECTED: ${{ needs.changes.outputs.run_package_build }}
           PACKAGE_RESULT: ${{ needs.package-build.result }}
         run: |
-          set -uo pipefail
-          fail=0
-          expect_success() {
-            label="$1"
-            result="$2"
-            printf '%s=%s\n' "$label" "$result"
-            if [ "$result" != "success" ]; then fail=1; fi
-          }
-          expect_selected() {
-            label="$1"
-            selected="$2"
-            result="$3"
-            printf '%s selected=%s result=%s\n' "$label" "$selected" "$result"
-            if [ "$selected" = "true" ]; then
-              if [ "$result" != "success" ]; then fail=1; fi
-            elif [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
-              fail=1
-            fi
-          }
-          expect_success changes "$CHANGES_RESULT"
-          expect_selected static-validation "$STATIC_SELECTED" "$STATIC_RESULT"
-          expect_selected docs-validation "$DOCS_SELECTED" "$DOCS_RESULT"
-          expect_selected unit-tests "$UNIT_SELECTED" "$UNIT_RESULT"
-          expect_selected integration-tests "$INTEGRATION_SELECTED" "$INTEGRATION_RESULT"
-          expect_selected m05-tests "$M05_SELECTED" "$M05_RESULT"
-          expect_selected migration-replay "$MIGRATION_SELECTED" "$MIGRATION_RESULT"
-          expect_selected lms-fixtures "$LMS_SELECTED" "$LMS_RESULT"
-          expect_selected package-build "$PACKAGE_SELECTED" "$PACKAGE_RESULT"
-          exit "$fail"
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            static-validation="$STATIC_SELECTED:$STATIC_RESULT" \
+            docs-validation="$DOCS_SELECTED:$DOCS_RESULT" \
+            unit-tests="$UNIT_SELECTED:$UNIT_RESULT" \
+            integration-tests="$INTEGRATION_SELECTED:$INTEGRATION_RESULT" \
+            m05-tests="$M05_SELECTED:$M05_RESULT" \
+            migration-replay="$MIGRATION_SELECTED:$MIGRATION_RESULT" \
+            lms-fixtures="$LMS_SELECTED:$LMS_RESULT" \
+            package-build="$PACKAGE_SELECTED:$PACKAGE_RESULT"
 
   container-work:
     name: Container image scan and smoke
@@ -944,26 +930,24 @@ jobs:
     timeout-minutes: 5
 
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Verify required container scan
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           CONTAINER_SELECTED: ${{ needs.changes.outputs.run_container }}
           CONTAINER_RESULT: ${{ needs.container-work.result }}
         run: |
-          set -uo pipefail
-          fail=0
-          printf 'changes=%s container-selected=%s container-result=%s\n' "$CHANGES_RESULT" "$CONTAINER_SELECTED" "$CONTAINER_RESULT"
-          [ "$CHANGES_RESULT" = "success" ] || fail=1
-          if [ "$CONTAINER_SELECTED" = "true" ]; then
-            [ "$CONTAINER_RESULT" = "success" ] || fail=1
-          elif [ "$CONTAINER_RESULT" != "success" ] && [ "$CONTAINER_RESULT" != "skipped" ]; then
-            fail=1
-          fi
-          exit "$fail"
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            container-work="$CONTAINER_SELECTED:$CONTAINER_RESULT"
 
   # PR gate: gateway smoke + media streaming, image picker, and traversal checks.
-  # Full Playwright suite: main/readiness pushes, manual dispatch, schedule, and
-  # full-plan pull requests (shared, infrastructure, database, or unknown paths).
+  # Full Playwright suite: main/readiness pushes, manual dispatch, and schedule.
+  # Pull requests (scoped or full plan) keep the curated PR suite.
   e2e-work:
     name: Browser E2E and fresh-install validation
     if: ${{ needs.changes.outputs.run_e2e == 'true' }}
@@ -1219,22 +1203,20 @@ jobs:
     timeout-minutes: 5
 
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Verify required browser E2E
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           E2E_SELECTED: ${{ needs.changes.outputs.run_e2e }}
           E2E_RESULT: ${{ needs.e2e-work.result }}
         run: |
-          set -uo pipefail
-          fail=0
-          printf 'changes=%s e2e-selected=%s e2e-result=%s\n' "$CHANGES_RESULT" "$E2E_SELECTED" "$E2E_RESULT"
-          [ "$CHANGES_RESULT" = "success" ] || fail=1
-          if [ "$E2E_SELECTED" = "true" ]; then
-            [ "$E2E_RESULT" = "success" ] || fail=1
-          elif [ "$E2E_RESULT" != "success" ] && [ "$E2E_RESULT" != "skipped" ]; then
-            fail=1
-          fi
-          exit "$fail"
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            e2e-work="$E2E_SELECTED:$E2E_RESULT"
 
   # Mandatory Wave 1 reference CRM browser acceptance, independent from
   # the legacy CMS browser smoke suite. Uses a disposable PostgreSQL fixture.
@@ -1326,19 +1308,17 @@ jobs:
     timeout-minutes: 5
 
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Verify required Platform Reference E2E
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           PLATFORM_SELECTED: ${{ needs.changes.outputs.run_platform }}
           PLATFORM_RESULT: ${{ needs.platform-reference-work.result }}
         run: |
-          set -uo pipefail
-          fail=0
-          printf 'changes=%s platform-selected=%s platform-result=%s\n' "$CHANGES_RESULT" "$PLATFORM_SELECTED" "$PLATFORM_RESULT"
-          [ "$CHANGES_RESULT" = "success" ] || fail=1
-          if [ "$PLATFORM_SELECTED" = "true" ]; then
-            [ "$PLATFORM_RESULT" = "success" ] || fail=1
-          elif [ "$PLATFORM_RESULT" != "success" ] && [ "$PLATFORM_RESULT" != "skipped" ]; then
-            fail=1
-          fi
-          exit "$fail"
+          set -euo pipefail
+          node scripts/verify-ci-selection.mjs \
+            --changes-result="$CHANGES_RESULT" \
+            platform-reference-work="$PLATFORM_SELECTED:$PLATFORM_RESULT"

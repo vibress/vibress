@@ -56,8 +56,32 @@ function normalizePath(file) {
   return String(file).trim().replace(/^\.\//, "");
 }
 
+const SENSITIVE_DOCS_PREFIXES = [
+  "docs/06-security/",
+  "docs/14-decisions/",
+  "docs/platform-roadmap/",
+  "docs/reports/evidence/",
+];
+
+const SENSITIVE_DOCS_TOKENS =
+  /(security|governance|policies|policy|evidence|contracts?|ledger|inventory|manifest|audits?|rubric|compliance|threat|vulnerabilit(?:y|ies)|privileges?|permissions?)/;
+
+function isSensitiveDocumentationPath(path) {
+  const lower = path.toLowerCase();
+  return (
+    SENSITIVE_DOCS_PREFIXES.some((prefix) => lower.startsWith(prefix)) ||
+    SENSITIVE_DOCS_TOKENS.test(lower)
+  );
+}
+
 function isDocumentationPath(path) {
-  return path === "README.md" || path.startsWith("docs/");
+  // Only genuinely inert Markdown may take the docs-only fast path. JSON/YAML
+  // contracts, SQL, evidence indexes, governance/security specifications, and
+  // other non-Markdown files under docs/ fall through to full validation.
+  if (path === "README.md") return true;
+  if (!path.startsWith("docs/")) return false;
+  if (!/\.(md|mdx)$/.test(path)) return false;
+  return !isSensitiveDocumentationPath(path);
 }
 
 function isSharedRootConfig(path) {
@@ -91,6 +115,15 @@ function classifyPath(path, categories) {
     path.endsWith(".sql")
   ) {
     categories.add("database");
+    return;
+  }
+
+  if (path.startsWith("docs/")) {
+    // Reached only for documentation paths that are not inert Markdown
+    // (contracts, evidence, security/governance specs, non-Markdown files):
+    // fail closed to the full plan.
+    categories.add("shared");
+    categories.add("unknown");
     return;
   }
 
