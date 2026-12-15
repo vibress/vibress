@@ -8,6 +8,7 @@ export interface WebSocketCollaborationOptions {
   authToken?: string | undefined;
   reconnectIntervalMs?: number | undefined;
   maxReconnectAttempts?: number | undefined;
+  maxInitialConnectAttempts?: number | undefined;
   autoConnect?: boolean | undefined;
 }
 
@@ -22,6 +23,8 @@ export class WebSocketCollaborationProvider implements CollaborationProvider {
     Set<(...args: unknown[]) => void>
   >();
   private reconnectAttempts = 0;
+  private initialConnectAttempts = 0;
+  private hasOpened = false;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private synced = false;
   private isDestroyed = false;
@@ -179,6 +182,8 @@ export class WebSocketCollaborationProvider implements CollaborationProvider {
 
       socket.onopen = () => {
         if (this.ws !== socket) return;
+        this.hasOpened = true;
+        this.initialConnectAttempts = 0;
         this.reconnectAttempts = 0;
         this.synced = false;
         this.handshakeAcked = false;
@@ -321,15 +326,40 @@ export class WebSocketCollaborationProvider implements CollaborationProvider {
         }
 
         if (!this.manualDisconnect && !this.isDestroyed && !this.isFencedOut) {
+          if (!this.hasOpened && this.boundGenerationId === null) {
+            this.initialConnectAttempts++;
+            const maxInitialAttempts = this.options.maxInitialConnectAttempts ?? 1;
+            if (this.initialConnectAttempts >= maxInitialAttempts) {
+              this.emit("connection-failed", [
+                { code: event.code, reason: event.reason },
+              ]);
+              return;
+            }
+          }
           this.scheduleReconnect();
         }
       };
 
       socket.onerror = () => {
-        socket.close();
+        if (
+          socket.readyState === WebSocket.OPEN ||
+          socket.readyState === WebSocket.CONNECTING
+        ) {
+          socket.close();
+        }
       };
     } catch {
       if (!this.manualDisconnect && !this.isDestroyed && !this.isFencedOut) {
+        if (!this.hasOpened && this.boundGenerationId === null) {
+          this.initialConnectAttempts++;
+          const maxInitialAttempts = this.options.maxInitialConnectAttempts ?? 1;
+          if (this.initialConnectAttempts >= maxInitialAttempts) {
+            this.emit("connection-failed", [
+              { code: 1006, reason: "WebSocket connection failed" },
+            ]);
+            return;
+          }
+        }
         this.scheduleReconnect();
       }
     }

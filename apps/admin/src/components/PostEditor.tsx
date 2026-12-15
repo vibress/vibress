@@ -99,6 +99,11 @@ interface Revision {
 type AutosaveState = "idle" | "saving" | "saved" | "failed" | "conflict";
 type LocalDurabilityUiState = "idle" | "pending" | DraftPersistenceStatus;
 
+function toDateTimeLocalValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export const PostEditor: React.FC<PostEditorProps> = ({
   postId,
   currentUserId,
@@ -177,6 +182,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const [saving, setSaving] = useState(false);
   const [autosaveState, setAutosaveState] = useState<AutosaveState>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [collaborationUnavailable, setCollaborationUnavailable] = useState(false);
   const [unsupportedSource, setUnsupportedSource] = useState<unknown | null>(null);
   const [unsupportedMessage, setUnsupportedMessage] = useState<string | null>(null);
 
@@ -185,7 +192,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
 
   const collaborationEnabled = useRef(enableCollaboration).current;
   const collabConfig = useMemo<CollaborationConfig | undefined>(() => {
-    if (!collaborationEnabled || !postId || typeof window === "undefined") return undefined;
+    if (!collaborationEnabled || collaborationUnavailable || !postId || typeof window === "undefined") return undefined;
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const host = window.location.host;
     const wsUrl = `${protocol}//${host}/api/admin/v1/posts/${postId}/collaboration/ws?publicationId=${encodeURIComponent(publicationIdRef.current)}`;
@@ -202,6 +209,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         const provider = new WebSocketCollaborationProvider(doc, {
           url: wsUrl,
           docId: id,
+          maxInitialConnectAttempts: 1,
           user: {
             id: currentUserIdRef.current || "staff",
             name: "Staff Editor",
@@ -287,10 +295,15 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         provider.on("epoch-conflict", () => {
           void applyIncomingDocument(loadPost);
         });
+        provider.on("connection-failed", () => {
+          if (!documentMountedRef.current || activePostIdRef.current !== postId) return;
+          provider.destroy();
+          setCollaborationUnavailable(true);
+        });
         return provider;
       },
     };
-  }, [postId, collaborationEnabled, restoreKey]);
+  }, [postId, collaborationEnabled, collaborationUnavailable, restoreKey]);
 
   // Coordinated Yjs restoration is enabled; server resets room and syncs active peers via epochs.
   const restoreDisabledReason: string | undefined = undefined;
@@ -532,7 +545,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
     hasUnsavedChangesRef.current = false;
     createdPostRef.current = null;
     autosaveConflictRef.current = false;
-    setAutosaveState("idle"); setSaving(false); setErrorMsg(null);
+    setAutosaveState("idle"); setSaving(false); setErrorMsg(null); setScheduleError(null);
+    setCollaborationUnavailable(false);
     setLocalDurabilityState("idle");
     setMultiTabNotice(null);
     setAvailableRecoveryDraft(null);
@@ -584,7 +598,9 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         }
         if (p.scheduledAt) {
           const d = new Date(p.scheduledAt);
-          setScheduledAtStr(d.toISOString().slice(0, 16));
+          if (!Number.isNaN(d.getTime())) {
+            setScheduledAtStr(toDateTimeLocalValue(d));
+          }
         }
 
         if (p.tags) {
@@ -1495,17 +1511,76 @@ export const PostEditor: React.FC<PostEditorProps> = ({
 
   const handleSchedule = async () => {
     const isCurrent = beginDocumentRequest(postId);
-    if (!postId || !canPublish || !scheduledAtStr) return;
+    const targetPostId = postId ?? createdPostRef.current?.id;
+    if (!targetPostId || !canPublish) return;
+    if (!scheduledAtStr) {
+      setScheduleError(tr("Select a future date and time to schedule this post."));
+      return;
+    }
+    const parsedDate = new Date(scheduledAtStr);
+    if (Number.isNaN(parsedDate.getTime())) {
+      setScheduleError(tr("Invalid schedule timestamp"));
+      return;
+    }
+    if (parsedDate.getTime() <= Date.now()) {
+      setScheduleError(tr("Scheduled time must be in the future"));
+      return;
+    }
+    if (featureImageSaveFailedRef.current || autosaveConflictRef.current) {
+      const msg = tr("Finish saving the latest article and cover changes before publishing.");
+      setErrorMsg(msg);
+      setScheduleError(msg);
+      return;
+    }
     try {
-      const scheduledAt = new Date(scheduledAtStr).toISOString();
-      await apiRequest(`/posts/${postId}/schedule`, {
+      setSaving(true);
+      setErrorMsg(null);
+      setScheduleError(null);
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      if (hasUnsavedChangesRef.current) {
+        await performAutosave();
+      }
+      if (featureImagePendingRef.current) {
+        await featureImageWritesRef.current.tail;
+      }
+      if (!isCurrent()) return;
+      if (featureImageSaveFailedRef.current || autosaveConflictRef.current || hasUnsavedChangesRef.current) {
+        const msg = tr("Finish saving the latest article and cover changes before publishing.");
+        setErrorMsg(msg);
+        setScheduleError(msg);
+        return;
+      }
+      const scheduledAt = parsedDate.toISOString();
+      const res = await apiRequest<{ post?: AdminPostDetail }>(`/posts/${targetPostId}/schedule`, {
         method: "POST",
         body: JSON.stringify({ scheduledAt }),
       });
-      if (isCurrent()) setStatus("scheduled");
+      if (isCurrent()) {
+        setStatus(res?.post?.status || "scheduled");
+        if (
+          res?.post?.version !== undefined &&
+          res.post.version >= latestVersionRef.current
+        ) {
+          setVersion(res.post.version);
+          latestVersionRef.current = res.post.version;
+        }
+        if (res?.post?.scheduledAt) {
+          const d = new Date(res.post.scheduledAt);
+          if (!Number.isNaN(d.getTime())) {
+            setScheduledAtStr(toDateTimeLocalValue(d));
+          }
+        }
+      }
     } catch (err) {
       if (!isCurrent()) return;
-      setErrorMsg(err instanceof Error ? err.message : "Schedule failed");
+      const msg = err instanceof Error ? err.message : "Schedule failed";
+      setErrorMsg(msg);
+      setScheduleError(msg);
+    } finally {
+      if (isCurrent()) setSaving(false);
     }
   };
 
@@ -1580,6 +1655,10 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   };
 
   const handleWorkflowTransition = async (newStatus: string) => {
+    if (newStatus === "scheduled" && scheduledAtStr) {
+      await handleSchedule();
+      return;
+    }
     const isCurrent = beginDocumentRequest(postId);
     if (postId) {
       try {
@@ -1712,6 +1791,12 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         </span>
       );
     }
+    const statusLabel =
+      status === "published"
+        ? tr("Published")
+        : status === "scheduled"
+          ? tr("Scheduled")
+          : tr("Draft");
     let primaryBadge: React.ReactNode;
     switch (autosaveState) {
       case "saving":
@@ -1724,7 +1809,9 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       case "saved":
         primaryBadge = (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground/80 font-normal">
-            {status === "published" ? `${tr("Published")} · ${tr("Saved")}` : tr("Draft - Saved")}
+            {status === "published" || status === "scheduled"
+              ? `${statusLabel} · ${tr("Saved")}`
+              : tr("Draft - Saved")}
           </span>
         );
         break;
@@ -1753,7 +1840,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       default:
         primaryBadge = (
           <span className="text-xs text-muted-foreground/80 font-normal">
-            {status === "published" ? tr("Published") : tr("Draft")}
+            {statusLabel}
           </span>
         );
         break;
@@ -2034,7 +2121,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
           </div>
 
           <VibressStudio
-            key={`${postId || "new"}-${restoreKey}`}
+            key={`${postId || "new"}-${restoreKey}-${collaborationUnavailable ? "local" : "collab"}`}
             value={studioDoc}
             metadataRevision={version}
             recoveryLocale={locale}
@@ -2073,8 +2160,10 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         selectedTagIds={selectedTagIds}
         setSelectedTagIds={(next) => { setSelectedTagIds(next); latestTagIdsRef.current = next; triggerAutosaveDebounced(); }}
         scheduledAtStr={scheduledAtStr}
-        setScheduledAtStr={setScheduledAtStr}
+        setScheduledAtStr={(next) => { setScheduledAtStr(next); setScheduleError(null); }}
         handleSchedule={handleSchedule}
+        scheduling={saving}
+        scheduleError={scheduleError}
         canPublish={canPublish}
         postId={postId || ""}
         revisions={revisions}
