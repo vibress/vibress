@@ -16,7 +16,7 @@ interface SitemapEntry {
   alternateLocales: Map<string, string>;
 }
 
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   const site = await getThemeSiteSettings();
   if (!site.publicationId) {
     return new Response("Publication metadata unavailable", {

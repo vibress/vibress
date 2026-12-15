@@ -6,7 +6,7 @@ import { getThemeSiteSettings } from "../../lib/site-settings";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   const site = await getThemeSiteSettings().catch(() => null);
   const authoritativeSiteUrl = site?.publicationId ? site.url : undefined;
   const isAuthoritative = hasConfiguredPublicSiteUrl(authoritativeSiteUrl);

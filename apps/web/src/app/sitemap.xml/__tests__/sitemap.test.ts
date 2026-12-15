@@ -48,7 +48,7 @@ describe("Sitemap XML Route — Multilingual & Taxonomy Validation (LOC-008)", (
 
   it("returns 503 when publication metadata is unavailable", async () => {
     mockGetThemeSiteSettings.mockResolvedValue({ publicationId: null });
-    const res = await GET();
+    const res = await GET(new Request("https://vibress.example.com/sitemap.xml"));
     expect(res.status).toBe(503);
   });
 
@@ -74,7 +74,7 @@ describe("Sitemap XML Route — Multilingual & Taxonomy Validation (LOC-008)", (
       pagination: { total: 1, page: 1, limit: 100, pages: 1 },
     });
 
-    const res = await GET();
+    const res = await GET(new Request("https://vibress.example.com/sitemap.xml"));
     expect(res.status).toBe(200);
     const xml = await res.text();
 
@@ -123,7 +123,7 @@ describe("Sitemap XML Route — Multilingual & Taxonomy Validation (LOC-008)", (
       pagination: { total: 0, page: 1, limit: 100, pages: 0 },
     });
 
-    const res = await GET();
+    const res = await GET(new Request("https://vibress.example.com/sitemap.xml"));
     expect(res.status).toBe(200);
     const xml = await res.text();
 
