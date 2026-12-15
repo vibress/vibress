@@ -254,7 +254,7 @@ describe("M03-S02 deterministic non-executing change planning", () => {
       .toMatchObject({ mappingStatus: "REQUIRES_REVIEW" });
   });
 
-  it("blocks unknown relation storage and invalid cross-installation edges", () => {
+  it("maps valid scoped relation storage to reviewed uuid FK and blocks invalid cross-installation edges", () => {
     const { manifest } = accepted();
     const relational = compileResourceSchema([
       crmCustomers(),
@@ -263,8 +263,21 @@ describe("M03-S02 deterministic non-executing change planning", () => {
         { id: "customer", type: "relation", required: false, targetResource: "customers" },
       ] },
     ], crmScope);
-    expect(plan(manifest, relational).operations).toContainEqual(
-      expect.objectContaining({ type: "ADD_FIELD", fieldId: "customer", status: "UNSUPPORTED" }),
+    const relationalPlan = plan(manifest, relational);
+    expect(relationalPlan.disposition).toBe("REVIEW_REQUIRED");
+    expect(relationalPlan.operations).toContainEqual(
+      expect.objectContaining({
+        type: "ADD_FIELD",
+        fieldId: "customer",
+        status: "REQUIRES_REVIEW",
+        compatibility: "ADDITIVE",
+        proposed: expect.objectContaining({
+          logicalType: "relation",
+          postgresType: "uuid",
+          mappingStatus: "REQUIRES_REVIEW",
+          targetResource: "customers",
+        }),
+      }),
     );
     expect(() => compileResourceSchema([
       crmCustomers(), { ...crmDeals(), installationId: asInstallationId("other-install") },
@@ -283,10 +296,11 @@ describe("M03-S02 deterministic non-executing change planning", () => {
       if (!(error instanceof ResourceSchemaError)) throw error;
       expect(error.code).toBe("UNSAFE_DEFINITION");
     }
-    expect(() => planSchemaChanges(createSchemaManifest(relational), relational, {
-      expectedCurrentDigest: createSchemaManifest(relational).digest,
+    const relationalManifest = createSchemaManifest(relational);
+    expect(planSchemaChanges(relationalManifest, relational, {
+      expectedCurrentDigest: relationalManifest.digest,
       scope: crmScope,
-    })).toThrow(/unmapped physical storage/);
+    }).disposition).toBe("NO_CHANGES");
   });
 
   it("rejects stale digests, absent manifest conflicts and crossed identities", () => {

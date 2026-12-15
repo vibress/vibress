@@ -161,6 +161,9 @@ function fieldSchema(field: FieldDefinition): Schema {
     case "text": schema = { type: "string", maxLength: CRUD_LIMITS.textLength, pattern: "^[^\\u0000\\uD800-\\uDFFF]*$(?![\\s\\S])" }; break;
     case "number": schema = { type: "number" }; break;
     case "integer": schema = { type: "integer", minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }; break;
+    case "uuid":
+      schema = { type: "string", minLength: 36, maxLength: 36,
+        pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\\s\\S])" }; break;
     case "boolean": schema = { type: "boolean" }; break;
     case "date":
       schema = { type: "string", minLength: 10, maxLength: 10, format: "date",
@@ -168,7 +171,8 @@ function fieldSchema(field: FieldDefinition): Schema {
     case "datetime":
       schema = { type: "string", maxLength: 24, format: "date-time",
         pattern: "^(?!0000-)\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$(?![\\s\\S])" }; break;
-    case "decimal": schema = decimalSchema(field.precision, field.scale); break;
+    case "decimal":
+    case "numeric": schema = decimalSchema(field.precision, field.scale); break;
     case "money": schema = moneySchema(field.precision, field.scale); break;
     case "enum": schema = { type: "string", maxLength: 63, enum: [...field.values] }; break;
     case "relation":

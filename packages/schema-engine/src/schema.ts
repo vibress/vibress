@@ -32,11 +32,18 @@ export type FieldDefinition =
     })
   | (FieldBase & { readonly type: "number"; readonly default?: number })
   | (FieldBase & { readonly type: "integer"; readonly default?: number })
+  | (FieldBase & { readonly type: "uuid"; readonly default?: string })
   | (FieldBase & { readonly type: "boolean"; readonly default?: boolean })
   | (FieldBase & { readonly type: "date"; readonly default?: string })
   | (FieldBase & { readonly type: "datetime"; readonly default?: string })
   | (FieldBase & {
       readonly type: "decimal";
+      readonly precision: number;
+      readonly scale: number;
+      readonly default?: string;
+    })
+  | (FieldBase & {
+      readonly type: "numeric";
       readonly precision: number;
       readonly scale: number;
       readonly default?: string;
@@ -48,6 +55,12 @@ export type FieldDefinition =
     })
   | (FieldBase & {
       readonly type: "json";
+      readonly maxBytes: number;
+      readonly maxDepth: number;
+      readonly maxKeys: number;
+    })
+  | (FieldBase & {
+      readonly type: "jsonb";
       readonly maxBytes: number;
       readonly maxDepth: number;
       readonly maxKeys: number;
@@ -338,6 +351,15 @@ function literalInteger(value: unknown, path: string): number {
   return Object.is(value, -0) ? 0 : value;
 }
 
+const UUID_LITERAL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function uuidLiteral(value: unknown, path: string): string {
+  if (typeof value !== "string" || !UUID_LITERAL.test(value)) {
+    return fail("UNSAFE_DEFINITION", path, "expected a canonical lowercase UUID literal, not an expression");
+  }
+  return value;
+}
+
 function dateLiteral(value: unknown, path: string): string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return fail("UNSAFE_DEFINITION", path, "expected a YYYY-MM-DD calendar date literal");
@@ -422,6 +444,12 @@ function normalizeField(value: unknown, path: string): FieldDefinition {
         id, type: "integer", required,
         ...(hasDefault ? { default: literalInteger(input.default, path + ".default") } : {}),
       });
+    case "uuid":
+      onlyKeys(input, ["id", "type", "required", "default"], path);
+      return Object.freeze({
+        id, type: "uuid", required,
+        ...(hasDefault ? { default: uuidLiteral(input.default, path + ".default") } : {}),
+      });
     case "date":
       onlyKeys(input, ["id", "type", "required", "default"], path);
       return Object.freeze({
@@ -438,6 +466,16 @@ function normalizeField(value: unknown, path: string): FieldDefinition {
         } : {}),
       });
     }
+    case "numeric": {
+      onlyKeys(input, ["id", "type", "required", "default", "precision", "scale"], path);
+      const { precision, scale } = precisionScale(input, path, 18, 0);
+      return Object.freeze({
+        id, type: "numeric", required, precision, scale,
+        ...(hasDefault ? {
+          default: decimalLiteral(input.default, path + ".default", precision, scale),
+        } : {}),
+      });
+    }
     case "money": {
       onlyKeys(input, ["id", "type", "required", "precision", "scale"], path);
       const { precision, scale } = precisionScale(input, path, 19, 2);
@@ -447,6 +485,10 @@ function normalizeField(value: unknown, path: string): FieldDefinition {
     case "json": {
       onlyKeys(input, ["id", "type", "required", "maxBytes", "maxDepth", "maxKeys"], path);
       return Object.freeze({ id, type: "json", required, ...boundedJson(input, path) });
+    }
+    case "jsonb": {
+      onlyKeys(input, ["id", "type", "required", "maxBytes", "maxDepth", "maxKeys"], path);
+      return Object.freeze({ id, type: "jsonb", required, ...boundedJson(input, path) });
     }
     case "media": {
       onlyKeys(input, ["id", "type", "required", "maxBytes", "maxDepth", "maxKeys"], path);
@@ -511,7 +553,7 @@ function normalizeField(value: unknown, path: string): FieldDefinition {
   }
 }
 
-const ORDERABLE_FIELD_TYPES = new Set(["text", "integer", "date", "datetime", "boolean", "decimal", "enum"]);
+const ORDERABLE_FIELD_TYPES = new Set(["text", "integer", "uuid", "date", "datetime", "boolean", "decimal", "numeric", "enum"]);
 
 /**
  * Declarations are ordered field-id tuples. The tuple order is significant

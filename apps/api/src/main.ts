@@ -81,6 +81,7 @@ import {
 import { mediaStreamRoutes } from "./routes/media-stream";
 import { adminOperationsRoutes } from "./routes/operations";
 import { adminOutboxOperatorRoutes } from "./routes/platform-outbox-operator";
+import { registerPlatformWorkflowRoutes } from "./routes/platform-workflows";
 import { aiRoutes } from "./routes/ai";
 import { collaborationRoutes } from "./routes/collaboration";
 import websocket from "@fastify/websocket";
@@ -478,6 +479,10 @@ export const buildApp = (options: BuildAppOptions = {}) => {
   fastify.register(adminSearchRoutes, { prefix: "/api/admin/v1" });
   fastify.register(adminOperationsRoutes, { prefix: "/api/admin/v1" });
   fastify.register(adminOutboxOperatorRoutes, { prefix: "/api/admin/v1" });
+  registerPlatformWorkflowRoutes(fastify, {
+    pool: getDbPool(),
+    prefix: "/api/admin/v1",
+  });
   fastify.register(aiRoutes, { prefix: "/api/admin/v1" });
   fastify.register(collaborationRoutes, { prefix: "/api/admin/v1" });
   fastify.register(collaborationWsRoutes, { prefix: "/api/admin/v1" });
