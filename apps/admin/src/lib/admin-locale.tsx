@@ -1240,12 +1240,25 @@ export function AdminLocaleProvider({
       }
     }
 
-    try {
-      const config = await getPublicationLocaleContextApi();
-      setLocale(normalize(config.primaryLocale));
+    const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+    const isSetupRoute =
+      pathname === "/admin/setup" || pathname === "/admin/setup/";
+    const isAuthOrSetupRoute =
+      isSetupRoute ||
+      pathname === "/admin/login" ||
+      pathname === "/admin/login/";
+
+    if (userId && !isAuthOrSetupRoute) {
+      try {
+        const config = await getPublicationLocaleContextApi();
+        setLocale(normalize(config.primaryLocale));
+        return;
+      } catch {
+        // Staff without settings.read or transient failure.
+      }
+    }
+    if (isSetupRoute) {
       return;
-    } catch {
-      // Anonymous login, first-run setup, or staff without settings.read.
     }
     try {
       const response = await fetch("/api/content/v1/site", {

@@ -14,13 +14,15 @@ const queryClient = createAdminQueryClient();
 type SetupState = "loading" | "uninstalled" | "installed" | "error";
 
 const AppContent: React.FC = () => {
-  const { user, isLoading, isAuthenticated, login, logout, can } = useAuth();
+  const [setupState, setSetupState] = useState<SetupState>("loading");
+  const [setupRetry, setSetupRetry] = useState(0);
+  const { user, isLoading, isAuthenticated, login, logout, can } = useAuth({
+    enabled: setupState === "installed",
+  });
   const { refresh, setUserId } = useAdminLocale();
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
   const currentPathRef = useRef(currentPath);
   useEffect(() => { currentPathRef.current = currentPath; }, [currentPath]);
-  const [setupState, setSetupState] = useState<SetupState>("loading");
-  const [setupRetry, setSetupRetry] = useState(0);
 
   useEffect(() => {
     setUserId(user?.id ?? null);
@@ -142,9 +144,9 @@ const AppContent: React.FC = () => {
         onComplete={async () => {
           // The server set the staff session cookie; refetch auth state so the
           // owner enters Admin without a manual sign-in.
+          setSetupState("installed");
           await queryClient.invalidateQueries({ queryKey: ["auth"] });
           await refresh();
-          setSetupState("installed");
           navigate("/admin");
         }}
       />
