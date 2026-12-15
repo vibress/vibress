@@ -3,7 +3,7 @@ import { Doc, applyUpdate, encodeStateAsUpdate } from "yjs";
 import {
   createMemoryCollaborationProvider,
   MemoryCollaborationProvider,
-} from "../collaboration/memory-collaboration-provider";
+} from "../memory-collaboration-provider";
 
 describe("Studio Real-Time CRDT Collaboration (Yjs)", () => {
   it("synchronizes simultaneous edits across two independent clients deterministically", () => {

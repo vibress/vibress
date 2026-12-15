@@ -12,7 +12,7 @@ import {
   LEGACY_PUBLICATION_FALLBACK,
 } from "@vibress/platform-kernel";
 import { verifyTenantScope } from "@vibress/tenancy";
-import { createDefaultStudioDocument } from "../../packages/studio-core/src";
+import { createDefaultStudioDocument } from "@vibress/studio-core";
 import {
   inventoryLegacyCms,
   mapLegacyCmsIdentity,

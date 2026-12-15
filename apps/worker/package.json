@@ -38,7 +38,7 @@
     "@vibress/security": "workspace:*",
     "@vibress/tags": "workspace:*",
     "@vibress/settings": "workspace:*",
-    "@vibress/studio-renderer": "workspace:*",
+    "@vibress/studio-renderer": "0.1.0",
     "@vibress/plugins": "workspace:*",
     "@vibress/api-contracts": "workspace:*",
     "@vibress/tenancy": "workspace:*"
