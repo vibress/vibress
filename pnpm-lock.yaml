@@ -160,6 +160,9 @@ importers:
       '@vibress/theme-core':
         specifier: workspace:*
         version: link:../../packages/theme-core
+      '@vibress/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

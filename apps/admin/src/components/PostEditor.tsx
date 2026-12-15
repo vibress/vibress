@@ -1,4 +1,5 @@
 import { useAdminLocale } from "../lib/admin-locale";
+import { slugify } from "@vibress/utils";
 import { EditorialAutosaveGenerations } from "../lib/editorial-autosave-generations";
 import { StudioDocumentRecovery } from "./editor/StudioDocumentRecovery";
 import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
@@ -1147,13 +1148,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
     }, 2000);
   }, [performAutosave, postId]);
 
-  const generateSlug = (text: string) => {
-    return text
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, "")
-      .trim()
-      .replace(/\s+/g, "-");
-  };
+  const generateSlug = (text: string) => slugify(text);
 
   const handleTitleChange = (val: string) => {
     setTitle(val);

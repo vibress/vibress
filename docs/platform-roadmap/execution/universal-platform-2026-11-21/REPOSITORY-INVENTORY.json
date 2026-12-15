@@ -18,7 +18,7 @@
         "typecheck"
       ],
       "sourceFileCount": 191,
-      "sourceImportCount": 1052,
+      "sourceImportCount": 1054,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -33,7 +33,8 @@
         "@vibress/studio-serializer",
         "@vibress/studio-transforms",
         "@vibress/studio-utils",
-        "@vibress/theme-core"
+        "@vibress/theme-core",
+        "@vibress/utils"
       ]
     },
     {
@@ -978,6 +979,7 @@
       ],
       "dependencies": [],
       "dependents": [
+        "@vibress/admin",
         "@vibress/api",
         "@vibress/authors",
         "@vibress/pages",
