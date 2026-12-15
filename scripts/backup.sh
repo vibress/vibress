@@ -184,6 +184,8 @@ elif [ -n "${RESOLVED_COMPOSE}" ]; then
     COMPOSE_ARGS+=(--env-file "${ENV_FILE}")
   fi
   COMPOSE_ARGS+=(-f "${RESOLVED_COMPOSE}")
+  PROJECT_NAME=$(docker compose "${COMPOSE_ARGS[@]}" config 2>/dev/null | grep -E '^name:' | head -n 1 | awk '{print $2}' || true)
+  PROJECT_NAME="${PROJECT_NAME:-${COMPOSE_PROJECT_NAME:-vibress-prod}}"
 
   # Target strictly within the resolved Compose file; refuse to fallback across compose files
   if docker compose "${COMPOSE_ARGS[@]}" ps -q "${POSTGRES_SERVICE}" 2>/dev/null | grep -q .; then

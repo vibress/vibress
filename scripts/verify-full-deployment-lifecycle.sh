@@ -45,7 +45,7 @@ echo -e "\n[Step 1/6] Scaffolding isolated production configuration..."
 
 cat << EOF > "${ENV_FILE}"
 NODE_ENV=production
-VIBRESS_VERSION=1.2.0
+VIBRESS_VERSION=0.2.0
 LOG_LEVEL=info
 POSTGRES_USER=vibress
 POSTGRES_PASSWORD=drill-secure-password-12345
