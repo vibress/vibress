@@ -5,15 +5,14 @@
 [Brand guidelines](docs/design/VIBRESS_BRAND_GUIDELINES.md)
 
 [![CI](https://github.com/vibress/vibress/actions/workflows/ci.yml/badge.svg)](https://github.com/vibress/vibress/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/vibress/vibress?color=blue)](https://github.com/vibress/vibress/releases)
+[![Development version: 0.2.0](https://img.shields.io/badge/version-0.2.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node: >=24.22.3](https://img.shields.io/badge/Node-%3E%3D24.22.3-brightgreen.svg)](package.json)
 [![pnpm: >=11.17.0](https://img.shields.io/badge/pnpm-%3E%3D11.17.0-orange.svg)](package.json)
 
-**Vibress** is an **early-development (`0.2.0`)**, open-source Content Management System (CMS) and publication platform designed as a self-hostable, full-stack alternative to existing CMS engines.
+**Vibress** is an open-source, self-hostable content management system (CMS) and publishing platform designed for modern content creation and publishing.
 
-> **Early-Development Notice & SemVer Version Reset (`1.2.0-rc.*` → `0.2.0`)**
-> Vibress `0.2.0` is active **early-development software** (not a mature `1.x` production release, and publication remains frozen pending explicit release authorization). The Core development version was intentionally reset from legacy `1.2.0-rc.*` pre-releases to `0.2.0`. Because SemVer orders `0.2.0 < 1.2.0-rc.2`, operators and automation must pin explicit digests/versions and **never** auto-select stale `1.x` pre-release tags or attempt destructive downgrades. Database migrations (`0000`–`0081`) remain strictly forward-only and immutable.
+Vibress is currently in development, with `0.2.0` planned as its first public release.
 
 The name **Vibress** represents:
 - **Vibe**: Modern, AI-assisted development and creator workflows.
@@ -177,7 +176,7 @@ For security vulnerability reporting and policies, please review [SECURITY.md](S
 
 ## Contributing
 
-We welcome community contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for contribution workflows, code quality guidelines, and testing requirements.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflows, code quality guidelines, and testing requirements.
 
 ---
 
