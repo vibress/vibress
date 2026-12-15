@@ -109,4 +109,4 @@
 ## Reference application
 
 - Actions: health
-- HTTP routes: /crm/customers, /crm/customers, /health
+- HTTP routes: /crm/customers, /crm/customers, /crm/customers/:id, /crm/customers/:id, /crm/customers/:id, /crm/customers/:id/archive, /health
