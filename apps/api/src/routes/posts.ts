@@ -26,6 +26,7 @@ import {
 } from "../collaboration/crdt-persistence";
 import { roomManager } from "../collaboration/room-manager";
 import { DOCUMENT_CONTENT_BODY_LIMIT_BYTES } from "../constants/limits";
+import { parsePaginationParam } from "../helpers/pagination";
 
 async function verifyPostEditAccess(id: string, req: FastifyRequest) {
   const existingPost = await postsService.findById(
@@ -105,8 +106,12 @@ export async function postRoutes(fastify: FastifyInstance) {
       if (status) params.status = status as ListPostsFilter["status"];
       if (authorId) params.authorId = authorId;
       if (search) params.search = search;
-      if (limit) params.limit = parseInt(limit, 10);
-      if (offset) params.offset = parseInt(offset, 10);
+      if (limit !== undefined) {
+        params.limit = parsePaginationParam(limit, 50, 1, 100);
+      }
+      if (offset !== undefined) {
+        params.offset = parsePaginationParam(offset, 0, 0);
+      }
       if (sortBy) params.sortBy = sortBy as ListPostsFilter["sortBy"];
       if (sortOrder)
         params.sortOrder = sortOrder as ListPostsFilter["sortOrder"];
@@ -211,7 +216,8 @@ export async function postRoutes(fastify: FastifyInstance) {
         if (
           err instanceof PostDomainError &&
           (err.code === "INVALID_AUTHOR_PUBLICATION" ||
-            err.code === "INVALID_TAG_PUBLICATION")
+            err.code === "INVALID_TAG_PUBLICATION" ||
+            err.code === "INVALID_FEATURE_IMAGE")
         ) {
           return reply.status(400).send({
             errors: [
@@ -425,7 +431,8 @@ export async function postRoutes(fastify: FastifyInstance) {
           }
           if (
             err.code === "INVALID_AUTHOR_PUBLICATION" ||
-            err.code === "INVALID_TAG_PUBLICATION"
+            err.code === "INVALID_TAG_PUBLICATION" ||
+            err.code === "INVALID_FEATURE_IMAGE"
           ) {
             return reply.status(400).send({
               errors: [

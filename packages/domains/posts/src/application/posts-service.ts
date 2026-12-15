@@ -693,9 +693,14 @@ export class PostsService {
       );
     }
 
+    const finalSlug = await generateUniqueSlug(rev.slug, async (candidate) => {
+      const found = await this.postRepo.findBySlug(candidate, post.publicationId);
+      return !!found && found.id !== post.id;
+    });
+
     const restored = await this.postRepo.update(postId, {
       title: rev.title,
-      slug: rev.slug,
+      slug: finalSlug,
       excerpt: rev.excerpt,
       content: rev.content,
       contentVersion: rev.contentVersion,
@@ -705,6 +710,9 @@ export class PostsService {
 
     if (this.mediaService) {
       const mediaRefs = extractMediaReferencesFromDocument(restored.content);
+      if (restored.featureImageId) {
+        mediaRefs.push({ mediaId: restored.featureImageId, fieldPath: "featureImage" });
+      }
       await this.mediaService.updateResourceMediaReferences(
         "post",
         restored.id,
