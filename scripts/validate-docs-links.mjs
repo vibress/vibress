@@ -35,12 +35,21 @@ const LEGACY_ROOT_PREFIX = "/vibress/";
 
 const markdownFiles = [];
 
-function collect(directory) {
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+function isMarkdown(filePath) {
+  return filePath.endsWith(".md") || filePath.endsWith(".mdx");
+}
+
+function collect(entryPath) {
+  const stat = fs.statSync(entryPath);
+  if (stat.isFile()) {
+    if (isMarkdown(entryPath)) markdownFiles.push(entryPath);
+    return;
+  }
+  for (const entry of fs.readdirSync(entryPath, { withFileTypes: true })) {
     if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
-    const fullPath = path.join(directory, entry.name);
+    const fullPath = path.join(entryPath, entry.name);
     if (entry.isDirectory()) collect(fullPath);
-    else if (entry.isFile() && entry.name.endsWith(".md"))
+    else if (entry.isFile() && isMarkdown(fullPath))
       markdownFiles.push(fullPath);
   }
 }
