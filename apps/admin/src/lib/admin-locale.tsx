@@ -1480,9 +1480,9 @@ export function AdminLocaleProvider({
       const response = await fetch("/api/content/v1/site", {
         credentials: "same-origin",
         cache: "no-store",
-        headers: publicationId
-          ? { "X-Publication-Id": publicationId }
-          : undefined,
+        ...(publicationId
+          ? { headers: { "X-Publication-Id": publicationId } }
+          : {}),
       });
       if (!response.ok) return;
       const json: unknown = await response.json();
