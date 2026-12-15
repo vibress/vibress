@@ -16,6 +16,8 @@ set -Eeuo pipefail
 #                             If path omitted, detects corresponding vibress_content_*.tar.gz.
 #   --content-volume <name>   Target Docker volume name (default: detected vibress_content volume)
 #   --content-dir <path>      Target host directory for local content
+#   --compose-file <file>     Docker compose file to target
+#   --env-file <file>         Path to environment file to source
 #   --confirm                 Confirm destructive operation (required in non-interactive mode)
 #   --skip-checksum           Bypass SHA-256 integrity verification
 #
@@ -55,6 +57,22 @@ ALLOW_UNSIGNED=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --compose-file)
+      if [ $# -lt 2 ]; then
+        echo "Error: --compose-file requires a file path argument." >&2
+        exit 1
+      fi
+      COMPOSE_FILE="$2"
+      shift
+      ;;
+    --env-file)
+      if [ $# -lt 2 ]; then
+        echo "Error: --env-file requires a file path argument." >&2
+        exit 1
+      fi
+      ENV_FILE="$2"
+      shift
+      ;;
     --confirm)
       CONFIRMED=1
       ;;
@@ -429,7 +447,11 @@ else
         echo "  Actual (archive):    ${ACTUAL_DB_SHA}" >&2
         exit 1
       fi
-      echo "✓ Database archive SHA-256 matches authenticated backup manifest."
+      if [ "${IS_SIGNED_BACKUP}" -eq 1 ]; then
+        echo "✓ Database archive SHA-256 matches authenticated backup manifest."
+      else
+        echo "✓ Database archive SHA-256 matches checksum-verified backup manifest (unsigned)."
+      fi
     fi
 
     # Correlate Content SHA-256 against manifest if requested
@@ -448,7 +470,11 @@ else
           echo "  Actual (archive):    ${ACTUAL_C_SHA}" >&2
           exit 1
         fi
-        echo "✓ Content archive SHA-256 matches authenticated backup manifest."
+        if [ "${IS_SIGNED_BACKUP}" -eq 1 ]; then
+          echo "✓ Content archive SHA-256 matches authenticated backup manifest."
+        else
+          echo "✓ Content archive SHA-256 matches checksum-verified backup manifest (unsigned)."
+        fi
       fi
     fi
 
@@ -468,7 +494,11 @@ else
           echo "  Actual (archive):    ${ACTUAL_S3_SHA}" >&2
           exit 1
         fi
-        echo "✓ S3 archive SHA-256 matches authenticated backup manifest."
+        if [ "${IS_SIGNED_BACKUP}" -eq 1 ]; then
+          echo "✓ S3 archive SHA-256 matches authenticated backup manifest."
+        else
+          echo "✓ S3 archive SHA-256 matches checksum-verified backup manifest (unsigned)."
+        fi
       fi
     fi
   fi
@@ -570,7 +600,11 @@ PG_USER="${POSTGRES_USER:-vibress}"
 PG_PASSWORD="${POSTGRES_PASSWORD:-vibress}"
 
 RESOLVED_COMPOSE=""
-if [ -n "${COMPOSE_FILE:-}" ] && [ -f "${COMPOSE_FILE}" ]; then
+if [ -n "${COMPOSE_FILE:-}" ]; then
+  if [ ! -f "${COMPOSE_FILE}" ]; then
+    echo "Error: Specified COMPOSE_FILE '${COMPOSE_FILE}' not found." >&2
+    exit 1
+  fi
   RESOLVED_COMPOSE="${COMPOSE_FILE}"
 elif [ -f "compose.dist.yml" ] && docker compose -f "compose.dist.yml" ps -q "${POSTGRES_SERVICE:-postgres}" 2>/dev/null | grep -q .; then
   RESOLVED_COMPOSE="compose.dist.yml"
@@ -588,7 +622,6 @@ elif [ -f "compose.dev.yml" ]; then
   RESOLVED_COMPOSE="compose.dev.yml"
 fi
 
-POSTGRES_SERVICE="${POSTGRES_SERVICE:-postgres}"
 RESTORE_MODE=""
 
 COMPOSE_CMD=(docker compose)
@@ -597,6 +630,16 @@ if [ -n "${ENV_FILE:-}" ] && [ -f "${ENV_FILE}" ]; then
 fi
 if [ -n "${RESOLVED_COMPOSE}" ]; then
   COMPOSE_CMD+=(-f "${RESOLVED_COMPOSE}")
+fi
+
+if [ -z "${POSTGRES_SERVICE:-}" ]; then
+  POSTGRES_SERVICE="postgres"
+  if [ -n "${RESOLVED_COMPOSE}" ]; then
+    COMPOSE_SERVICES=$("${COMPOSE_CMD[@]}" config --services 2>/dev/null || true)
+    if ! printf '%s\n' "${COMPOSE_SERVICES}" | grep -qx "postgres" && printf '%s\n' "${COMPOSE_SERVICES}" | grep -qx "postgres-restore"; then
+      POSTGRES_SERVICE="postgres-restore"
+    fi
+  fi
 fi
 
 if [ -n "${POSTGRES_HOST:-}" ]; then
