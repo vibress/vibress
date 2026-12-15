@@ -1,9 +1,12 @@
-import { getPublicSiteUrl } from "../../lib/seo-helpers";
+import { resolvePublicSiteUrl } from "../../lib/seo-helpers";
+import { getThemeSiteSettings } from "../../lib/site-settings";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const siteUrl = getPublicSiteUrl();
+export async function GET(request?: Request) {
+  const site = await getThemeSiteSettings().catch(() => null);
+  const authoritativeSiteUrl = site?.publicationId ? site.url : undefined;
+  const siteUrl = resolvePublicSiteUrl({ siteUrl: authoritativeSiteUrl, request });
   const isIndexingEnabled =
     process.env.PUBLIC_INDEXING_ENABLED !== "false" &&
     process.env.NODE_ENV !== "test";

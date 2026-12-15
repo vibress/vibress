@@ -1,7 +1,7 @@
 import { ContentApiClient } from "../../lib/content-api-client";
 import { getThemeSiteSettings } from "../../lib/site-settings";
 import { getLocalePrefix } from "@vibress/i18n";
-import { getPublicSiteUrl } from "../../lib/seo-helpers";
+import { resolvePublicSiteUrl } from "../../lib/seo-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +16,14 @@ interface SitemapEntry {
   alternateLocales: Map<string, string>;
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
   const site = await getThemeSiteSettings();
   if (!site.publicationId) {
     return new Response("Publication metadata unavailable", {
       status: 503, headers: { "Cache-Control": "no-store" },
     });
   }
-  const siteUrl = getPublicSiteUrl();
+  const siteUrl = resolvePublicSiteUrl({ siteUrl: site.url, request });
   const primary = site.primaryLocale || site.locale;
   const enabled = site.enabledLocales?.length ? site.enabledLocales : [primary];
   const entries = new Map<string, SitemapEntry>();

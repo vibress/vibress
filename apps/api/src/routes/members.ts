@@ -69,11 +69,15 @@ export async function memberRoutes(fastify: FastifyInstance) {
       }
 
       try {
-        await memberAuthService.requestAuthLink(email, {
-          ipAddress: req.ip,
-          userAgent: req.headers["user-agent"] || null,
-          requestId: req.id,
-        });
+        await memberAuthService.requestAuthLink(
+          email,
+          {
+            ipAddress: req.ip,
+            userAgent: req.headers["user-agent"] || null,
+            requestId: req.id,
+          },
+          req.publicationContext?.publicationId,
+        );
       } catch (err: unknown) {
         const code = (err as { code?: string })?.code;
         if (code === "MAIL_DELIVERY_FAILED") {
