@@ -190,20 +190,6 @@ describe("M07 packed SDK, upgrade contract, and real authenticated PG16/RLS/Work
     mkdirSync(nodeModulesSdk, { recursive: true });
     execFileSync("tar", ["-xzf", tgzPath, "-C", nodeModulesSdk, "--strip-components=1"]);
 
-    const kernelDir = path.join(repoRoot, "packages/platform-kernel");
-    const kernelPackOut = execFileSync("pnpm", ["pack", "--pack-destination", tmpDir], {
-      cwd: kernelDir,
-      encoding: "utf8",
-    });
-    const kernelTgzName = kernelPackOut.trim().split(/\r?\n/).find((l) => l.endsWith(".tgz"));
-    expect(kernelTgzName).toBeDefined();
-    const kernelTgzPath = path.isAbsolute(kernelTgzName!)
-      ? kernelTgzName!
-      : path.join(tmpDir, path.basename(kernelTgzName!));
-    const nodeModulesKernel = path.join(extAppDir, "node_modules", "@vibress", "platform-kernel");
-    mkdirSync(nodeModulesKernel, { recursive: true });
-    execFileSync("tar", ["-xzf", kernelTgzPath, "-C", nodeModulesKernel, "--strip-components=1"]);
-
     const customRouteContent = [
       `import { cliGenerateKeypair, cliSign, cliVerify, defineNativeAdminActionV1, SDK_VERSION } from "@vibress/plugin-sdk";`,
       `const keys = cliGenerateKeypair();`,
@@ -242,7 +228,7 @@ describe("M07 packed SDK, upgrade contract, and real authenticated PG16/RLS/Work
     const dryRun = cliUpgradeApplication(extAppDir, { toAbi: "1.2.0", apply: false, requiresMigration: true });
     expect(dryRun.compatible).toBe(true);
     expect(dryRun.generatedFilesUpdated).toEqual(["vibress.app.json"]);
-    expect(dryRun.handwrittenFilesPreserved).toEqual(["src/index.ts", "src/routes.ts"]);
+    expect(dryRun.handwrittenFilesPreserved).toEqual(["src/index.ts", "src/routes.ts", "src/index.test.ts"]);
     expect(dryRun.restoreGuidance.length).toBeGreaterThanOrEqual(3);
 
     const applied = cliUpgradeApplication(extAppDir, { toAbi: "1.2.0", apply: true });

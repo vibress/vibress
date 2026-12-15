@@ -1,5 +1,65 @@
 export type StarterTemplateKind = "minimal" | "crm";
 
+export interface VibressActionContext {
+  readonly requestId: string;
+  readonly applicationId: string;
+  readonly installationId: string;
+  readonly tenantId: string | null;
+  readonly principal: { readonly id: string; readonly roles: readonly string[] } | null;
+  readonly surface: "http" | "worker" | "cli";
+}
+
+export interface VibressActionInvocation<TInput = unknown> {
+  readonly context: VibressActionContext;
+  readonly input: TInput;
+  readonly pathParameters: Readonly<Record<string, string>>;
+}
+
+export interface VibressActionDefinition<TInput = unknown, TOutput = unknown> {
+  readonly name: string;
+  readonly permission: string;
+  readonly input: (raw: unknown) => TInput;
+  readonly handler: (invocation: VibressActionInvocation<TInput>) => Promise<TOutput> | TOutput;
+}
+
+export interface VibressActionRecordEntry {
+  readonly name: string;
+  readonly permission: string;
+  readonly input: (raw: unknown) => unknown;
+  readonly handler: (invocation: VibressActionInvocation<never>) => Promise<unknown> | unknown;
+}
+
+export interface VibressHttpRouteDefinition {
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  readonly path: string;
+  readonly action: string;
+  readonly auth: "public" | "member" | "staff";
+}
+
+export interface VibressApplicationDefinition<
+  TActions extends Readonly<Record<string, VibressActionRecordEntry>> = Readonly<
+    Record<string, VibressActionRecordEntry>
+  >,
+> {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly actions: TActions;
+  readonly http: readonly VibressHttpRouteDefinition[];
+}
+
+export function defineAction<TInput, TOutput>(
+  action: VibressActionDefinition<TInput, TOutput>,
+): VibressActionDefinition<TInput, TOutput> {
+  return action;
+}
+
+export function defineApplication<
+  const TActions extends Readonly<Record<string, VibressActionRecordEntry>>,
+>(definition: VibressApplicationDefinition<TActions>): VibressApplicationDefinition<TActions> {
+  return definition;
+}
+
 export interface ScaffoldedFile {
   readonly path: string;
   readonly content: string;
@@ -80,7 +140,6 @@ export function scaffoldApplicationTemplate(
         test: "vitest run",
       },
       dependencies: {
-        "@vibress/platform-kernel": abi,
         "@vibress/plugin-sdk": abi,
       },
       devDependencies: {
@@ -108,7 +167,7 @@ export function scaffoldApplicationTemplate(
         skipLibCheck: true,
       },
       include: ["src/**/*.ts"],
-      exclude: ["dist", "node_modules"],
+      exclude: ["dist", "node_modules", "src/**/*.test.ts"],
     },
     null,
     2,
@@ -124,9 +183,9 @@ export function scaffoldApplicationTemplate(
     `import {`,
     `  defineAction,`,
     `  defineApplication,`,
-    `  type ApplicationDefinition,`,
-    `} from "@vibress/platform-kernel";`,
-    `import type { PluginDefinition } from "@vibress/plugin-sdk";`,
+    `  type PluginDefinition,`,
+    `  type VibressApplicationDefinition,`,
+    `} from "@vibress/plugin-sdk";`,
     ``,
     `export const appEntry = {`,
     `  id: ${JSON.stringify(options.id)},`,
@@ -139,7 +198,7 @@ export function scaffoldApplicationTemplate(
     ``,
     `const noInput = (): null => null;`,
     ``,
-    `export function createApplication(): ApplicationDefinition {`,
+    `export function createApplication() {`,
     `  return defineApplication({`,
     `    id: appEntry.id,`,
     `    name: appEntry.name,`,
@@ -177,16 +236,14 @@ export function scaffoldApplicationTemplate(
     `  });`,
     `}`,
     ``,
-    `export default createApplication();`,
+    `export const application: VibressApplicationDefinition = createApplication();`,
+    ``,
+    `export default application;`,
     ``,
   ].join("\n");
 
   const entryTestTs = [
     `import { describe, expect, it } from "vitest";`,
-    `import {`,
-    `  asApplicationId,`,
-    `  asInstallationId,`,
-    `} from "@vibress/platform-kernel";`,
     `import { appEntry, createApplication } from "./index.js";`,
     ``,
     `describe(${JSON.stringify(`${options.name} application definition`)}, () => {`,
@@ -210,19 +267,16 @@ export function scaffoldApplicationTemplate(
     `    const app = createApplication();`,
     `    const health = app.actions.health;`,
     `    expect(health).toBeDefined();`,
-    `    const result = await health!.handler({`,
+    `    const result = await health.handler({`,
     `      context: {`,
     `        requestId: "test-req-1",`,
-    `        applicationId: asApplicationId(appEntry.id),`,
-    `        installationId: asInstallationId("test-install"),`,
+    `        applicationId: appEntry.id,`,
+    `        installationId: "test-install",`,
     `        tenantId: null,`,
     `        principal: null,`,
     `        surface: "http",`,
     `      },`,
-    `      input: health!.input(null),`,
-    `      transaction: {`,
-    `        query: async () => ({ rows: [], rowCount: 0 }),`,
-    `      },`,
+    `      input: health.input(null),`,
     `      pathParameters: {},`,
     `    });`,
     `    expect(result).toEqual({ status: "ok", application: appEntry.id });`,
@@ -253,20 +307,38 @@ export interface UpgradePlanResult {
   readonly breakingReasons: readonly string[];
 }
 
+const STRICT_SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+function parseStrictSemver(version: string): { major: number; minor: number; patch: number } | null {
+  const normalized = version.trim().replace(/^[\^~]/, "");
+  const match = STRICT_SEMVER_RE.exec(normalized);
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+  };
+}
+
 export function planPlatformUpgrade(input: {
   readonly fromAbi: string;
   readonly toAbi: string;
   readonly requiresMigration: boolean;
 }): UpgradePlanResult {
-  const fromMajor = Number(input.fromAbi.split(".")[0]);
-  const toMajor = Number(input.toAbi.split(".")[0]);
+  const from = parseStrictSemver(input.fromAbi);
+  const to = parseStrictSemver(input.toAbi);
   const breakingReasons: string[] = [];
-  if (Number.isNaN(fromMajor) || Number.isNaN(toMajor)) {
+  if (!from || !to) {
     breakingReasons.push("invalid ABI version format");
-  } else if (toMajor < fromMajor) {
-    breakingReasons.push(`downgrade from v${fromMajor} to v${toMajor} is not supported`);
-  } else if (toMajor > fromMajor) {
-    breakingReasons.push(`major ABI bump v${fromMajor} -> v${toMajor} requires explicit migration`);
+  } else if (
+    to.major < from.major ||
+    (to.major === from.major && (to.minor < from.minor || (to.minor === from.minor && to.patch < from.patch)))
+  ) {
+    breakingReasons.push(
+      `downgrade from v${from.major}.${from.minor}.${from.patch} to v${to.major}.${to.minor}.${to.patch} is not supported`,
+    );
+  } else if (to.major > from.major) {
+    breakingReasons.push(`major ABI bump v${from.major} -> v${to.major} requires explicit migration`);
   }
 
   const steps = ["verify-manifest", "check-compatibility"];
