@@ -1,4 +1,7 @@
-import { resolvePublicSiteUrl } from "../../lib/seo-helpers";
+import {
+  hasConfiguredPublicSiteUrl,
+  resolvePublicSiteUrl,
+} from "../../lib/seo-helpers";
 import { getThemeSiteSettings } from "../../lib/site-settings";
 
 export const dynamic = "force-dynamic";
@@ -6,6 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request?: Request) {
   const site = await getThemeSiteSettings().catch(() => null);
   const authoritativeSiteUrl = site?.publicationId ? site.url : undefined;
+  const isAuthoritative = hasConfiguredPublicSiteUrl(authoritativeSiteUrl);
   const siteUrl = resolvePublicSiteUrl({ siteUrl: authoritativeSiteUrl, request });
   const isIndexingEnabled =
     process.env.PUBLIC_INDEXING_ENABLED !== "false" &&
@@ -31,7 +35,7 @@ Sitemap: ${siteUrl}/sitemap.xml
   return new Response(body, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": isAuthoritative ? "public, max-age=3600" : "no-store",
     },
   });
 }

@@ -7,6 +7,9 @@ import { canonicalizeLocale, getLocalePrefix } from "@vibress/i18n";
 import { ContentApiClient } from "./content-api-client";
 
 const DEFAULT_PUBLIC_SITE_URL = "http://localhost:7777";
+const UNSAFE_HOST_CHARS_RE = /[@/\\?#\s\x00-\x1f\x7f]/;
+const BARE_HOST_AUTHORITY_RE =
+  /^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(?::[0-9]{1,5})?$/;
 
 function normalizeOrigin(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== "string") return null;
@@ -17,10 +20,24 @@ function normalizeOrigin(raw: string | null | undefined): string | null {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return null;
     }
+    if (parsed.username || parsed.password) {
+      return null;
+    }
     return `${parsed.protocol}//${parsed.host}`;
   } catch {
     return null;
   }
+}
+
+function normalizeExpectedHost(hostHeader: string, proto: "http" | "https"): string {
+  const lower = hostHeader.toLowerCase();
+  if (proto === "http" && lower.endsWith(":80")) {
+    return lower.slice(0, -3);
+  }
+  if (proto === "https" && lower.endsWith(":443")) {
+    return lower.slice(0, -4);
+  }
+  return lower;
 }
 
 function resolveOriginFromRequest(request: Request | undefined): string | null {
@@ -29,7 +46,7 @@ function resolveOriginFromRequest(request: Request | undefined): string | null {
   const hostHeader = forwardedHost || request.headers.get("host")?.split(",")[0]?.trim();
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
 
-  let fallbackProto = "http";
+  let fallbackProto: "http" | "https" = "http";
   try {
     const reqUrl = new URL(request.url);
     if (reqUrl.protocol === "https:") fallbackProto = "https";
@@ -37,14 +54,42 @@ function resolveOriginFromRequest(request: Request | undefined): string | null {
     // Ignore malformed request.url
   }
 
-  const proto = forwardedProto === "http" || forwardedProto === "https"
-    ? forwardedProto
-    : fallbackProto;
+  const proto: "http" | "https" =
+    forwardedProto === "http" || forwardedProto === "https"
+      ? forwardedProto
+      : fallbackProto;
 
   if (hostHeader) {
-    return normalizeOrigin(`${proto}://${hostHeader}`);
+    if (
+      UNSAFE_HOST_CHARS_RE.test(hostHeader) ||
+      !BARE_HOST_AUTHORITY_RE.test(hostHeader)
+    ) {
+      return null;
+    }
+    try {
+      const parsed = new URL(`${proto}://${hostHeader}`);
+      if (parsed.username || parsed.password) {
+        return null;
+      }
+      const expectedHost = normalizeExpectedHost(hostHeader, proto);
+      if (parsed.host !== expectedHost) {
+        return null;
+      }
+      return `${parsed.protocol}//${parsed.host}`;
+    } catch {
+      return null;
+    }
   }
   return normalizeOrigin(request.url);
+}
+
+export function hasConfiguredPublicSiteUrl(
+  siteUrl?: string | null | undefined,
+): boolean {
+  return Boolean(
+    normalizeOrigin(siteUrl) ||
+      normalizeOrigin(process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL),
+  );
 }
 
 export function resolvePublicSiteUrl(options?: {

@@ -38,12 +38,13 @@ describe("robots.txt Route — SITE_URL Resolution", () => {
 
     const res = await GET(new Request("http://127.0.0.1:7778/robots.txt"));
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=3600");
     const body = await res.text();
     expect(body).toContain("Sitemap: http://localhost:8899/sitemap.xml");
     expect(body).not.toContain("localhost:7777");
   });
 
-  it("falls back to forwarded request host when publication metadata is unavailable", async () => {
+  it("falls back to forwarded request host with Cache-Control: no-store when publication metadata is unavailable and SITE_URL is unset", async () => {
     mockGetThemeSiteSettings.mockResolvedValue({
       publicationId: undefined,
       url: "http://localhost:7777",
@@ -58,8 +59,26 @@ describe("robots.txt Route — SITE_URL Resolution", () => {
 
     const res = await GET(req);
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.text();
     expect(body).toContain("Sitemap: http://localhost:8899/sitemap.xml");
     expect(body).not.toContain("localhost:7777");
+  });
+
+  it("sets Cache-Control: no-store on degraded fallback when getThemeSiteSettings throws and SITE_URL is unset", async () => {
+    mockGetThemeSiteSettings.mockRejectedValue(new Error("API unavailable"));
+
+    const req = new Request("http://127.0.0.1:7778/robots.txt", {
+      headers: {
+        "x-forwarded-host": "localhost:8899",
+        "x-forwarded-proto": "http",
+      },
+    });
+
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const body = await res.text();
+    expect(body).toContain("Sitemap: http://localhost:8899/sitemap.xml");
   });
 });

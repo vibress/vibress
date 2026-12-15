@@ -53,6 +53,50 @@ describe("SEO Helpers — Canonical Architecture", () => {
     expect(resolvePublicSiteUrl()).toBe("http://localhost:7777");
   });
 
+  it("rejects injected host headers and URLs containing credentials", () => {
+    delete process.env.SITE_URL;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+
+    // Credentials / userinfo in siteUrl
+    expect(
+      resolvePublicSiteUrl({ siteUrl: "https://user:pass@evil.example.com" }),
+    ).toBe("http://localhost:7777");
+    expect(
+      resolvePublicSiteUrl({ siteUrl: "https://trusted.com@evil.com" }),
+    ).toBe("http://localhost:7777");
+
+    // Host header with @ userinfo injection
+    const userinfoReq = new Request("http://127.0.0.1:7778/robots.txt", {
+      headers: { "x-forwarded-host": "trusted.com@evil.com" },
+    });
+    expect(resolvePublicSiteUrl({ request: userinfoReq })).toBe(
+      "http://localhost:7777",
+    );
+
+    // Host header with path / query / fragment
+    const pathReq = new Request("http://127.0.0.1:7778/robots.txt", {
+      headers: { "x-forwarded-host": "evil.com/foo?x=1#y" },
+    });
+    expect(resolvePublicSiteUrl({ request: pathReq })).toBe(
+      "http://localhost:7777",
+    );
+
+    // Host header with ASCII control characters (mocked headers object since Fetch Headers rejects CRLF)
+    const ctrlReq = {
+      url: "http://127.0.0.1:7778/robots.txt",
+      headers: {
+        get(name: string) {
+          return name.toLowerCase() === "x-forwarded-host"
+            ? "evil.com\r\nX-Injected: 1"
+            : null;
+        },
+      },
+    } as unknown as Request;
+    expect(resolvePublicSiteUrl({ request: ctrlReq })).toBe(
+      "http://localhost:7777",
+    );
+  });
+
   it("builds default canonical url using public site URL and route path", () => {
     const meta = buildPageMetadata({
       title: "My Great Article",
