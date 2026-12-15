@@ -38,7 +38,7 @@
     "verify:sdk-compatibility": "node scripts/verify-sdk-compatibility.mjs",
     "verify:capability-matrix": "node scripts/verify-capability-matrix.mjs",
     "verify:cms-compatibility": "node scripts/verify-cms-compatibility.mjs",
-    "docs:validate-links": "node scripts/validate-docs-links.mjs docs/platform-roadmap",
+    "docs:validate-links": "node scripts/validate-docs-links.mjs docs",
     "prod:up": "docker compose -f compose.prod.yml up -d --build",
     "prod:down": "docker compose -f compose.prod.yml down",
     "prod:migrate": "docker compose -f compose.prod.yml run --rm migrate",

@@ -3,7 +3,7 @@
 **Status:** Revised **proposal** for stabilization and extension. The document revision is v1.0; this is **not** a Native wire protocol version, published SDK, feature flag approval or released API.  
 **Prepared:** 2026-10-28  
 **Owner:** Vibress core Plugins/SDK + Admin/API/Security/i18n owners.  
-**Companion:** [Unified Plugins Platform Roadmap v3.0](plugin-platform-master-roadmap-v3.md).  
+**Companion:** [Plugin System Overview](plugin-system.md).  
 **Compatibility:** Preserve existing `@vibress/plugin-sdk` and its runtime `SDK_VERSION = "1.0.0"`; `packages/plugin-sdk/package.json` currently declares package `1.2.0`, `private: true`. These version numbers do NOT represent a shipped stable public SDK.
 
 ## 1. Product promise
@@ -344,4 +344,4 @@ Package one example outside the monorepo and run `pnpm pack`/install (or equival
 
 **Exit condition:** a fully supported SDK is not declared stable until the independent consumer, security review, self-host/upgrade tests, Native UI operation and operator approvals all pass on the same accepted release candidate. No unsafe relaxation of authorizations or legacy compatibility is permitted to accelerate SDK publication.
 
-**Implementation note:** This specification is a proposed contract; its v1 example describes existing TypeScript exports, while the builder sketch is explicitly hypothetical. Updating this document neither adds SDK exports nor enables Native UI, creates migrations, installs a plugin or authorizes third-party executable code. See [v3 roadmap review and adoption register](plugin-roadmap-v3-review-and-adoption.md).
+**Implementation note:** This specification is a proposed contract; its v1 example describes existing TypeScript exports, while the builder sketch is explicitly hypothetical. Updating this document neither adds SDK exports nor enables Native UI, creates migrations, installs a plugin or authorizes third-party executable code.

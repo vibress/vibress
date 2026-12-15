@@ -60,11 +60,11 @@ describe("repository hygiene compatibility", () => {
     }
   });
 
-  it("preserves each historical report under the dated archive", () => {
+  it("does not track retired historical reports at root or in docs/archive", () => {
     const tracked = trackedFiles();
     for (const filename of archivedReports) {
       expect(tracked.has(filename), filename).toBe(false);
-      expect(tracked.has(`docs/archive/2026-09/${filename}`), filename).toBe(true);
+      expect(tracked.has(`docs/archive/2026-09/${filename}`), filename).toBe(false);
     }
   });
 

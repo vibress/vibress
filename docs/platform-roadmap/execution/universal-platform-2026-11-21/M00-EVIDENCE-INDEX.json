@@ -7,39 +7,27 @@
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
-      "sha256": "2ac3e77cffa927d75bf2cc01e4560009a38198fa733f4ff004a7c50df2cd0e23"
+      "sha256": "acbc3ab2f9d63b9177a1fb2e7237baeb0f21d8fcb63c9bdcc4e6c4293c654ca3"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
       "sha256": "a5050316fba55e2ddf83297c0440ca96e1dfa94b34e9f122f2c1f59f4ff3626a"
     },
     {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/BRANCH-CONSOLIDATION-INVENTORY-2026-11-21.md",
-      "sha256": "4978f67fb798b0f6bfa2cac2efbd481f46ba5dd340e6f29c44af7b8a4e82cfcb"
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-CAPABILITY-MATRIX.json",
+      "sha256": "b6be7855a0dd87b0226daa18933276d2ef7e21f00ca6a21133c2f0ac26aeed1d"
     },
     {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-BACKFILL-PITR-DRILL-REPORT.md",
-      "sha256": "585a13875aba3c91fbfd5e32fd75cd4058400282e87dc427dfe5fd223fc362ff"
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json",
+      "sha256": "29d9ef4377000a42b28637d466045e1b5ce882c389d131bc78cadbbd7a43b35e"
     },
     {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-UNIT-FAILURE-ROOT-CAUSE-REGISTER.md",
-      "sha256": "e93a4e57a0f8f8615f7cc68067dc8c7e5a52ca01ee3e4c358874421e3cebd7cb"
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/CMS-STUDIO-COMPATIBILITY-MANIFEST.json",
+      "sha256": "9e71839102faeb818333cb0f2bb37103b504bb500a6991907878b9d963c02ce4"
     },
     {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-TEST-ENVIRONMENT-RECOVERY-REPORT.md",
-      "sha256": "2ee329717294897cb990c9918442a6405b1bb683c6a0251e41fa08333b01e491"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-BASELINE-VS-CANDIDATE-REGRESSION-EVIDENCE.md",
-      "sha256": "9210cce241335e1251c149de02f0a5c3aa61e38b539b7e59a06c94670bb7d36e"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-MILESTONE-VERIFICATION.md",
-      "sha256": "bb3776145624cbd750df24330d2a4bf0c1f1580475cc103eb3e204569e121e45"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "sha256": "bb1cc4f233b07ee8887ea35bec40cda4977b2f3b4eb861a045097bd36e914447"
+      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/LOCAL-VERIFICATION-REGISTER.json",
+      "sha256": "f4fea4f5070274df7bd955af97f6a4517daddb9c9e8f59a80cc459ab71dfe10d"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-UNIT-TEST-LOG.txt",
@@ -50,60 +38,12 @@
       "sha256": "cd4a10d05d10db4f982b0270845cd0c6ad677f29068555bfbbdc93b9b03555e9"
     },
     {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-DELTA-CLASSIFICATION.md",
-      "sha256": "ccb487edb956ccb4f1a76b5c0d663274973e2caa5766c34b3ef794d946c832ce"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-DOCUMENTATION-RECONCILIATION.md",
-      "sha256": "772e40225dbe2421f4c35e0936212f1bfcbe23b8106422a7684c835f4a744a6e"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-GOVERNANCE-DECISION-REGISTER.md",
-      "sha256": "ca1b9bda41cc0563003103b945b77928c29b5db1646ac2e7c77ebe71fbbf14bf"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-MERGE-READINESS-REPORT.md",
-      "sha256": "e019755df791f31f9d929e4c9d366deab67834e9dedac18d0e333d29237d610e"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-INDEPENDENT-DELTA-VERDICT.md",
-      "sha256": "21de562c845484c72f5b3b5bc9801c0cdf3d17ca1d8cd6cdc63c11a12523ed1c"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-ENGINEERING-IMPLEMENTATION-REPORT.md",
-      "sha256": "087c49cbeb521c0f49ede3c88a84e0bf06998a07ded62dbcb2b6f2e807c5353c"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-REGISTRY-AND-IDENTITY-SECURITY-REPORT.md",
-      "sha256": "813fc4a26e4c66df9ee18e36562056e2482da0200fc4544d1b2b49638c5cb4c9"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-EXTERNAL-CONSUMER-CERTIFICATION.md",
-      "sha256": "0ad3c85747299bd7ae75b28798bd93f1d92519bdc4ecdbd1fefdfe70f9d793ce"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-FINAL-MILESTONE-VERIFICATION.md",
-      "sha256": "67f87419ffd33158756749986a311355506bbebb491376c9fd1e19774fd38d4f"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "sha256": "939dc7c2671ac76cd9c7618dbbc9e5bc3e29a66ec12dee2ba31ee079868010b3"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-INDEPENDENT-CERTIFICATION-VERDICT.md",
-      "sha256": "a04f20ce2dd9d66578aff2738a79dec4bfccc524c979f599c87aad89afec6b76"
-    },
-    {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-FINAL-UNIT-TEST-LOG.txt",
       "sha256": "95ba555d753eea9fe5a0095f33f4d9c9438607c3d905381da238431b8d3d45e2"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-ISOLATION-DRILL-LOG.txt",
       "sha256": "b45f1632bde5fe133dca47b74bebbe3ddd043125eb4df8a300c46b13ad0b0002"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-M01-FINAL-INDEPENDENT-DELTA-CLOSURE.md",
-      "sha256": "e35a09b064159767608b7d685b4047f762d562d0c74600151308c3c72b8c215e"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-PG16-RLS-DRILL-LOG.txt",
@@ -114,96 +54,8 @@
       "sha256": "f6725dd4c808a5187d40dbd57aedc022829e9b34820f0e6537ba0517e7dd510c"
     },
     {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-COMPLETE-IMPLEMENTATION-REPORT.md",
-      "sha256": "58453711534d7b8c5cdca04b538d840e2ec9bf7981c3d993f56a8cd6dad5ead2"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-POSTGRES-RLS-AND-PRIVILEGE-CERTIFICATION.md",
-      "sha256": "9aa2e02abeae25887bd41b34547105726e8306dc37e0d6fafa1547e8577e8368"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-OIDC-IAM-AND-REVOCATION-REPORT.md",
-      "sha256": "bdf69f17ff90bc9c8290018e4a8e739a878f5a385f6196e2373a5e0ead49fd60"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-TENANT-ISOLATION-REPORT.md",
-      "sha256": "7f6657be3991d6cbb3023f1e96c32928ce42844e74b9e1348780a01c3deff0b8"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-REDIS-S3-BACKUP-INSTALLATION-ISOLATION.md",
-      "sha256": "a929ee27a2ab89ea041af78c8a948d11662851d1f786dc1cb47a4f3fb4bfce57"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-GOVERNANCE-DECISIONS.md",
-      "sha256": "3aa2d3483546d75364ea484ceab193a17cd2385310bdfd2e8821eb3a88700334"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-DATA-LIFECYCLE-VERIFICATION.md",
-      "sha256": "a9c075fd5d078d4e337e7b0b553ab3ed7d1d265bb5553df15013e03f8050c5d0"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-MILESTONE-VERIFICATION.md",
-      "sha256": "9cb404b31dbe8e8135421579e576d2d7c636ee2711271a9b54d7637d723efb9d"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "sha256": "2b6a4027fcf412d95d781f92b46706996252ff756e34f99a109cc418c4f18bb7"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-READINESS-RECONCILIATION.md",
-      "sha256": "abf5a185e6af8d4157286f624c9ec7f0883ae6301cf2810d2f101c61a7d1de17"
-    },
-    {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-UNIT-TEST-LOG.txt",
       "sha256": "79f4b9f132f133c2fad2f2ef7238c09819eef84aadf1f924a34e4c03fe439ce8"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-LIVE-OIDC-INTEGRATION-REPORT.md",
-      "sha256": "9c6a8a67f7912c990bf5c789a215aeed6293583aaf872b97d41e21693870c614"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-AUTHORIZATION-CERTIFICATION.md",
-      "sha256": "630b76ab576d92e22ddfbe89e743550c53f746e75116ae7220f197c9892cc4af"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-REDIS-ACL-ISOLATION.md",
-      "sha256": "a8870da52ee75924c276e9c7631549cb69ddcf038a4aa3562bd48791cb2855a4"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-CREDENTIAL-IAM-ISOLATION.md",
-      "sha256": "14b1ec64b82eb87732d6bea7fd75b67fe07cf8ae4ad23cffc7c98b34ab3d453c"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BACKUP-RESTORE-AUTHORITY-DRILL.md",
-      "sha256": "f6d9598dab6046e748d063aab999c390abc2469b6262413388b86c84f8e29dfb"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-LIFECYCLE-INTEGRATION.md",
-      "sha256": "fc348c9eab3d24ff10994eb6bb81b70be2b328e1a91cebd90bd4eae777b28f9d"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-FINAL-SECURITY-DECISIONS.md",
-      "sha256": "813f601453acd87a7a7751523f65b9f5362f2d30fe92e8cdd10f15459e28a5b7"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INTEGRATED-SECURITY-VERIFICATION.md",
-      "sha256": "46a2d82506245479960e13f4e5ad2c547214cbbd280746044e1957a1fec18369"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
-      "sha256": "0e3b21c627ab3072f711e367fbb881f26655c2c21fd40a05ae209c0df938ff6e"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-SECURITY-READINESS.md",
-      "sha256": "015b3f3133e20b05bc3e79519d033f0726f9b01371ad2b4e71f8d97c3675d52c"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "sha256": "7a65f519c3d9b7f8d6f08dc928a0194b763add82fc69b352095b521f1bfb080f"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-DEPENDENCY-RECOVERY-HANDOFF.md",
-      "sha256": "6762863ff3f75a6aafac58de1e75e4277acf3838e9a6164ffa2cc19747e24f1f"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-CREDENTIAL-DRILL-LOG.txt",
@@ -222,70 +74,18 @@
       "sha256": "920c383883d7b650d1707b7d2eb2d1552af028bbaab6fa5a2a361196d863ec04"
     },
     {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-SECURITY-TEST-HARDENING.md",
-      "sha256": "3b3def101e7ddcee56ab49f555b463c498bcdfe622d638a147b5e1537f1ecb20"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-LIVE-INSTALLATION-ISOLATION.md",
-      "sha256": "dec24a01dd1e704e9c9adff5f65efc7244e8f4a871fef2349da2fa82189c5ff5"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-CONCURRENCY-CERTIFICATION.md",
-      "sha256": "ae2f122f32e544dbee66babb6ae3489f9b00391c6c0eb39d892d75d4005610d1"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-OFFBOARDING-INTEGRATION.md",
-      "sha256": "652b4d2e3c4928b6c6ee717c332c733a5452bd5494275354e0b07817b8a79411"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-RUNTIME-SECURITY-VERIFICATION.md",
-      "sha256": "b57396bfeab20470d4542e7a37a1cf4992f2cea5c205454efd59652645cddbad"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-FINAL-DECISION-PACKAGE.md",
-      "sha256": "9ce3472ff486129d97423559d504e753c65e76e81633fd07c9072e70dd4e11b9"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-ENGINEERING-READINESS-REPORT.md",
-      "sha256": "df007b34bff64c0379f91e40c64764b432f127f63114b398857f63923655e398"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D01-FINAL-SCOPE-DECISION-PACKAGE.md",
-      "sha256": "3a894f9ec8b53030f3fcb52aa4ab34624a4e6aa82dd6aa04370f9f94d408ecb3"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-      "sha256": "bc4fec9bebba2e20a1e30016acc72f9fc6bcad7a5a66a75d77015d3ae5622cf7"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
-      "sha256": "b9a70cd576c52319fea44196b1d3c0fcb2e0122581d5ace2906af7c489deab0a"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
-      "sha256": "e9bfecb76e96febe50311d5cd06e4c32e388e9c7718f031b0451c40410715502"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-OWNER-DECISION.md",
-      "sha256": "b661beea35a67dc4576ed72101b4bc18531858b2b1dd2938d5da4f4df2e91ac4"
-    },
-    {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-DRILL-LOG.txt",
       "sha256": "a3daaf8de6bfac6ab07db028cdc10be78f5e203c925fff8c359e15e4807ec52d"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-RUNTIME-FINAL-UNIT-LOG.txt",
       "sha256": "74563dd6591906de369e01ebdf3768944bed1bdc6a12a225634e592aa089986f"
-    },
-    {
-      "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INDEPENDENT-RECERTIFICATION.md",
-      "sha256": "226e25865a33a445fa33cb159c22601a7c521a9819244592e8390fd90b89a556"
     }
   ],
   "testSuites": [
     {
       "path": "scripts/__tests__/execution-traceability.test.mjs",
-      "sha256": "6f4d2bca551a63970aa359fb41fe22a0a478de749ac7e6458983c77e24d77b28",
+      "sha256": "f8ea778b5c7d1cba878f612e7018c4443f85a7cff61a25b5ada4bbb33d98998e",
       "negativeCases": true
     },
     {
@@ -382,97 +182,22 @@
       "apps/worker/src/processors/plugin-event-worker.ts",
       "apps/worker/src/processors/rolling-upgrade-guard.ts",
       "docs/DEVELOPER-QUICKSTART-AND-UPGRADE.md",
-      "docs/platform-roadmap/GOLDEN-APPLICATIONS.md",
-      "docs/platform-roadmap/RELEASE-VERSIONING-AND-SUPPORT-MATRIX.md",
-      "docs/platform-roadmap/execution/PLATFORM-BOOT-REGISTRY-RUNBOOK.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/CMS-STUDIO-COMPATIBILITY-MANIFEST.json",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/COMPATIBILITY-AND-UPGRADE-REPORT.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/FINAL-MERGE-AUTHORIZATION-PACKAGE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/FINAL-OWNER-DECISION-REGISTER.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-BASELINE-VS-CANDIDATE-REGRESSION-EVIDENCE.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-CAPABILITY-MATRIX.json",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-E02-ADR-DECISION-PACKAGES.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-E07-DEPLOYMENT-IDENTITY-ARCHITECTURE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-E11-OWNERSHIP-AND-QUALITY-BASELINE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-E13-ACTUAL-DX-TRIALS.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-E13-CRM-ADOPTER-DX-BASELINE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-MILESTONE-VERIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-TEST-ENVIRONMENT-RECOVERY-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-UNIT-FAILURE-ROOT-CAUSE-REGISTER.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-ENGINEERING-IMPLEMENTATION-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-EXTERNAL-APPLICATION-LIFECYCLE-TEST-MATRIX.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-EXTERNAL-CONSUMER-CERTIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-FINAL-MILESTONE-VERIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-REGISTRY-AND-IDENTITY-SECURITY-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-AUTHORIZATION-CERTIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-CONCURRENCY-CERTIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-TENANT-ISOLATION-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-ATOMIC-WORKER-IDEMPOTENCY-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BACKUP-RESTORE-AUTHORITY-DRILL.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BACKUP-RESTORE-DRILL-LOG.txt",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-LIVE-INSTALLATION-ISOLATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-REDIS-ACL-ISOLATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-COMPLETE-IMPLEMENTATION-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-CONCURRENT-API-WORKER-AUTHORIZATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INTEGRATED-SECURITY-VERIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-MILESTONE-VERIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-RUNTIME-SECURITY-VERIFICATION.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-UNIT-TEST-LOG.txt",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-HARDENING-FINAL-UNIT-LOG.txt",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-CERTIFICATION-VERDICT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-RECERTIFICATION-VERDICT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-LIVE-OIDC-INTEGRATION-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-MULTI-WORKER-FAULT-INJECTION-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-OIDC-IAM-AND-REVOCATION-REPORT.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-OIDC-INTEGRATION-LOG.txt",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-PG16-RLS-DRILL-LOG.txt",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-POSTGRES-RLS-AND-PRIVILEGE-CERTIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-FINAL-DECISION-PACKAGE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-FINAL-SECURITY-DECISIONS.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-GOVERNANCE-DECISIONS.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-REDIS-ACL-DRILL-LOG.txt",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-REDIS-S3-BACKUP-INSTALLATION-ISOLATION.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-CREDENTIAL-DRILL-LOG.txt",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-CREDENTIAL-IAM-ISOLATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-SECURITY-TEST-HARDENING.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-DATA-LIFECYCLE-VERIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-LIFECYCLE-INTEGRATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-OFFBOARDING-END-TO-END.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-OFFBOARDING-INTEGRATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02A-ATOMIC-RECEIPT-EXECUTION-REPORT.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02A-RECEIPT-FAULT-DRILL-LOG.txt",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02B-CONCURRENT-AUTHORIZATION-DRILL-LOG.txt",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02B-CONCURRENT-AUTHORIZATION-EXECUTION-REPORT.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02C-TENANT-OFFBOARDING-DRILL-LOG.txt",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02C-TENANT-OFFBOARDING-EXECUTION-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D01-DECISION-PACKAGE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D01-FINAL-SCOPE-DECISION-PACKAGE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-BACKFILL-PITR-DRILL-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-BLOCKER.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-DECISION-PACKAGE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-DEPENDENCY-RECOVERY-HANDOFF.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M04-OFFLINE-CONTRACT-INTEGRATION-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/M06-OUTBOX-LOCAL-EVIDENCE.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/PRODUCTION-READINESS-REPORT.md",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
       "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/SECURITY-FINDINGS-REGISTER.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-ENGINEERING-READINESS-REPORT.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-OWNER-DECISION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-READINESS-RECONCILIATION.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-SECURITY-READINESS.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-M00-M02.md",
-      "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE1-WAVE2-INTEGRATION-REPORT.md",
       "packages/api-contracts/src/visual-app-ir.ts",
       "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
       "packages/database/migrations/0078_platform_worker_effect_receipts_retention_rls.sql",

@@ -124,8 +124,8 @@ export function buildPgSecurityInventory(root) {
       bypassRlsReferences: countMatches(source, /BYPASSRLS/gi),
       nonSuperuserChecks: countMatches(source, /rolsuper|rolbypassrls/gi),
       searchPathHardening: countMatches(source, /search_path/gi),
-      r26References: countMatches(source + read(root, "docs/platform-roadmap/execution/universal-platform-2026-11-21/STATUS-AND-BASELINE.md"), /R26/g),
-      f012References: countMatches(read(root, "docs/platform-roadmap/execution/universal-platform-2026-11-21/STATUS-AND-BASELINE.md"), /F-012/g),
+      r26References: countMatches(source + read(root, "AGENTS.md"), /R26/g),
+      f012References: countMatches(read(root, "AGENTS.md"), /F-012/g),
     },
     migrations,
     requiredDecisions: [

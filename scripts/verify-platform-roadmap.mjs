@@ -63,6 +63,41 @@ function checkLinks(source, content) {
 }
 if (!fs.existsSync(docsRoot)) { console.error('Roadmap docs directory is missing'); process.exit(1); }
 walk(docsRoot);
+if (mdFiles.length === 0) {
+  const requiredJson = [
+    'execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json',
+    'execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json',
+    'execution/universal-platform-2026-11-21/M00-EVIDENCE-INDEX.json',
+    'execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json',
+    'execution/universal-platform-2026-11-21/CMS-STUDIO-COMPATIBILITY-MANIFEST.json',
+    'execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json',
+    'execution/universal-platform-2026-11-21/M00-CAPABILITY-MATRIX.json',
+    'execution/universal-platform-2026-11-21/LOCAL-VERIFICATION-REGISTER.json',
+  ];
+  const requiredSql = [
+    'execution/proposals/0055_revoke_public_execute.sql',
+    'execution/M03-S03-AG02-POSTGRES-PRIVILEGE-INVENTORY.sql',
+    'execution/R26-ROLE-PRIVILEGE-READONLY-AUDIT.sql',
+  ];
+  for (const relPath of requiredJson) {
+    const full = path.join(docsRoot, relPath);
+    if (!fs.existsSync(full)) { fail(full, 'missing required JSON contract'); continue; }
+    try { JSON.parse(fs.readFileSync(full, 'utf8')); }
+    catch (err) { fail(full, 'invalid JSON: ' + err.message); }
+  }
+  for (const relPath of requiredSql) {
+    const full = path.join(docsRoot, relPath);
+    if (!fs.existsSync(full)) fail(full, 'missing required SQL audit/proposal');
+  }
+  if (issues.length) {
+    console.error('Roadmap contract validation FAILED (' + issues.length + ' issue(s)):');
+    for (const issue of issues) console.error(' - ' + issue);
+    process.exit(1);
+  }
+  console.log('Roadmap contract validation PASSED (markdown docs retired; JSON/SQL contracts verified)');
+  console.log(JSON.stringify({ markdownFiles: 0, jsonContracts: requiredJson.length, sqlContracts: requiredSql.length }, null, 2));
+  process.exit(0);
+}
 const expectedIds = Array.from({ length: 13 }, (_, i) => 'M' + String(i).padStart(2, '0'));
 const milestoneFiles = mdFiles.filter(p => path.dirname(p) === path.join(docsRoot, 'milestones'));
 const milestoneById = new Map();

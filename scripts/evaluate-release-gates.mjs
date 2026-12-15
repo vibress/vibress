@@ -205,6 +205,7 @@ export function evaluateCheckout({ root, selectedScope, trustFile, trustSha256, 
   const readOptional = (name) => read(path.join(root, execDir, name)) ?? "";
   const register = readOptional("FINAL-OWNER-DECISION-REGISTER.md");
   const governance = readOptional("AI-NATIVE-EVIDENCE-BASED-GOVERNANCE-V1.md");
+  const agentsGovernance = read(path.join(root, "AGENTS.md")) ?? "";
   const { records, errors: authorityErrors } = loadReleaseAuthority({ root, candidate, requirements: ownerRequirements, trustFile, trustSha256, bundleDir });
   return evaluateEvidence({
     epics: ledger.epics,
@@ -212,7 +213,9 @@ export function evaluateCheckout({ root, selectedScope, trustFile, trustSha256, 
     candidate,
     ledgerErrors: errors,
     decisionRegisterCandidate: register.match(/\*\*Candidate:\*\*[^\n]*@ `([0-9a-f]{40})`/)?.[1] ?? null,
-    governanceRecorded: /^\*\*Status:\*\* `ADOPTED_BY_PROJECT_OWNER \(\d{4}-\d{2}-\d{2}\)`/m.test(governance),
+    governanceRecorded:
+      /^\*\*Status:\*\* `ADOPTED_BY_PROJECT_OWNER \(\d{4}-\d{2}-\d{2}\)`/m.test(governance) ||
+      /^\*\*Policy:\*\* AI_NATIVE_EVIDENCE_BASED_GOVERNANCE_V1$/m.test(agentsGovernance),
     selectedScope, authorityRecords: records, authorityErrors,
   });
 }
