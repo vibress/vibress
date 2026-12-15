@@ -21,6 +21,12 @@ Release candidates are formatted as `vMAJOR.MINOR.PATCH-rc.N` (e.g. `v0.1.0-rc.1
   - Release minor: `vibress-api:0.1`
   - Latest production release: `vibress-api:latest`
 
+### Installation and Upgrade Safety
+- Pin explicitly selected, verified versions or artifact digests; do not automatically select unsupported versions.
+- Version ordering alone does not establish upgrade compatibility. Reject unsupported downgrades and never perform destructive schema rollbacks.
+- Database migrations are forward-only; existing applied migration files remain immutable.
+- SDK, Studio, platform kernel, theme, and plugin packages may be versioned independently of the Core product.
+
 ### 3. Build & Operational Metadata Exposure
 Application artifacts inject build arguments during compilation:
 - `VIBRESS_VERSION`: Product version (defaults to active semver)

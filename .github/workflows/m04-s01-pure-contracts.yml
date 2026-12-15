@@ -25,6 +25,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24.22.3"
+          cache: "pnpm"
       - name: Verify exact source and frozen dependencies
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
