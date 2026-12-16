@@ -96,13 +96,18 @@ function resolveOriginFromRequest(request: Request | undefined): string | null {
   return normalizeOrigin(request.url);
 }
 
+function configuredOrigin(siteUrl?: string | null): string | null {
+  return (
+    normalizeOrigin(siteUrl) ||
+    normalizeOrigin(process.env.SITE_URL) ||
+    normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL)
+  );
+}
+
 export function hasConfiguredPublicSiteUrl(
   siteUrl?: string | null | undefined,
 ): boolean {
-  return Boolean(
-    normalizeOrigin(siteUrl) ||
-      normalizeOrigin(process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL),
-  );
+  return Boolean(configuredOrigin(siteUrl));
 }
 
 export function resolvePublicSiteUrl(options?: {
@@ -110,8 +115,7 @@ export function resolvePublicSiteUrl(options?: {
   request?: Request | undefined;
 }): string {
   return (
-    normalizeOrigin(options?.siteUrl) ||
-    normalizeOrigin(process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL) ||
+    configuredOrigin(options?.siteUrl) ||
     resolveOriginFromRequest(options?.request) ||
     DEFAULT_PUBLIC_SITE_URL
   );

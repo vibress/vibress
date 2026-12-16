@@ -525,9 +525,9 @@ export async function cleanupOwnedQueueJobs({
   const deadline = Date.now() + timeoutMs;
   const unresolved = new Set(ids);
   const errors = new Set();
-  let active = new Set();
+  // A partial poll must not erase the last confirmed state of other jobs.
+  const active = new Set();
   while (unresolved.size > 0 && Date.now() < deadline) {
-    active = new Set();
     for (const id of unresolved) {
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) break;
@@ -538,6 +538,7 @@ export async function cleanupOwnedQueueJobs({
           `Queue job ${id} lookup`,
         );
         if (!job) {
+          active.delete(id);
           unresolved.delete(id);
           continue;
         }
@@ -550,6 +551,7 @@ export async function cleanupOwnedQueueJobs({
           active.add(id);
           continue;
         }
+        active.delete(id);
         await withTimeout(
           job.remove(),
           deadline - Date.now(),
