@@ -7,7 +7,9 @@ import { t } from "../../../lib/i18n";
 
 interface ThemeLayoutProps {
   children: React.ReactNode;
-  site: ThemeSiteSettings;
+  site: ThemeSiteSettings & {
+    primaryNav?: Array<{ label: string; url: string }> | undefined;
+  };
   settings: Record<string, unknown>;
   bodyClass?: string;
 }
@@ -60,6 +62,7 @@ export function ThemeLayout({
           siteTitle={site.title}
           siteLogo={site.logoUrl}
           settings={settings}
+          primaryNav={site.primaryNav}
           locale={site.locale}
         />
 
