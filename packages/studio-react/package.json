@@ -32,7 +32,7 @@
     "@vibress/studio-serializer": "workspace:*",
     "@vibress/studio-transforms": "workspace:*",
     "@vibress/studio-utils": "workspace:*",
-    "lexical": "0.13.1",
+    "lexical": "0.54.0",
     "lucide-react": "^1.72.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",

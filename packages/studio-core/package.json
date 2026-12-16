@@ -15,7 +15,7 @@
     "@lexical/selection": "0.13.1",
     "@lexical/utils": "0.52.0",
     "@vibress/studio-utils": "workspace:*",
-    "lexical": "0.13.1",
+    "lexical": "0.54.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {

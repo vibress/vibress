@@ -13,7 +13,7 @@
     "@vibress/studio-cards": "workspace:*",
     "@vibress/studio-core": "workspace:*",
     "@vibress/studio-nodes": "workspace:*",
-    "lexical": "0.13.1"
+    "lexical": "0.54.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.31",
