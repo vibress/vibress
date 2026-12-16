@@ -137,14 +137,14 @@ function buildCsp(nonce: string, allowEmbedding = false): string {
     "form-action 'self'",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    "font-src 'self' data:",
     "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://plausible.io https://*.posthog.com",
     // Approved Studio embed providers only — never frame-src *.
     // Matches packages/studio-utils getEmbedProvider() allowlist.
     "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
     scriptDirectives,
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
-    `style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com`,
+    `style-src 'self' 'unsafe-inline'`,
+    `style-src-elem 'self' 'unsafe-inline'`,
     `style-src-attr 'unsafe-inline'`,
   ].join("; ");
 }

@@ -21,6 +21,26 @@ import {
   resetAccountThrottle,
 } from "../helpers/account-throttle";
 
+function formatMemberProfile(member: {
+  id: string;
+  email: string;
+  name?: string | null;
+  avatar?: string | null;
+  emailVerifiedAt?: Date | null;
+  createdAt: Date;
+}) {
+  const avatar = member.avatar || null;
+  return {
+    id: member.id,
+    email: member.email,
+    name: member.name || null,
+    avatar,
+    avatarUrl: getAvatarUrl(avatar, member.email || member.id),
+    emailVerified: !!member.emailVerifiedAt,
+    createdAt: member.createdAt.toISOString(),
+  };
+}
+
 export async function memberRoutes(fastify: FastifyInstance) {
   // Request sign-in link (enumeration-safe; unified signup/login)
   fastify.post("/auth/request", {
@@ -203,22 +223,31 @@ export async function memberRoutes(fastify: FastifyInstance) {
   // Magic links are consumed only through POST so Origin validation applies;
   // a GET handler here would allow cross-site login CSRF with a leaked token.
 
+  // Lightweight session check for public pages (returns 200 even when signed out)
+  fastify.get("/session", {
+    handler: async (req, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      const token = extractMemberSessionToken(req);
+      if (!token) {
+        return reply.status(200).send({ authenticated: false, member: null });
+      }
+      const member = await memberAuthService.resolveSession(token);
+      if (!member) {
+        return reply.status(200).send({ authenticated: false, member: null });
+      }
+      return reply.status(200).send({
+        authenticated: true,
+        member: formatMemberProfile(member),
+      });
+    },
+  });
+
   // Current member
   fastify.get("/me", {
     preHandler: [requireMemberSession],
     handler: async (req, reply) => {
-      const member = req.member!;
-      const avatar = member.avatar || null;
       return reply.status(200).send({
-        member: {
-          id: member.id,
-          email: member.email,
-          name: member.name || null,
-          avatar,
-          avatarUrl: getAvatarUrl(avatar, member.email || member.id),
-          emailVerified: !!member.emailVerifiedAt,
-          createdAt: member.createdAt.toISOString(),
-        },
+        member: formatMemberProfile(req.member!),
       });
     },
   });
