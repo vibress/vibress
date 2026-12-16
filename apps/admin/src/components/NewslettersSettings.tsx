@@ -20,8 +20,14 @@ export function NewslettersSettings() {
   const [newsletters, setNewsletters] = useState<AdminNewsletter[]>([]);
   const [sends, setSends] = useState<AdminNewsletterSend[]>([]);
   const [suppressions, setSuppressions] = useState<AdminSuppression[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    kind: "error" | "success";
+    text: string;
+  } | null>(null);
+  const onError = (text: string) => setFeedback({ kind: "error", text });
+  const onMessage = (text: string) => setFeedback({ kind: "success", text });
+  const error = feedback?.kind === "error" ? feedback.text : loadError;
   const [sendNlId, setSendNlId] = useState("");
 
   const refresh = async () => {
@@ -37,9 +43,9 @@ export function NewslettersSettings() {
       if (n.newsletters.length > 0 && n.newsletters[0] && !sendNlId) {
         setSendNlId(n.newsletters[0].id);
       }
-      setError(null);
+      setLoadError(null);
     } catch (err: unknown) {
-      setError(
+      setLoadError(
         err instanceof Error ? err.message : "Failed to load newsletters",
       );
     }
@@ -59,14 +65,14 @@ export function NewslettersSettings() {
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-medium">
+        <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-medium">
           {error}
         </div>
       )}
 
-      {message && (
-        <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
-          {message}
+      {feedback?.kind === "success" && (
+        <div role="status" className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
+          {feedback.text}
         </div>
       )}
 
@@ -109,8 +115,8 @@ export function NewslettersSettings() {
       <div className={tab === "newsletters" ? "" : "hidden"}>
         <NewslettersListPanel
           newsletters={newsletters}
-          onError={setError}
-          onMessage={setMessage}
+          onError={onError}
+          onMessage={onMessage}
           onChanged={refresh}
         />
       </div>
@@ -120,16 +126,16 @@ export function NewslettersSettings() {
           sends={sends}
           sendNlId={sendNlId}
           onSendNlIdChange={setSendNlId}
-          onError={setError}
-          onMessage={setMessage}
+          onError={onError}
+          onMessage={onMessage}
           onChanged={refresh}
         />
       </div>
       <div className={tab === "suppressions" ? "" : "hidden"}>
         <SuppressionsPanel
           suppressions={suppressions}
-          onError={setError}
-          onMessage={setMessage}
+          onError={onError}
+          onMessage={onMessage}
           onChanged={refresh}
         />
       </div>

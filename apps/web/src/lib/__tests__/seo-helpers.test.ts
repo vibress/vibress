@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   getPublicSiteUrl,
+  hasConfiguredPublicSiteUrl,
   resolvePublicSiteUrl,
   buildPageMetadata,
   buildPostJsonLd,
@@ -22,6 +23,15 @@ describe("SEO Helpers — Canonical Architecture", () => {
 
   it("resolves public site url from environment without admin origin contamination", () => {
     expect(getPublicSiteUrl()).toBe("https://vibress.example.com");
+  });
+
+  it("uses the valid public origin before request headers when SITE_URL is blank", () => {
+    process.env.SITE_URL = "   ";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://blog.example.com/path";
+    const request = new Request("https://proxy.example.com/robots.txt");
+
+    expect(resolvePublicSiteUrl({ request })).toBe("https://blog.example.com");
+    expect(hasConfiguredPublicSiteUrl()).toBe(true);
   });
 
   it("prefers authoritative publication siteUrl and request headers over localhost:7777 fallback", () => {
