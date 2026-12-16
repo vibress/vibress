@@ -110,8 +110,9 @@ VIBRESS_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef012345678
 BACKUP_SIGNING_KEY=drill-backup-signing-key-0123456789abcdef0123456789abcdef
 VIBRESS_SETUP_TOKEN=drill-setup-token-0123456789abcdef
 NEWSLETTER_UNSUBSCRIBE_SECRET=drill-unsub-secret-12345
-STRIPE_SECRET_KEY=sk_test_drill_mock_key
-STRIPE_WEBHOOK_SECRET=whsec_drill_mock_webhook_secret
+# Stripe billing is intentionally not configured in the drill: a test-mode key
+# trips the production live-key guard during migrations, and no payment calls
+# are made by this drill.
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_SECURE=false
@@ -349,8 +350,10 @@ echo "Baseline Theme SHA-256: ${EXPECTED_THEME_SHA}"
 echo -e "\n[Phase 4/6] Executing deploy-production.sh upgrade pipeline against populated v1.1.0 cluster..."
 
 UPGRADE_LOG=""
-if ! UPGRADE_LOG=$(./scripts/deploy-production.sh --compose-file "${COMPOSE_FILE}" --env-file "${ENV_FILE}" 2>&1); then
-  echo "Error: Upgrade deployment failed with exit code $?!" >&2
+UPGRADE_RC=0
+UPGRADE_LOG=$(./scripts/deploy-production.sh --compose-file "${COMPOSE_FILE}" --env-file "${ENV_FILE}" 2>&1) || UPGRADE_RC=$?
+if [ "${UPGRADE_RC}" -ne 0 ]; then
+  echo "Error: Upgrade deployment failed with exit code ${UPGRADE_RC}!" >&2
   echo "${UPGRADE_LOG}" >&2
   exit 1
 fi
