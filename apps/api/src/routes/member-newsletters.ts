@@ -14,6 +14,7 @@ export async function memberNewsletterRoutes(fastify: FastifyInstance) {
     handler: async (req, reply) => {
       const preferences = await newslettersService.listPreferencesForMember(
         req.member!.id,
+        req.member!.publicationId,
       );
       return reply.status(200).send({ preferences });
     },
@@ -42,6 +43,7 @@ export async function memberNewsletterRoutes(fastify: FastifyInstance) {
           req.member!.id,
           parsed.data.newsletterId,
           parsed.data.subscribed,
+          req.member!.publicationId,
         );
         return reply.status(200).send({ preference });
       } catch (err) {

@@ -191,6 +191,8 @@ export function ImageCardEditor({ nodeKey, cardData }: Props) {
       }}
     >
       <StudioMediaFloatingToolbar
+        portal
+        groupLabel="Image controls"
         onChange={requestMedia ? handleChangeFromLibrary : undefined}
         changeLabel="Change"
         changeTitle="Change image from library"
