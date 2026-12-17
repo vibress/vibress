@@ -225,13 +225,25 @@ export class DrizzleNewsletterPreferenceRepository implements NewsletterPreferen
     return this.mapToDomain(row);
   }
 
-  async listForMember(memberId: string): Promise<NewsletterPreference[]> {
+  async listForMember(
+    memberId: string,
+    publicationId: string,
+  ): Promise<NewsletterPreference[]> {
     const db = getDb();
     const rows = await db
-      .select()
+      .select({ preference: newsletterPreferences })
       .from(newsletterPreferences)
-      .where(eq(newsletterPreferences.memberId, memberId));
-    return rows.map((r) => this.mapToDomain(r));
+      .innerJoin(
+        newsletters,
+        eq(newsletterPreferences.newsletterId, newsletters.id),
+      )
+      .where(
+        and(
+          eq(newsletterPreferences.memberId, memberId),
+          eq(newsletters.publicationId, publicationId),
+        ),
+      );
+    return rows.map((row) => this.mapToDomain(row.preference));
   }
 
   private mapToDomain(row: NewsletterPreferenceRow): NewsletterPreference {

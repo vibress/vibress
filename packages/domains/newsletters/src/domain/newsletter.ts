@@ -56,5 +56,8 @@ export interface NewsletterPreferenceRepository {
     memberId: string,
     newsletterId: string,
   ): Promise<NewsletterPreference | null>;
-  listForMember(memberId: string): Promise<NewsletterPreference[]>;
+  listForMember(
+    memberId: string,
+    publicationId: string,
+  ): Promise<NewsletterPreference[]>;
 }
