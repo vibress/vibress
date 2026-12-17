@@ -112,6 +112,8 @@ export function EmbedCardEditor({ nodeKey, cardData }: Props) {
       }}
     >
       <StudioMediaFloatingToolbar
+        portal
+        groupLabel="Embed controls"
         metadataLabel="Edit URL / Caption"
         metadataTitle="Edit embed URL and caption"
         metadataContent={

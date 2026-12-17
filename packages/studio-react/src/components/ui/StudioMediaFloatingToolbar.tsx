@@ -1,4 +1,12 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useId,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   RefreshCw,
   Info,
@@ -39,6 +47,10 @@ export interface StudioMediaFloatingToolbarProps {
   /** Selection / focus state from card */
   isSelected?: boolean | undefined;
   disabled?: boolean | undefined;
+  /** Contextual accessible name for this card's control group. */
+  groupLabel?: string | undefined;
+  /** Render outside Lexical's contenteditable textbox so controls remain exposed. */
+  portal?: boolean | undefined;
   className?: string | undefined;
   children?: React.ReactNode | undefined;
 }
@@ -62,12 +74,215 @@ export const StudioMediaFloatingToolbar: React.FC<
   deleteDisabled = false,
   isSelected = false,
   disabled = false,
+  groupLabel = "Media controls",
+  portal = false,
   className = "",
   children,
 }) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [isAnchorHovered, setIsAnchorHovered] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const anchorRef = useRef<HTMLElement | null>(null);
   const metadataBtnRef = useRef<HTMLButtonElement>(null);
+  const metadataDialogRef = useRef<HTMLDivElement>(null);
+  const editorSelectionRef = useRef<Range | null>(null);
+  const metadataId = useId();
+  const metadataTriggerId = `${metadataId}-trigger`;
+  const metadataDialogId = `${metadataId}-dialog`;
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  const [portalAnchor, setPortalAnchor] = useState<HTMLElement | null>(null);
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const [metadataDialogPosition, setMetadataDialogPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const captureEditorSelection = useCallback(() => {
+    const selection = window.getSelection();
+    editorSelectionRef.current = selection?.rangeCount
+      ? selection.getRangeAt(0).cloneRange()
+      : null;
+  }, []);
+
+  const restoreEditorSelection = useCallback(() => {
+    const range = editorSelectionRef.current;
+    if (
+      !range ||
+      !range.startContainer.isConnected ||
+      !range.endContainer.isConnected
+    ) {
+      return;
+    }
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  }, []);
+
+  const focusWithEditorSelection = useCallback(
+    (element: HTMLElement | null) => {
+      element?.focus();
+      restoreEditorSelection();
+      // addRange focuses the editable root in Chromium; restore control focus
+      // without dropping the editor selection.
+      if (element && document.activeElement !== element) element.focus();
+    },
+    [restoreEditorSelection],
+  );
+
+  const closeMetadataDialog = useCallback(() => {
+    setIsPopoverOpen(false);
+    focusWithEditorSelection(metadataBtnRef.current);
+    editorSelectionRef.current = null;
+  }, [focusWithEditorSelection]);
+
+  const handleContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    if (node?.parentElement) {
+      anchorRef.current = node.parentElement;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!portal) return;
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    setPortalAnchor(anchor);
+    setPortalTarget(anchor);
+    return () => {
+      setPortalAnchor(null);
+      setPortalTarget(null);
+      setPortalPosition(null);
+    };
+  }, [portal]);
+
+  useEffect(() => {
+    if (!portalAnchor) return;
+    const handlePointerEnter = () => setIsAnchorHovered(true);
+    const handlePointerLeave = (event: PointerEvent) => {
+      if (
+        event.relatedTarget instanceof Node &&
+        containerRef.current?.contains(event.relatedTarget)
+      ) {
+        return;
+      }
+      setIsAnchorHovered(false);
+    };
+    portalAnchor.addEventListener("pointerenter", handlePointerEnter);
+    portalAnchor.addEventListener("pointerleave", handlePointerLeave);
+    return () => {
+      portalAnchor.removeEventListener("pointerenter", handlePointerEnter);
+      portalAnchor.removeEventListener("pointerleave", handlePointerLeave);
+    };
+  }, [portalAnchor]);
+
+  const updatePortalPosition = useCallback(() => {
+    if (!portalAnchor) return;
+    const rect = portalAnchor.getBoundingClientRect();
+    const toolbarRect = containerRef.current?.getBoundingClientRect();
+    const toolbarWidth = toolbarRect?.width ?? 0;
+    const toolbarHeight = toolbarRect?.height ?? 0;
+    const preferredLeft =
+      getComputedStyle(portalAnchor).direction === "rtl"
+        ? rect.left + 12
+        : rect.right - toolbarWidth - 12;
+    const position = {
+      top: Math.min(
+        Math.max(8, rect.top + 12),
+        Math.max(8, window.innerHeight - toolbarHeight - 8),
+      ),
+      left: Math.min(
+        Math.max(8, preferredLeft),
+        Math.max(8, window.innerWidth - toolbarWidth - 8),
+      ),
+    };
+    setPortalPosition((current) =>
+      current?.top === position.top && current.left === position.left
+        ? current
+        : position,
+    );
+  }, [portalAnchor]);
+
+  const updateMetadataDialogPosition = useCallback(() => {
+    const toolbar = containerRef.current;
+    const dialog = metadataDialogRef.current;
+    if (!portal || !portalPosition || !portalAnchor || !toolbar || !dialog) {
+      return;
+    }
+
+    const toolbarRect = toolbar.getBoundingClientRect();
+    const dialogRect = dialog.getBoundingClientRect();
+    if (!dialogRect.width || !dialogRect.height) return;
+
+    const direction = getComputedStyle(portalAnchor).direction;
+    const preferredLeft =
+      direction === "rtl"
+        ? portalPosition.left
+        : portalPosition.left + toolbarRect.width - dialogRect.width;
+    const left = Math.min(
+      Math.max(8, preferredLeft),
+      Math.max(8, window.innerWidth - dialogRect.width - 8),
+    );
+    const spaceBelow =
+      window.innerHeight - (portalPosition.top + toolbarRect.height) - 8;
+    const top =
+      dialogRect.height <= spaceBelow ||
+      spaceBelow >= portalPosition.top - 8
+        ? portalPosition.top + toolbarRect.height + 8
+        : portalPosition.top - dialogRect.height - 8;
+    const clampedTop = Math.min(
+      Math.max(8, top),
+      Math.max(8, window.innerHeight - dialogRect.height - 8),
+    );
+    const position = {
+      top: clampedTop - portalPosition.top,
+      left: left - portalPosition.left,
+    };
+    setMetadataDialogPosition((current) =>
+      current?.top === position.top && current.left === position.left
+        ? current
+        : position,
+    );
+  }, [portal, portalAnchor, portalPosition]);
+
+  useEffect(() => {
+    if (!portal || !portalAnchor) return;
+    updatePortalPosition();
+    window.addEventListener("scroll", updatePortalPosition, true);
+    window.addEventListener("resize", updatePortalPosition);
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(updatePortalPosition);
+    resizeObserver?.observe(portalAnchor);
+    const editorRoot = portalAnchor.closest('[contenteditable="true"]');
+    const mutationObserver = new MutationObserver(updatePortalPosition);
+    if (editorRoot) {
+      mutationObserver.observe(editorRoot, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    }
+    return () => {
+      window.removeEventListener("scroll", updatePortalPosition, true);
+      window.removeEventListener("resize", updatePortalPosition);
+      resizeObserver?.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [portal, portalAnchor, updatePortalPosition]);
+
+  useLayoutEffect(() => {
+    if (!portal || !isPopoverOpen) return;
+    updateMetadataDialogPosition();
+    const dialog = metadataDialogRef.current;
+    if (!dialog || typeof ResizeObserver === "undefined") return;
+    const resizeObserver = new ResizeObserver(updateMetadataDialogPosition);
+    resizeObserver.observe(dialog);
+    return () => resizeObserver.disconnect();
+  }, [isPopoverOpen, portal, updateMetadataDialogPosition]);
 
   // Close popover on outside click
   useEffect(() => {
@@ -77,6 +292,7 @@ export const StudioMediaFloatingToolbar: React.FC<
         containerRef.current &&
         !containerRef.current.contains(e.target as Node)
       ) {
+        editorSelectionRef.current = null;
         setIsPopoverOpen(false);
       }
     };
@@ -86,30 +302,66 @@ export const StudioMediaFloatingToolbar: React.FC<
     };
   }, [isPopoverOpen]);
 
-  // Close on Escape and refocus metadata button
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Escape" && isPopoverOpen) {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsPopoverOpen(false);
-        metadataBtnRef.current?.focus();
+  // Keep toolbar key events from reaching Lexical's contenteditable root
+  // handlers (which would intercept Enter/Space on buttons and dialog inputs).
+  useEffect(() => {
+    const toolbar = containerRef.current;
+    if (!toolbar) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      event.stopPropagation();
+      if (event.key === "Escape" && isPopoverOpen) {
+        event.preventDefault();
+        closeMetadataDialog();
       }
-    },
-    [isPopoverOpen],
-  );
+    };
+    toolbar.addEventListener("keydown", handleKeyDown);
+    return () => toolbar.removeEventListener("keydown", handleKeyDown);
+  }, [closeMetadataDialog, isPopoverOpen]);
 
-  const isForcedVisible = Boolean(isSelected || isPopoverOpen);
+  useEffect(() => {
+    if (!isPopoverOpen) return;
+    const dialog = metadataDialogRef.current;
+    const firstFocusable = dialog?.querySelector<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    focusWithEditorSelection(firstFocusable ?? dialog);
+  }, [focusWithEditorSelection, isPopoverOpen]);
 
-  return (
+  const isForcedVisible = Boolean(isSelected || isPopoverOpen || isAnchorHovered);
+
+  const toolbar = (
     <div
-      ref={containerRef}
-      role="toolbar"
-      aria-label="Media controls"
+      ref={handleContainerRef}
+      role="group"
+      aria-label={groupLabel}
+      dir={
+        portal && portalAnchor
+          ? getComputedStyle(portalAnchor).direction
+          : undefined
+      }
       data-studio-toolbar="true"
       data-visible={isForcedVisible ? "true" : "false"}
-      onKeyDown={handleKeyDown}
-      className={`studio-glassy-menu absolute top-3 end-3 flex items-center gap-1.5 p-1.5 rounded-xl bg-background/85 dark:bg-card/90 backdrop-blur-md border border-border/80 shadow-lg select-none z-40 transition-opacity duration-200 ${
+      onClick={(event) => event.stopPropagation()}
+      onPointerEnter={() => setIsAnchorHovered(true)}
+      onPointerLeave={(event) => {
+        if (
+          event.relatedTarget instanceof Node &&
+          portalAnchor?.contains(event.relatedTarget)
+        ) {
+          return;
+        }
+        setIsAnchorHovered(false);
+      }}
+      style={
+        portal && portalPosition
+          ? {
+              position: "fixed",
+              top: `${portalPosition.top}px`,
+              left: `${portalPosition.left}px`,
+            }
+          : undefined
+      }
+      className={`studio-glassy-menu ${portal ? "" : "absolute top-3 end-3"} flex items-center gap-1.5 p-1.5 rounded-xl bg-background/85 dark:bg-card/90 backdrop-blur-md border border-border/80 shadow-lg select-none z-40 transition-opacity duration-200 ${
         isForcedVisible
           ? "opacity-100 pointer-events-auto"
           : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
@@ -151,14 +403,26 @@ export const StudioMediaFloatingToolbar: React.FC<
           ref={metadataBtnRef}
           type="button"
           disabled={disabled}
-          onClick={() => setIsPopoverOpen((prev) => !prev)}
           className={`h-7 px-2 text-xs font-medium gap-1 rounded-md hover:bg-muted text-foreground transition-colors inline-flex items-center justify-center cursor-pointer ${
             isPopoverOpen ? "bg-muted text-foreground" : ""
           }`}
           title={metadataTitle}
           aria-label={metadataTitle}
+          id={metadataTriggerId}
+          aria-controls={isPopoverOpen ? metadataDialogId : undefined}
           aria-expanded={isPopoverOpen}
           aria-haspopup="dialog"
+          onMouseDown={() => {
+            if (!isPopoverOpen) captureEditorSelection();
+          }}
+          onClick={(event) => {
+            if (isPopoverOpen) {
+              closeMetadataDialog();
+            } else {
+              if (event.detail === 0) captureEditorSelection();
+              setIsPopoverOpen(true);
+            }
+          }}
         >
           <Info className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">{metadataLabel}</span>
@@ -242,15 +506,38 @@ export const StudioMediaFloatingToolbar: React.FC<
       {/* 6. Contextual Metadata Popover */}
       {isPopoverOpen && metadataContent && (
         <div
+          ref={metadataDialogRef}
           role="dialog"
-          aria-label={metadataTitle}
+          id={metadataDialogId}
+          aria-labelledby={metadataTriggerId}
+          tabIndex={-1}
           className="absolute top-full mt-2 end-0 z-50 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl bg-background/95 dark:bg-card/95 backdrop-blur-md border border-border/80 shadow-2xl p-4 text-xs animate-in fade-in zoom-in-95 duration-150 text-foreground"
+          style={
+            portal
+              ? {
+                  ...(metadataDialogPosition
+                    ? {
+                        top: `${metadataDialogPosition.top}px`,
+                        left: `${metadataDialogPosition.left}px`,
+                        right: "auto",
+                        marginTop: 0,
+                      }
+                    : {}),
+                  maxHeight: "calc(100vh - 16px)",
+                  overflowY: "auto",
+                }
+              : undefined
+          }
         >
           {React.cloneElement(metadataContent as React.ReactElement, {
-            onClose: () => setIsPopoverOpen(false),
+            onClose: closeMetadataDialog,
           })}
         </div>
       )}
     </div>
   );
+
+  return portal && portalTarget && portalPosition
+    ? createPortal(toolbar, portalTarget)
+    : toolbar;
 };

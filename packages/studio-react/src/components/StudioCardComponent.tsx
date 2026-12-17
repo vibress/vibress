@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import { mergeRegister } from "@lexical/utils";
@@ -59,6 +59,32 @@ export function StudioCardComponent({
   const [editor] = useLexicalComposerContext();
   const [isSelected, setSelected, clearSelection] =
     useLexicalNodeSelection(nodeKey);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  // Clicking outside the editor (e.g. the post title field) does not update
+  // Lexical's node selection, so clear this card's selection explicitly.
+  useEffect(() => {
+    const handleMouseDown = (event: MouseEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (cardRef.current?.contains(event.target)) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          '[role="dialog"], .studio-glassy-menu, [data-studio-toolbar]',
+        )
+      ) {
+        return;
+      }
+      editor.update(() => {
+        const selection = $getSelection();
+        if ($isNodeSelection(selection) && selection.has(nodeKey)) {
+          selection.delete(nodeKey);
+        }
+      });
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => document.removeEventListener("mousedown", handleMouseDown);
+  }, [editor, nodeKey]);
 
   const onDelete = useCallback(
     (payload: KeyboardEvent) => {
@@ -145,7 +171,15 @@ export function StudioCardComponent({
     [selectCard, editor],
   );
 
-  const handleFocusCapture = useCallback(() => {
+  const handleFocusCapture = useCallback((event: React.FocusEvent) => {
+    // Focus within the media toolbar/popover must not replace the editor's
+    // selection with a node selection; the toolbar preserves it explicitly.
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-studio-toolbar]")
+    ) {
+      return;
+    }
     // Focus entered the card (e.g. a form field). Re-assert the node
     // selection WITHOUT stealing focus from the field, so the editing UI
     // stays open while the user types.
@@ -172,6 +206,7 @@ export function StudioCardComponent({
   if (InteractiveEditor) {
     return (
       <div
+        ref={cardRef}
         data-studio-card={cardType}
         className="group relative"
         onMouseDown={handleMouseDown}
@@ -196,6 +231,7 @@ export function StudioCardComponent({
 
   return (
     <div
+      ref={cardRef}
       onClick={() => {
         clearSelection();
         setSelected(true);
