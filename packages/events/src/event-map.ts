@@ -35,6 +35,16 @@ export interface M03ResourceEventPayload {
   versionToken: string;
 }
 
+export interface PlatformActionRequestedEventPayload {
+  applicationId: string;
+  installationId: string;
+  tenantId: string;
+  actionId: string;
+  resourceId: string;
+  recordId: string;
+  principalId: string;
+}
+
 export interface OutboxEventPayloadMap {
   "post.published": PostPublishedEventPayload;
   "post.unpublished": PostUnpublishedEventPayload;
@@ -42,6 +52,7 @@ export interface OutboxEventPayloadMap {
   "m03.resource.created": M03ResourceEventPayload;
   "m03.resource.updated": M03ResourceEventPayload;
   "m03.resource.deleted": M03ResourceEventPayload;
+  "platform.action.requested": PlatformActionRequestedEventPayload;
 }
 
 export type OutboxEventName = keyof OutboxEventPayloadMap;
@@ -59,4 +70,5 @@ const EVENT_NAMES: Record<OutboxEventName, true> = {
   "m03.resource.created": true,
   "m03.resource.updated": true,
   "m03.resource.deleted": true,
+  "platform.action.requested": true,
 };

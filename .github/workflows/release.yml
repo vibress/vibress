@@ -61,8 +61,7 @@ jobs:
       - name: Package Theme Starter Distribution
         run: node scripts/pack-starter-theme.js
 
-      - name: Package Theme Designer Distribution
-        run: node scripts/pack-theme-designer-package.js
+      # Theme Designer Package and Morrowe Magazine sources + pack scripts now live in vibress/themes.
 
       - name: Report release hold
         run: echo 'Verification only. PRODUCTION_NO_GO; RELEASE_AUTHORIZATION_PENDING.'

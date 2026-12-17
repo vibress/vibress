@@ -1,0 +1,7 @@
+{
+  "id": "magazine-fixture",
+  "name": "Magazine Fixture Theme",
+  "version": "1.1.0",
+  "themeApi": 1,
+  "description": "Minimal self-contained offline fixture for theme-core magazine contract tests."
+}

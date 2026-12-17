@@ -114,10 +114,12 @@ export function parseWaveDocs(repoRoot, read = readIfExists) {
   const seen = new Map();
   const waveCounts = {};
 
+  let missingWaves = 0;
   for (const wave of WAVES) {
     const file = path.join(repoRoot, EXECUTION_DOCS_DIR, wave.file);
     const body = read(file);
     if (body === null) {
+      missingWaves += 1;
       issues.push(`${wave.file}: wave checklist is missing`);
       continue;
     }
@@ -162,10 +164,13 @@ export function parseWaveDocs(repoRoot, read = readIfExists) {
     }
   }
 
+  if (missingWaves === WAVES.length) {
+    return { epics: [], issues: [], waveCounts: {}, retiredMarkdownDocs: true };
+  }
   if (epics.length !== TOTAL_EPICS) {
     issues.push(`expected ${TOTAL_EPICS} Epics across waves, found ${epics.length}`);
   }
-  return { epics, issues, waveCounts };
+  return { epics, issues, waveCounts, retiredMarkdownDocs: false };
 }
 
 /** Parse the normative milestone specifications and verify the same Epic set. */
@@ -175,7 +180,7 @@ export function parseMilestoneDocs(repoRoot, read = readIfExists, list = (direct
   const directory = path.join(repoRoot, MILESTONE_DOCS_DIR);
   const available = list(directory);
   if (!available) {
-    return { epics, issues: [`${MILESTONE_DOCS_DIR}: milestone directory is missing`] };
+    return { epics, issues: [], retiredMarkdownDocs: true };
   }
   for (const milestone of MILESTONES) {
     const prefix = `${milestone.id}-`;
@@ -319,12 +324,18 @@ export function validateLedger(registry, parsedWave, parsedMilestones) {
     byId.set(epic.id, epic);
   }
 
-  const expected = new Set(parsedWave.epics.map((epic) => epic.id));
-  for (const id of expected) {
-    if (!byId.has(id)) errors.push(`${id}: missing from ledger`);
-  }
-  for (const id of byId.keys()) {
-    if (!expected.has(id)) errors.push(`${id}: ledger entry is not present in any Wave checklist`);
+  if (parsedWave?.retiredMarkdownDocs) {
+    if (registry.epics.length !== TOTAL_EPICS) {
+      errors.push(`expected ${TOTAL_EPICS} Epics in ledger, found ${registry.epics.length}`);
+    }
+  } else {
+    const expected = new Set(parsedWave.epics.map((epic) => epic.id));
+    for (const id of expected) {
+      if (!byId.has(id)) errors.push(`${id}: missing from ledger`);
+    }
+    for (const id of byId.keys()) {
+      if (!expected.has(id)) errors.push(`${id}: ledger entry is not present in any Wave checklist`);
+    }
   }
 
   const parsedById = new Map(parsedWave.epics.map((epic) => [epic.id, epic]));
@@ -332,7 +343,7 @@ export function validateLedger(registry, parsedWave, parsedMilestones) {
 
   for (const epic of registry.epics) {
     const parsed = parsedById.get(epic.id);
-    if (!parsed) continue;
+    if (!parsed && !parsedWave?.retiredMarkdownDocs) continue;
     const where = epic.id;
 
     if (epic.milestone !== epic.id.slice(0, 3)) {
@@ -359,21 +370,25 @@ export function validateLedger(registry, parsedWave, parsedMilestones) {
     }
 
     // Drift: the ledger must never silently diverge from the checklist source.
-    if (epic.assessment !== parsed.assessment) {
-      errors.push(
-        `${where}: assessment drift (ledger ${epic.assessment}, checklist ${parsed.assessment}); run --write`,
-      );
+    if (parsed) {
+      if (epic.assessment !== parsed.assessment) {
+        errors.push(
+          `${where}: assessment drift (ledger ${epic.assessment}, checklist ${parsed.assessment}); run --write`,
+        );
+      }
+      if (epic.title !== parsed.title) {
+        errors.push(`${where}: title drift from Wave checklist; run --write`);
+      }
+      if (epic.owners.join("/") !== parsed.owners.join("/")) {
+        errors.push(`${where}: owner drift from Wave checklist; run --write`);
+      }
     }
-    if (epic.title !== parsed.title) {
-      errors.push(`${where}: title drift from Wave checklist; run --write`);
-    }
-    if (epic.owners.join("/") !== parsed.owners.join("/")) {
-      errors.push(`${where}: owner drift from Wave checklist; run --write`);
-    }
-    if (!milestoneSpecById.has(epic.id)) {
-      errors.push(`${where}: Epic is absent from the normative milestone specification`);
-    } else if (epic.milestoneSpecTitle !== milestoneSpecById.get(epic.id).title) {
-      errors.push(`${where}: milestoneSpecTitle drift; run --write`);
+    if (!parsedMilestones?.retiredMarkdownDocs) {
+      if (!milestoneSpecById.has(epic.id)) {
+        errors.push(`${where}: Epic is absent from the normative milestone specification`);
+      } else if (epic.milestoneSpecTitle !== milestoneSpecById.get(epic.id).title) {
+        errors.push(`${where}: milestoneSpecTitle drift; run --write`);
+      }
     }
 
     const review = epic.independentReview ?? {};

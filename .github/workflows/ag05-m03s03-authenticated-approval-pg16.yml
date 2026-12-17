@@ -45,6 +45,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://vibress:vibress@127.0.0.1:5433/vibress
           REDIS_URL: redis://127.0.0.1:6380
+          M03_FAULT_UPSTREAM_PORT: "5433"
         run: pnpm exec vitest run --no-file-parallelism tests/integration/platform-schema-migration-operator.test.ts
       - name: Validate schema engine regression
         run: pnpm --filter @vibress/schema-engine test

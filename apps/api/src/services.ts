@@ -65,7 +65,9 @@ import {
   DrizzleBillingWebhookEventRepository,
   DrizzleBillingEventRepository,
   BillingService,
+  BillingProvider,
   StripeBillingProvider,
+  UnconfiguredBillingProvider,
 } from "@vibress/billing";
 import {
   DrizzleNewsletterRepository,
@@ -113,8 +115,10 @@ import {
   DrizzlePluginPublicationStateRepository,
   DrizzlePluginPublicationSettingRepository,
   PluginsService,
+  type UnifiedModuleDeploymentConfig,
 } from "@vibress/plugins";
 import { BundledPluginHost } from "./plugins/plugin-host";
+import { TrustedExternalPluginHost } from "./plugins/trusted-external-plugin-host";
 import {
   NativeImportProcessor,
   NativeExportCollector,
@@ -313,19 +317,58 @@ import {
   QUEUE_NAMES,
   enqueueTraced,
   getBullMqRedisConnection,
+  getQueueIsolationOptions,
 } from "@vibress/queue";
 const webhookQueueName = QUEUE_NAMES.WEBHOOK_DELIVERY;
-const webhookQueue = new Queue(webhookQueueName, {
-  connection: getBullMqRedisConnection(),
-  defaultJobOptions: { attempts: 1, removeOnComplete: 500, removeOnFail: 1000 },
-});
+let webhookQueue: Queue | null = null;
+
+function getWebhookQueue(): Queue {
+  if (!webhookQueue) {
+    webhookQueue = new Queue(webhookQueueName, {
+      connection: getBullMqRedisConnection(),
+      ...getQueueIsolationOptions(),
+      defaultJobOptions: { attempts: 1, removeOnComplete: 500, removeOnFail: 1000 },
+    });
+  }
+  return webhookQueue;
+}
+
+export async function closeWebhookQueue(): Promise<void> {
+  if (webhookQueue) {
+    await webhookQueue.close();
+    webhookQueue = null;
+  }
+}
+
 export const webhooksService = new WebhooksService(
   new DrizzleWebhookRepository(),
   {
-    enqueue: async (deliveryId: string, endpointId: string, publicationId?: string) => {
+    enqueue: async (
+      deliveryId: string,
+      endpointId: string,
+      publicationId?: string,
+      attemptNumber?: number | "recovery",
+    ) => {
       const pubId = publicationId || "pub_default";
+      const queue = getWebhookQueue();
+      const baseJobId = `delivery-${deliveryId}`;
+      const jobId =
+        attemptNumber === "recovery"
+          ? `${baseJobId}-recovery`
+          : attemptNumber === undefined
+            ? baseJobId
+            : `${baseJobId}-attempt-${attemptNumber}`;
+      if (attemptNumber === "recovery") {
+        const current = await queue.getJob(baseJobId);
+        if (current && (await current.getState()) !== "failed") return;
+      }
+      const existing = await queue.getJob(jobId);
+      if (existing) {
+        if ((await existing.getState()) !== "failed") return;
+        await existing.remove();
+      }
       await enqueueTraced(
-        webhookQueue,
+        queue,
         "deliver",
         {
           scope: "publication",
@@ -334,7 +377,7 @@ export const webhooksService = new WebhooksService(
           endpointId,
         },
         {
-          jobId: `delivery-${deliveryId}`,
+          jobId,
           removeOnComplete: true,
           removeOnFail: 1000,
         },
@@ -343,13 +386,19 @@ export const webhooksService = new WebhooksService(
   },
 );
 
-export let pluginsService = new PluginsService(
-  new DrizzlePluginRepository(),
-  new DrizzlePluginSettingRepository(),
-  new BundledPluginHost(),
-  new DrizzlePluginPublicationStateRepository(),
-  new DrizzlePluginPublicationSettingRepository(),
-);
+export function createPluginsService(
+  unifiedModuleDeployment?: UnifiedModuleDeploymentConfig,
+): PluginsService {
+  return new PluginsService(
+    new DrizzlePluginRepository(),
+    new DrizzlePluginSettingRepository(),
+    new BundledPluginHost(new TrustedExternalPluginHost(undefined, unifiedModuleDeployment)),
+    new DrizzlePluginPublicationStateRepository(),
+    new DrizzlePluginPublicationSettingRepository(),
+  );
+}
+
+export let pluginsService = createPluginsService();
 
 export function setPluginsService(service: PluginsService): void {
   pluginsService = service;
@@ -364,10 +413,15 @@ export const analyticsOverviewService = new AnalyticsOverviewService(
 );
 export const searchService = new SearchService(new DrizzleSearchRepository());
 
-export const billingProvider = new StripeBillingProvider({
-  secretKey: config.billing.stripeSecretKey || "sk_test_missing",
-  webhookSecret: config.billing.stripeWebhookSecret || "",
-});
+export const billingProvider: BillingProvider =
+  config.billing.enabled &&
+  config.billing.stripeSecretKey &&
+  config.billing.stripeWebhookSecret
+    ? new StripeBillingProvider({
+        secretKey: config.billing.stripeSecretKey,
+        webhookSecret: config.billing.stripeWebhookSecret,
+      })
+    : new UnconfiguredBillingProvider();
 
 export let billingService = new BillingService({
   provider: billingProvider,

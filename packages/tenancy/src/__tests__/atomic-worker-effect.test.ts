@@ -5,7 +5,7 @@ import {
   asTenantId,
   type VerifiedPrincipal,
 } from "@vibress/platform-kernel";
-import { runAtomicWorkerSqlEffect } from "../atomic-worker-effect";
+import { pruneExpiredWorkerReceipts, runAtomicWorkerSqlEffect } from "../atomic-worker-effect";
 import {
   createWorkerEnvelope,
   workerOperationDigest,
@@ -256,5 +256,110 @@ describe("M02 opt-in atomic SQL Worker effect contract (mock transaction)", () =
     expect(
       workerOperationDigest(envelopeFor({ payload: { amount: 5, dealId: "deal-1" } })),
     ).toEqual(workerOperationDigest(envelopeFor()));
+  });
+
+  it("enforces legal-hold, replay-window, queue-drain, and retention-authorization guards when pruning receipts", async () => {
+    const scope = scopeFor();
+    const uow = {
+      async run<T>(_s: VerifiedScope, work: (tx: ScopedTransaction) => Promise<T>): Promise<T> {
+        return work({
+          scope,
+          markRollbackOnly: () => undefined,
+          async query<R>(_sql: string, _params?: readonly unknown[]): Promise<{ rows: R[]; rowCount: number }> {
+            return { rows: [{ nonce: "n1" } as unknown as R], rowCount: 1 };
+          },
+        });
+      },
+    };
+
+    await expect(
+      pruneExpiredWorkerReceipts({
+        scope,
+        installationId: "install-a",
+        unitOfWork: uow,
+        retentionDays: 1,
+        maxEnvelopeAgeSeconds: 86_400,
+        legalHold: false,
+        assertRetentionAuthorized: async () => undefined,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => false,
+      }),
+    ).rejects.toThrow(/maxEnvelopeAgeSeconds/);
+
+    await expect(
+      pruneExpiredWorkerReceipts({
+        scope,
+        installationId: "install-a",
+        unitOfWork: uow,
+        retentionDays: 30,
+        legalHold: false,
+        requireQueueDrained: true,
+        queueDrainedConfirmed: false,
+        assertRetentionAuthorized: async () => undefined,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => false,
+      }),
+    ).rejects.toThrow(/queue drain/);
+
+    await expect(
+      pruneExpiredWorkerReceipts({
+        scope,
+        installationId: "install-a",
+        unitOfWork: uow,
+        retentionDays: 30,
+        legalHold: false,
+        requireQueueDrained: true,
+        queueDrainedConfirmed: true,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => false,
+        assertRetentionAuthorized: async () => {
+          throw new Error("retention not authorized");
+        },
+      }),
+    ).rejects.toThrow(/retention not authorized/);
+
+    await expect(
+      pruneExpiredWorkerReceipts({
+        scope,
+        installationId: "install-a",
+        unitOfWork: uow,
+        retentionDays: 30,
+        legalHold: false,
+        requireQueueDrained: true,
+        queueDrainedConfirmed: true,
+        assertRetentionAuthorized: async () => undefined,
+        resolveAuthoritativeLegalHold: async () => false,
+        verifyQueueDrained: async () => false,
+      }),
+    ).rejects.toThrow(/queue drain/);
+
+    await expect(
+      pruneExpiredWorkerReceipts({
+        scope,
+        installationId: "install-a",
+        unitOfWork: uow,
+        retentionDays: 30,
+        legalHold: false,
+        requireQueueDrained: true,
+        queueDrainedConfirmed: true,
+        assertRetentionAuthorized: async () => undefined,
+        verifyQueueDrained: async () => true,
+        resolveAuthoritativeLegalHold: async () => true,
+      }),
+    ).rejects.toThrow(/legal hold/);
+
+    const ok = await pruneExpiredWorkerReceipts({
+      scope,
+      installationId: "install-a",
+      unitOfWork: uow,
+      retentionDays: 30,
+      legalHold: false,
+      requireQueueDrained: true,
+      queueDrainedConfirmed: true,
+      verifyQueueDrained: async () => true,
+      resolveAuthoritativeLegalHold: async () => false,
+      assertRetentionAuthorized: async () => undefined,
+    });
+    expect(ok.deletedCount).toBe(1);
   });
 });

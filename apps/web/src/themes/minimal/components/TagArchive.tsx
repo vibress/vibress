@@ -18,7 +18,7 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
         <h1 className="minimal-page-title">#{tag.name}</h1>
 
         {posts.length === 0 ? (
-          <p className="minimal-empty">{t("home.tagEmpty")}</p>
+          <p className="minimal-empty">{t("home.tagEmpty", undefined, dateLocale)}</p>
         ) : (
           <ul className="minimal-list">
             {posts.map((post) => (
@@ -29,6 +29,7 @@ export async function TagArchive(props: ThemeTagArchiveProps) {
                       year: "numeric",
                       month: "short",
                       day: "numeric",
+                      timeZone: props.site.timezone || "UTC",
                     })}
                   </time>
                 )}

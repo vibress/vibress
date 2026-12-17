@@ -104,3 +104,10 @@ Report: Status | Role Review Result | Changed | Validation run (commands and act
 ## Brand identity — Open Press (owner-approved)
 
 Use the canonical [Vibress brand guidelines](docs/design/VIBRESS_BRAND_GUIDELINES.md) and SVG assets in `assets/brand/`. Open Press supersedes the previous V-shaped gradient mark. Do not redraw, rotate, mirror for RTL, distort, add effects, or invent variants. Preserve the two original paths, negative space and aspect ratio. Use Ink `#090A0F` / Paper `#FFFFFF` for monochrome and Electric `#087BF4` / Sky `#54A9FF` for the approved light/dark duotone variants. Brand colors are not replacements for existing semantic UI tokens. Use the shared admin `VibressBrandMark` component for platform branding; do not override tenant publication logos or settings. Keep the standalone favicon identical to the canonical adaptive asset. Verify light/dark, Arabic/RTL, 320px layout, small icon sizes, accessible names and asset parity before merging brand changes. Preserve all engineering and release gates; owner design approval is not trademark clearance or production approval.
+
+## Documentation Hygiene
+
+- Never commit temporary agent plans, progress reports, prompts, or task summaries (such as `task_plan.md`, `findings.md`, `progress.md`, or `*_MASTER_PROMPT.md`).
+- Keep execution reports in PR descriptions, issues, or external evidence archives.
+- Maintain one authoritative document per responsibility; update existing docs instead of creating replacement files.
+- Keep permanent engineering evidence where genuinely required.

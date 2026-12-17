@@ -45,13 +45,13 @@ The private signing key requires separate secure offline custody.
 
 ### Optional versioned trusted release metadata (P0-2)
 
-The existing `schemaVersion: 1` lockfile accepts optional `release` metadata on each entry, documented in [operator-trusted-release-catalog.md](operator-trusted-release-catalog.md). All referenced files remain on operator-owned, read-only mounts. The API's authorized approved-plugin list may show publisher, release identity and available evidence, **not operator filesystem paths**. Preflight checks referenced evidence by SHA-256 and rejects missing, mismatched, symbolic-link or out-of-root files. Migration plan references alone grant no authority to run SQL; the existing explicit migration-plan preflight and operator consent still apply.
+The existing `schemaVersion: 1` lockfile accepts optional `release` metadata on each entry. All referenced files remain on operator-owned, read-only mounts. The API's authorized approved-plugin list may show publisher, release identity and available evidence, **not operator filesystem paths**. Preflight checks referenced evidence by SHA-256 and rejects missing, mismatched, symbolic-link or out-of-root files. Migration plan references alone grant no authority to run SQL; the existing explicit migration-plan preflight and operator consent still apply.
 
 ### P0-3 secure operator admission (new releases)
 
-Follow [Secure Operator Release Admission](secure-operator-release-admission.md) after staging and source/dependency scanning and **before** global registration or activation. Admission requires a verified detached Ed25519 signature, a versioned release metadata record for every entry, pinned SBOM/provenance files and exact release-bound migration plans for declared physical storage models. It emits a path-free `lockfileSha256` receipt to compare independently on every API and Worker replica. A mismatched or unverified replica must not serve plugin traffic.
+Follow the secure operator release admission workflow after staging and source/dependency scanning and **before** global registration or activation. Admission requires a verified detached Ed25519 signature, a versioned release metadata record for every entry, pinned SBOM/provenance files and exact release-bound migration plans for declared physical storage models. It emits a path-free `lockfileSha256` receipt to compare independently on every API and Worker replica. A mismatched or unverified replica must not serve plugin traffic.
 
-For **new** trusted-plugin releases, opt into `compose.plugins.strict.yml` after `compose.plugins.yml` and supply the operator-approved SHA-256 of both the signed lockfile and public-key SPKI DER (see [P0-3 workflow](secure-operator-release-admission.md)). The existing Compose override stays backward-compatible for previous operator-trusted releases. Both runtime startup paths reject mismatches before plugin admission; old signed deployments are not silently upgraded to the strict contract.
+For **new** trusted-plugin releases, opt into `compose.plugins.strict.yml` after `compose.plugins.yml` and supply the operator-approved SHA-256 of both the signed lockfile and public-key SPKI DER. The existing Compose override stays backward-compatible for previous operator-trusted releases. Both runtime startup paths reject mismatches before plugin admission; old signed deployments are not silently upgraded to the strict contract.
 
 The production API and Worker bundles each contain `dist/plugins-admit.js`. The existing `dist/plugins-preflight.js` remains valid for old operator-trusted installations. Neither executable downloads/installs plugins, executes module code or runs database migrations.
 
@@ -119,8 +119,8 @@ malware-free code, independent reproducible builds or process isolation.
 
    A nonzero exit rejects the release; this check does **not** import or
    execute plugin code. The runtime independently checks the digest before
-   each new load. The example extension source and conformance test are
-   located in `examples/plugins/hello-public`.
+   each new load. The Core offline conformance fixture is located in
+   `tests/fixtures/plugins/hello-public` (canonical standalone example in `vibress/plugins`).
 4. Back up PostgreSQL and persistent storage with the existing signed backup
    procedure. Save an operator-controlled snapshot of the **matching**
    lockfile, package bytes and encryption key outside the CMS content tree.
@@ -490,7 +490,7 @@ To run the full host integration suite:
 pnpm exec vitest run tests/integration/real-lms-pilot-host.test.ts
 ```
 
-For full details, see [EXT-506 Architecture & Integration](lms-real-integration-ext506.md).
+See `tests/integration/real-lms-pilot-host.test.ts` for full host integration details.
 
 
 ## LMS-104 safe upgrade and audience-scoped read grants

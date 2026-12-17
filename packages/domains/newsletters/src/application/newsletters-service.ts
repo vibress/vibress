@@ -187,8 +187,12 @@ export class NewslettersService {
     memberId: string,
     newsletterId: string,
     subscribed: boolean,
+    publicationId: string,
   ): Promise<NewsletterPreference> {
-    const newsletter = await this.deps.newsletterRepo.findById(newsletterId);
+    const newsletter = await this.deps.newsletterRepo.findById(
+      newsletterId,
+      publicationId,
+    );
     if (!newsletter || newsletter.status === "archived") {
       throw new NewsletterDomainError(
         "NEWSLETTER_NOT_FOUND",
@@ -214,8 +218,9 @@ export class NewslettersService {
 
   async listPreferencesForMember(
     memberId: string,
+    publicationId: string,
   ): Promise<NewsletterPreference[]> {
-    return this.deps.preferenceRepo.listForMember(memberId);
+    return this.deps.preferenceRepo.listForMember(memberId, publicationId);
   }
 
   // ---------------- Audience ----------------

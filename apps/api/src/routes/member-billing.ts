@@ -115,7 +115,12 @@ export async function memberBillingRoutes(fastify: FastifyInstance) {
         return reply.status(200).send({ checkoutUrl: result.checkoutUrl });
       } catch (err) {
         if (err instanceof BillingDomainError) {
-          const status = err.code === "BILLING_AUTH_REQUIRED" ? 401 : 400;
+          const status =
+            err.code === "BILLING_AUTH_REQUIRED"
+              ? 401
+              : err.code === "BILLING_NOT_CONFIGURED"
+                ? 503
+                : 400;
           return reply.status(status).send({
             errors: [
               { code: err.code, message: err.message, requestId: req.id },
@@ -144,7 +149,8 @@ export async function memberBillingRoutes(fastify: FastifyInstance) {
         return reply.status(200).send({ url: result.url });
       } catch (err) {
         if (err instanceof BillingDomainError) {
-          return reply.status(400).send({
+          const status = err.code === "BILLING_NOT_CONFIGURED" ? 503 : 400;
+          return reply.status(status).send({
             errors: [
               { code: err.code, message: err.message, requestId: req.id },
             ],

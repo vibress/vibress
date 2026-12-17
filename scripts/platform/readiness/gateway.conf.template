@@ -1,0 +1,57 @@
+upstream api_upstream {
+    server api:7780;
+}
+upstream web_upstream {
+    server web:7778;
+}
+upstream admin_upstream {
+    server admin:8080;
+}
+upstream portal_upstream {
+    server portal:8080;
+}
+upstream crm_upstream {
+    server crm:4100;
+}
+
+server {
+    listen 8080;
+    server_name _;
+    location = /nginx-health { access_log off; return 200 "ok\n"; }
+}
+
+server {
+    listen 8443 ssl;
+    server_name _;
+    ssl_certificate /etc/nginx/readiness-tls/cert.pem;
+    ssl_certificate_key /etc/nginx/readiness-tls/key.pem;
+
+    location = /nginx-health { access_log off; return 200 "ok\n"; }
+    location = /health/live { proxy_pass http://api_upstream; }
+    location = /health/ready { proxy_pass http://api_upstream; }
+    location = /api { proxy_pass http://api_upstream; }
+
+    location = /admin { return 301 $scheme://$http_host/admin/; }
+    location /admin/ { proxy_pass http://admin_upstream; }
+    location = /portal { return 301 $scheme://$http_host/portal/; }
+    location /portal/ { proxy_pass http://portal_upstream; }
+    location /crm/ { proxy_pass http://crm_upstream; }
+    location /content/media/ {
+        proxy_pass http://api_upstream;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+    location /api/ { proxy_pass http://api_upstream; }
+    location / {
+        proxy_pass http://web_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}

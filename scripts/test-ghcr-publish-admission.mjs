@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { verifyPromotionArtifacts, verifyPublishAdmission } from './ghcr-publish-admission.mjs';
+import { verifyCoreRcAcceptance } from './evaluate-release-gates.mjs';
 
 const REV = 'a'.repeat(40);
 const BASE_ENV = {
@@ -33,6 +34,91 @@ test('disables latest tag update for prerelease tags and dry-run rehearsals', ()
     verifyPublishAdmission({ ...BASE_ENV, publishEnabled: 'false', refProtected: 'false', dryRun: true }).mode,
     'rehearsal',
   );
+});
+
+test('admits Core M00-M08 RC release with separate RC authorization and never updates latest', () => {
+  const res = verifyPublishAdmission({
+    ...BASE_ENV,
+    ref: 'refs/heads/readiness/production-go',
+    publishEnabled: 'false',
+    rcPublishEnabled: 'true',
+    releaseChannel: 'core-rc',
+    releaseTag: 'v1.2.0-rc.1',
+    packageVersion: '1.2.0-rc.1',
+  });
+  assert.equal(res.mode, 'core-rc');
+  assert.equal(res.releaseChannel, 'core-rc');
+  assert.equal(res.requiredGateScope, '1_core_cms_framework_ga_m00_m08');
+  assert.equal(res.updateLatestTag, false);
+});
+
+test('core-rc channel rejects stable GA tags and requires separate RC enablement', () => {
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        rcPublishEnabled: 'true',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v1.2.0',
+        packageVersion: '1.2.0',
+      }),
+    /prerelease -rc\.N/,
+  );
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'true',
+        rcPublishEnabled: 'false',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v1.2.0-rc.1',
+        packageVersion: '1.2.0-rc.1',
+      }),
+    /GHCR_CORE_RC_PUBLISH_ENABLED/,
+  );
+});
+
+test('verifyCoreRcAcceptance fails closed without explicit RC evidence and passes with complete CI+M03+Agent06 evidence', () => {
+  const baseResult = {
+    selectedScope: '1_core_cms_framework_ga_m00_m08',
+    candidate: { sha: REV, tree: 'b'.repeat(40), dirty: false },
+    ledgerErrors: [],
+    governanceAdoptionRecorded: true,
+    scopes: { '1_core_cms_framework_ga_m00_m08': { authorityStatus: 'MISSING_AUTHORITATIVE_RECORD', reviewer: null } },
+  };
+  assert.throws(
+    () => verifyCoreRcAcceptance({ result: baseResult, expectedSha: REV, rcEvidenceRaw: '' }),
+    /CORE_RC_ACCEPTANCE_EVIDENCE_REQUIRED/,
+  );
+  const incomplete = JSON.stringify({
+    schemaVersion: 1,
+    scope: '1_core_cms_framework_ga_m00_m08',
+    commit: REV,
+    tree: 'b'.repeat(40),
+    agent06ReviewVerdict: 'PASS',
+    agent06ReviewSha: REV,
+    passedChecks: ['build', 'e2e', 'container-scan'],
+    m03PassedCount: 19,
+    m03FailedCount: 0,
+  });
+  assert.throws(
+    () => verifyCoreRcAcceptance({ result: baseResult, expectedSha: REV, rcEvidenceRaw: incomplete }),
+    /CORE_RC_MISSING_REQUIRED_CHECK:platform-reference-e2e/,
+  );
+  const complete = JSON.stringify({
+    schemaVersion: 1,
+    scope: '1_core_cms_framework_ga_m00_m08',
+    commit: REV,
+    tree: 'b'.repeat(40),
+    agent06ReviewVerdict: 'PASS',
+    agent06ReviewSha: REV,
+    passedChecks: ['build', 'e2e', 'container-scan', 'platform-reference-e2e'],
+    m03PassedCount: 19,
+    m03FailedCount: 0,
+  });
+  const ok = verifyCoreRcAcceptance({ result: baseResult, expectedSha: REV, rcEvidenceRaw: complete });
+  assert.equal(ok.mode, 'verified_rc_evidence');
+  assert.equal(ok.m03PassedCount, 19);
 });
 
 test('fails closed on missing approval, unprotected ref, mismatched SHA, version mismatch, or mutable tag', () => {

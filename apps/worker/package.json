@@ -1,6 +1,6 @@
 {
   "name": "@vibress/worker",
-  "version": "1.2.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -40,6 +40,7 @@
     "@vibress/settings": "workspace:*",
     "@vibress/studio-renderer": "workspace:*",
     "@vibress/plugins": "workspace:*",
+    "@vibress/platform-kernel": "workspace:*",
     "@vibress/api-contracts": "workspace:*",
     "@vibress/tenancy": "workspace:*"
   },

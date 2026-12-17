@@ -41,6 +41,14 @@ export class NewsletterSendSchedulerWorker {
   });
   private intervalTimer: NodeJS.Timeout | null = null;
   private isRunning = false;
+  private stopRequested = false;
+  private activeSweep: Promise<{ started: number }> | null = null;
+
+  constructor(
+    private readonly recoveryFence?: {
+      check(): Promise<{ readonly writable: boolean }>;
+    },
+  ) {}
 
   async startSendAndEnqueue(
     sendId: string,
@@ -95,10 +103,30 @@ export class NewsletterSendSchedulerWorker {
   }
 
   async runReconciliationSweep(): Promise<{ started: number }> {
+    if (this.activeSweep) {
+      return this.activeSweep;
+    }
+    if (this.stopRequested) {
+      return { started: 0 };
+    }
+    this.activeSweep = this.executeReconciliationSweep().finally(() => {
+      this.activeSweep = null;
+    });
+    return this.activeSweep;
+  }
+
+  private async executeReconciliationSweep(): Promise<{ started: number }> {
+    if (this.recoveryFence) {
+      const status = await this.recoveryFence.check();
+      if (!status.writable) {
+        return { started: 0 };
+      }
+    }
     const now = new Date();
     const due = await this.sendRepo.findDueScheduled(now, 20);
     let started = 0;
     for (const send of due) {
+      if (this.stopRequested) break;
       try {
         // Guard against races: atomically claim due send in the database
         const claimed = await this.sendRepo.claimDueScheduled(send.id, now);
@@ -125,6 +153,7 @@ export class NewsletterSendSchedulerWorker {
   start(intervalMs = 5000): void {
     if (this.isRunning) return;
     this.isRunning = true;
+    this.stopRequested = false;
     this.runReconciliationSweep().catch((err) =>
       console.error("[SendScheduler] Initial sweep failed:", err),
     );
@@ -135,11 +164,16 @@ export class NewsletterSendSchedulerWorker {
     }, intervalMs);
   }
 
-  stop(): void {
+  /** Stops periodic scheduling and awaits any active send reconciliation sweep. */
+  async stop(): Promise<void> {
+    this.stopRequested = true;
     if (this.intervalTimer) {
       clearInterval(this.intervalTimer);
       this.intervalTimer = null;
     }
     this.isRunning = false;
+    if (this.activeSweep) {
+      await this.activeSweep;
+    }
   }
 }

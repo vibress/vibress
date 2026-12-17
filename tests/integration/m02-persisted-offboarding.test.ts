@@ -120,6 +120,9 @@ describe("M02 Track C: persisted PostgreSQL + BullMQ tenant offboarding & tombst
       installationId: fixture.installationId,
       scope,
       legalHold: false,
+      legalHoldRelease: { releasedBy: "counsel-test", reason: "hold lifted for test" },
+      executeDestructive: true,
+      destructiveAuthorization: { approvedBy: "m02-test-harness", reason: "integration test execution" },
       reason: "customer offboarding",
       surfaces: ["POSTGRES", "QUEUE"],
       exportSqlRows: async () => {
@@ -158,5 +161,96 @@ describe("M02 Track C: persisted PostgreSQL + BullMQ tenant offboarding & tombst
     await expect(
       assertPersistedNotTombstoned(pool, fixture.installationId, fixture.applicationId, fixture.tenantId),
     ).rejects.toThrow(LifecycleContractError);
+  });
+
+  it("enforces FORCE RLS under a non-owner NOSUPERUSER NOBYPASSRLS role", async () => {
+    const rlsRole = `m02_rls_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const rlsTenant = `tenant-m02rls-${randomUUID()}`;
+    const rlsInstall = `install-m02rls-${randomUUID()}`;
+    const rlsApp = asApplicationId(fixture.applicationId);
+    const rlsTid = asTenantId(rlsTenant);
+    const rlsPid = asPrincipalId(fixture.principalId);
+    const rlsScope = verifyTenantScope({
+      applicationId: rlsApp,
+      tenantId: rlsTid,
+      principal: {
+        id: rlsPid,
+        kind: "staff",
+        applicationId: rlsApp,
+        tenantIds: [rlsTid],
+        roles: ["owner"],
+        permissions: ["tenant.offboard"],
+      },
+      membership: {
+        applicationId: rlsApp,
+        tenantId: rlsTid,
+        principalId: rlsPid,
+        active: true,
+        roles: ["owner"],
+        permissions: ["tenant.offboard"],
+      },
+      authorization: { allowed: true, permissions: ["tenant.offboard"], policyVersion: "m02c-rls-v1" },
+    });
+
+    await pool.query(`CREATE ROLE ${rlsRole} LOGIN PASSWORD 'rls_test_pw' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`);
+    await pool.query(
+      `GRANT SELECT, INSERT, UPDATE ON platform_tenant_offboarding_jobs, platform_tenant_tombstones TO ${rlsRole}`,
+    );
+
+    const parsed = new URL(process.env.DATABASE_URL!);
+    parsed.username = rlsRole;
+    parsed.password = "rls_test_pw";
+    const nonOwnerPool = new Pool({ connectionString: parsed.toString() });
+
+    try {
+      const held = await executePersistedTenantOffboarding({
+        pool: nonOwnerPool,
+        installationId: rlsInstall,
+        scope: rlsScope,
+        legalHold: true,
+        reason: "non-owner rls hold",
+        surfaces: ["POSTGRES", "QUEUE"],
+        exportSqlRows: async () => ({ rows: 0 }),
+        deleteSqlTenantData: async () => undefined,
+        purgeQueueJobs: async () => 0,
+      });
+      expect(held.status).toBe("BLOCKED_LEGAL_HOLD");
+
+      const completed = await executePersistedTenantOffboarding({
+        pool: nonOwnerPool,
+        installationId: rlsInstall,
+        scope: rlsScope,
+        legalHold: false,
+        legalHoldRelease: { releasedBy: "counsel-rls", reason: "rls test release" },
+        executeDestructive: true,
+        destructiveAuthorization: { approvedBy: "rls-test", reason: "rls verification" },
+        reason: "non-owner rls offboard",
+        surfaces: ["POSTGRES", "QUEUE"],
+        exportSqlRows: async () => ({ rows: 0 }),
+        deleteSqlTenantData: async () => undefined,
+        purgeQueueJobs: async () => 0,
+      });
+      expect(completed.status).toBe("COMPLETED");
+      expect(completed.backupErasureClaim).toBe("NOT_CLAIMED");
+
+      await expect(
+        assertPersistedNotTombstoned(nonOwnerPool, rlsInstall, fixture.applicationId, rlsTenant),
+      ).rejects.toThrow(LifecycleContractError);
+
+      // Unscoped read as non-owner MUST see 0 rows due to FORCE RLS
+      const unscopedJobs = await nonOwnerPool.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM platform_tenant_offboarding_jobs WHERE installation_id = $1`,
+        [rlsInstall],
+      );
+      expect(unscopedJobs.rows[0]?.cnt).toBe(0);
+    } finally {
+      await nonOwnerPool.end();
+      await pool.query(`DELETE FROM platform_tenant_offboarding_jobs WHERE installation_id = $1`, [rlsInstall]);
+      await pool.query(`DELETE FROM platform_tenant_tombstones WHERE installation_id = $1`, [rlsInstall]);
+      await pool.query(
+        `REVOKE ALL ON platform_tenant_offboarding_jobs, platform_tenant_tombstones FROM ${rlsRole}`,
+      );
+      await pool.query(`DROP ROLE IF EXISTS ${rlsRole}`);
+    }
   });
 });

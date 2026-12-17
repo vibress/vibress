@@ -1,5 +1,6 @@
 import {
   getDb,
+  runInTransaction,
   comments,
   CommentRow,
   commentLikes,
@@ -81,7 +82,9 @@ export class DrizzleCommentRepository implements CommentRepository {
     const rows = await db
       .select()
       .from(comments)
-      .where(and(eq(comments.publicationId, publicationId), eq(comments.id, id)))
+      .where(
+        and(eq(comments.publicationId, publicationId), eq(comments.id, id)),
+      )
       .limit(1);
     const row = rows[0];
     if (!row) return null;
@@ -119,7 +122,9 @@ export class DrizzleCommentRepository implements CommentRepository {
     const [row] = await db
       .update(comments)
       .set({ body: data.body, updatedAt: new Date() })
-      .where(and(eq(comments.publicationId, publicationId), eq(comments.id, id)))
+      .where(
+        and(eq(comments.publicationId, publicationId), eq(comments.id, id)),
+      )
       .returning();
     if (!row) throw new Error(`Comment not found: ${id}`);
     return this.mapToDomain(row);
@@ -138,7 +143,9 @@ export class DrizzleCommentRepository implements CommentRepository {
     const [row] = await db
       .update(comments)
       .set(payload)
-      .where(and(eq(comments.publicationId, publicationId), eq(comments.id, id)))
+      .where(
+        and(eq(comments.publicationId, publicationId), eq(comments.id, id)),
+      )
       .returning();
     if (!row) throw new Error(`Comment not found: ${id}`);
     return this.mapToDomain(row);
@@ -156,7 +163,9 @@ export class DrizzleCommentRepository implements CommentRepository {
         likeCount: sql`${comments.likeCount} + ${delta}`,
         updatedAt: new Date(),
       })
-      .where(and(eq(comments.publicationId, publicationId), eq(comments.id, id)));
+      .where(
+        and(eq(comments.publicationId, publicationId), eq(comments.id, id)),
+      );
   }
 
   async incrementReplyCount(
@@ -171,7 +180,9 @@ export class DrizzleCommentRepository implements CommentRepository {
         replyCount: sql`${comments.replyCount} + ${delta}`,
         updatedAt: new Date(),
       })
-      .where(and(eq(comments.publicationId, publicationId), eq(comments.id, id)));
+      .where(
+        and(eq(comments.publicationId, publicationId), eq(comments.id, id)),
+      );
   }
 
   async list(
@@ -290,7 +301,9 @@ export class DrizzleCommentRepository implements CommentRepository {
     const db = getDb();
     await db
       .delete(comments)
-      .where(and(eq(comments.publicationId, publicationId), eq(comments.id, id)));
+      .where(
+        and(eq(comments.publicationId, publicationId), eq(comments.id, id)),
+      );
   }
 
   private mapToDomain(row: CommentRow): Comment {
@@ -319,47 +332,81 @@ export class DrizzleCommentLikeRepository implements CommentLikeRepository {
     commentId: string,
     memberId: string,
   ): Promise<{ liked: boolean }> {
-    const db = getDb();
-    const existing = await db
-      .select()
-      .from(commentLikes)
-      .where(
-        and(
-          eq(commentLikes.publicationId, publicationId),
-          eq(commentLikes.commentId, commentId),
-          eq(commentLikes.memberId, memberId),
-        ),
-      )
-      .limit(1);
-
-    if (existing[0]) {
-      await db
-        .delete(commentLikes)
+    // Serialize toggles per comment with a row lock, mutate the like row,
+    // and recount in the same transaction. The previous read-then-write
+    // flow raced under concurrency: duplicate inserts surfaced as 500s and
+    // the separate likeCount delta drifted from the actual like rows.
+    return runInTransaction(async () => {
+      const db = getDb();
+      const locked = await db
+        .select({ id: comments.id, status: comments.status })
+        .from(comments)
         .where(
           and(
-            eq(commentLikes.publicationId, publicationId),
-            eq(commentLikes.commentId, commentId),
-            eq(commentLikes.memberId, memberId),
+            eq(comments.id, commentId),
+            eq(comments.publicationId, publicationId),
+          ),
+        )
+        .limit(1)
+        .for("update");
+      const comment = locked[0];
+      if (
+        !comment ||
+        comment.status === "deleted" ||
+        comment.status === "hidden"
+      ) {
+        const err = new Error(
+          comment ? "Comment not available" : "Comment not found",
+        ) as Error & { code: string };
+        err.code = comment ? "COMMENT_NOT_AVAILABLE" : "COMMENT_NOT_FOUND";
+        throw err;
+      }
+
+      const likeWhere = and(
+        eq(commentLikes.publicationId, publicationId),
+        eq(commentLikes.commentId, commentId),
+        eq(commentLikes.memberId, memberId),
+      );
+      const deleted = await db
+        .delete(commentLikes)
+        .where(likeWhere)
+        .returning({ id: commentLikes.id });
+      let liked: boolean;
+      if (deleted[0]) {
+        liked = false;
+      } else {
+        await db
+          .insert(commentLikes)
+          .values({
+            id: crypto.randomUUID(),
+            publicationId,
+            commentId,
+            memberId,
+            createdAt: new Date(),
+          })
+          .onConflictDoNothing({
+            target: [commentLikes.memberId, commentLikes.commentId],
+          });
+        // Inserted by this caller, or already present from a concurrent
+        // winner: either way the member now likes the comment.
+        liked = true;
+      }
+
+      await db
+        .update(comments)
+        .set({
+          likeCount: sql`(SELECT COUNT(*) FROM ${commentLikes} WHERE publication_id = ${publicationId} AND comment_id = ${commentId})`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(comments.id, commentId),
+            eq(comments.publicationId, publicationId),
           ),
         );
-      return { liked: false };
-    }
 
-    try {
-      await db.insert(commentLikes).values({
-        id: crypto.randomUUID(),
-        publicationId,
-        commentId,
-        memberId,
-        createdAt: new Date(),
-      });
-      return { liked: true };
-    } catch (err: any) {
-      if (err?.code === "23505" || err?.message?.includes("unique")) {
-        return { liked: true };
-      }
-      throw err;
-    }
+      return { liked };
+    });
   }
 
   async exists(
@@ -515,9 +562,7 @@ export class DrizzleCommentReportRepository implements CommentReportRepository {
   }
 }
 
-export class DrizzleCommentModerationEventRepository
-  implements CommentModerationEventRepository
-{
+export class DrizzleCommentModerationEventRepository implements CommentModerationEventRepository {
   async create(
     event: Omit<ModerationEvent, "id" | "createdAt">,
   ): Promise<ModerationEvent> {
@@ -583,4 +628,3 @@ export class DrizzleCommentModerationEventRepository
     }));
   }
 }
-

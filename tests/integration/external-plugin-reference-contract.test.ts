@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { build } from "esbuild";
 import { resolve } from "node:path";
 import { validateManifest, SDK_VERSION } from "@vibress/plugin-sdk";
-import { manifest, plugin } from "../../examples/plugins/hello-public/src/index";
+import { manifest, plugin } from "../fixtures/plugins/hello-public/src/index";
 
 describe("EXT-304 independent public SDK reference", () => {
   it("passes the published manifest ABI and declares explicit Host-scoped surfaces", () => {
@@ -70,7 +70,7 @@ describe("EXT-304 independent public SDK reference", () => {
 
   it("independently bundles the example to a deployable Node ESM artifact", async () => {
     const result = await build({
-      entryPoints: [resolve(process.cwd(), "examples/plugins/hello-public/src/index.ts")],
+      entryPoints: [resolve(process.cwd(), "tests/fixtures/plugins/hello-public/src/index.ts")],
       platform: "node", format: "esm", bundle: true, write: false,
       logLevel: "silent", target: "node24",
     });

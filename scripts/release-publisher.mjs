@@ -9,7 +9,9 @@ import { pathToFileURL } from 'node:url';
 import { verifyReleaseDescriptor } from './release-descriptor.mjs';
 
 const SHA_RE = /^[0-9a-f]{40}$/;
-const SIGNER_REGEX = '^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$';
+const GA_SIGNER_REGEX = '^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$';
+const CORE_RC_SIGNER_REGEX = '^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$';
+const SIGNER_REGEX = process.env.RELEASE_CHANNEL === 'core-rc' ? CORE_RC_SIGNER_REGEX : GA_SIGNER_REGEX;
 const OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
 
 function sha256Hex(filePath) {
@@ -171,6 +173,9 @@ export function reconcileAndPublishRelease({
     resolvedTagCommit === expectedSha,
     `existing release tag ${releaseTag} resolves to ${resolvedTagCommit}, expected ${expectedSha}`,
   );
+  if (releaseTag.includes('-') && existing.isPrerelease === false) {
+    throw new Error(`Release publisher error: existing prerelease tag ${releaseTag} is marked as non-prerelease`);
+  }
   if (SHA_RE.test(existing.targetCommitish ?? '')) {
     requireCond(
       existing.targetCommitish === expectedSha,
@@ -301,7 +306,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
   const repo = process.env.GITHUB_REPOSITORY || 'vibress/vibress';
   const getRelease = (tag) => {
     try {
-      return defaultGhJson(['release', 'view', tag, '--json', 'targetCommitish,assets']);
+      return defaultGhJson(['release', 'view', tag, '--json', 'targetCommitish,assets,isPrerelease']);
     } catch (err) {
       const text = `${err?.message ?? ''}\n${err?.stderr ?? ''}`;
       if (/release not found/i.test(text) || isConfirmedNotFoundError(err)) {
@@ -325,6 +330,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
         execFileSync('gh', ['release', 'download', tag, '--pattern', name, '--dir', dir], { stdio: 'inherit' });
       },
       createRelease: (tag, assetPaths) => {
+        const prereleaseFlags = tag.includes('-') ? ['--prerelease', '--latest=false'] : [];
         execFileSync(
           'gh',
           [
@@ -332,6 +338,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
             'create',
             tag,
             ...assetPaths,
+            ...prereleaseFlags,
             '--target',
             expectedSha,
             '--title',

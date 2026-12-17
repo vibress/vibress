@@ -19,73 +19,23 @@ export const ARTIFACTS = [
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/BRANCH-CONSOLIDATION-INVENTORY-2026-11-21.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-BACKFILL-PITR-DRILL-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-UNIT-FAILURE-ROOT-CAUSE-REGISTER.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-TEST-ENVIRONMENT-RECOVERY-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-BASELINE-VS-CANDIDATE-REGRESSION-EVIDENCE.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-MILESTONE-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-INDEPENDENT-CERTIFICATION-HANDOFF.md",
+  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-CAPABILITY-MATRIX.json",
+  "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json",
+  "docs/platform-roadmap/execution/universal-platform-2026-11-21/CMS-STUDIO-COMPATIBILITY-MANIFEST.json",
+  "docs/platform-roadmap/execution/universal-platform-2026-11-21/LOCAL-VERIFICATION-REGISTER.json",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-UNIT-TEST-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-UNIT-TEST-ATTESTATION.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-DELTA-CLASSIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-DOCUMENTATION-RECONCILIATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-GOVERNANCE-DECISION-REGISTER.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-MERGE-READINESS-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-FINAL-INDEPENDENT-DELTA-VERDICT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-ENGINEERING-IMPLEMENTATION-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-REGISTRY-AND-IDENTITY-SECURITY-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-EXTERNAL-CONSUMER-CERTIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-FINAL-MILESTONE-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-INDEPENDENT-CERTIFICATION-VERDICT.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-FINAL-UNIT-TEST-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M01-ISOLATION-DRILL-LOG.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M00-M01-FINAL-INDEPENDENT-DELTA-CLOSURE.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-PG16-RLS-DRILL-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-REDIS-ACL-DRILL-LOG.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-COMPLETE-IMPLEMENTATION-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-POSTGRES-RLS-AND-PRIVILEGE-CERTIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-OIDC-IAM-AND-REVOCATION-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-TENANT-ISOLATION-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-REDIS-S3-BACKUP-INSTALLATION-ISOLATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-GOVERNANCE-DECISIONS.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-DATA-LIFECYCLE-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-MILESTONE-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-READINESS-RECONCILIATION.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-UNIT-TEST-LOG.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-LIVE-OIDC-INTEGRATION-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-AUTHORIZATION-CERTIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-REDIS-ACL-ISOLATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-CREDENTIAL-IAM-ISOLATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BACKUP-RESTORE-AUTHORITY-DRILL.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-LIFECYCLE-INTEGRATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-FINAL-SECURITY-DECISIONS.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INTEGRATED-SECURITY-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-SECURITY-READINESS.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-INDEPENDENT-CERTIFICATION-HANDOFF.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-DEPENDENCY-RECOVERY-HANDOFF.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-CREDENTIAL-DRILL-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BACKUP-RESTORE-DRILL-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-OIDC-INTEGRATION-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-HARDENING-FINAL-UNIT-LOG.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-S3-SECURITY-TEST-HARDENING.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-LIVE-INSTALLATION-ISOLATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-API-WORKER-CONCURRENCY-CERTIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-OFFBOARDING-INTEGRATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-RUNTIME-SECURITY-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-R26-F012-R35-FINAL-DECISION-PACKAGE.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-ENGINEERING-READINESS-REPORT.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D01-FINAL-SCOPE-DECISION-PACKAGE.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D02-FROZEN-OPERATOR-PITR-VERIFICATION.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M03-D03-TRUSTED-OWNER-APPROVAL-PACKAGE.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INDEPENDENT-RECERTIFICATION-HANDOFF.md",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/WAVE-01-FINAL-OWNER-DECISION.md",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-BULLMQ-DRILL-LOG.txt",
   "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-RUNTIME-FINAL-UNIT-LOG.txt",
-  "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-FINAL-INDEPENDENT-RECERTIFICATION.md",
 ];
 
 export const TEST_SUITES = [
@@ -99,7 +49,7 @@ export const TEST_SUITES = [
 ];
 
 const SHA = /^[0-9a-f]{40}$/;
-const CI_URL = /^https:\/\/github\.com\/AbdullahZaher\/vibress\/actions\/runs\/\d+$/;
+const CI_URL = /^https:\/\/github\.com\/(?:AbdullahZaher|vibress)\/vibress\/actions\/runs\/\d+$/;
 
 function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
@@ -126,7 +76,10 @@ export function buildEvidenceIndex(root) {
   for (const epic of ledger?.epics ?? []) {
     if (epic.implementation?.codeSha) pinnedShas.add(epic.implementation.codeSha);
     for (const url of epic.evidence?.ciRunUrls ?? []) ciRuns.add(url);
-    for (const source of epic.evidence?.sourcePaths ?? []) referencedPaths.add(source);
+    for (const source of epic.evidence?.sourcePaths ?? []) {
+      if (source.startsWith("docs/platform-roadmap/") && source.endsWith(".md")) continue;
+      referencedPaths.add(source);
+    }
   }
   return {
     schemaVersion: SCHEMA_VERSION,

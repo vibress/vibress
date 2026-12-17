@@ -55,6 +55,14 @@ export const SETTING_NAMESPACES: SettingNamespaceDefinition[] = [
         type: "string",
         classification: "public",
         default: "UTC",
+        validate: (value) => {
+          try {
+            new Intl.DateTimeFormat("en-US", { timeZone: String(value) });
+            return null;
+          } catch {
+            return "Invalid IANA time zone";
+          }
+        },
       },
       {
         key: "accentColor",
@@ -80,19 +88,13 @@ export const SETTING_NAMESPACES: SettingNamespaceDefinition[] = [
         classification: "public",
         default: [
           { id: "1", label: "Home", url: "/" },
-          { id: "2", label: "Articles", url: "/posts" },
-          { id: "3", label: "Authors", url: "/authors" },
-          { id: "4", label: "About", url: "/pages/about" },
         ],
       },
       {
         key: "secondaryNav",
         type: "json",
         classification: "public",
-        default: [
-          { id: "5", label: "Privacy Policy", url: "/pages/privacy" },
-          { id: "6", label: "Terms of Service", url: "/pages/terms" },
-        ],
+        default: [],
       },
       {
         key: "socialLinks",

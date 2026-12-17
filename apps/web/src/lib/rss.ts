@@ -1,5 +1,5 @@
 import { ContentApiClient } from "./content-api-client";
-import { getPublicSiteUrl } from "./seo-helpers";
+import { resolvePublicSiteUrl } from "./seo-helpers";
 import { getLocalePrefix } from "@vibress/i18n";
 import { getThemeSiteSettings } from "./site-settings";
 
@@ -12,14 +12,14 @@ function escapeXml(unsafe: string): string {
     .replace(/'/g, "&apos;");
 }
 
-export async function generateRssFeed() {
+export async function generateRssFeed(request?: Request) {
   const site = await getThemeSiteSettings();
   if (!site.publicationId) {
     return new Response("Publication information unavailable", {
       status: 503, headers: { "Cache-Control": "no-store" },
     });
   }
-  const siteUrl = getPublicSiteUrl();
+  const siteUrl = resolvePublicSiteUrl({ siteUrl: site.url, request });
   const locale = site.locale;
   const prefix = getLocalePrefix(
     locale, site.primaryLocale || locale, site.enabledLocales,

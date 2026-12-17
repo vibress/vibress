@@ -4,7 +4,10 @@ import path from "node:path";
 
 const ROUTES_DIR = path.resolve(__dirname, "../routes");
 const MUTATING = /^(post|put|patch|delete)$/i;
-const ROUTE_PATTERN = /fastify\.(get|post|put|patch|delete)\(\s*"([^"]+)"/g;
+const ROUTE_PATTERN =
+  /\b(?:fastify|app|instance)\.(get|post|put|patch|delete)\s*(?:<[\s\S]*?>)?\s*\(\s*"([^"]+)"/g;
+const ROUTE_OBJ_PATTERN =
+  /\b(?:fastify|app|instance)\.route\(\s*\{[\s\S]*?method\s*:\s*([^,\n]+)[\s\S]*?url\s*:\s*([^,\n]+)/g;
 
 type CookieMutation = {
   file: string;
@@ -21,16 +24,38 @@ function collectCookieMutations(): CookieMutation[] {
     if (!file.endsWith(".ts")) continue;
     const source = fs.readFileSync(path.join(ROUTES_DIR, file), "utf8");
 
+    const matches: Array<{ idx: number; endIdx: number; method: string; url: string }> = [];
     ROUTE_PATTERN.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = ROUTE_PATTERN.exec(source)) !== null) {
-      const method = (match[1] ?? "").toUpperCase();
-      const url = match[2] ?? "";
-      if (!MUTATING.test(method)) continue;
+      matches.push({
+        idx: match.index,
+        endIdx: ROUTE_PATTERN.lastIndex,
+        method: (match[1] ?? "").toUpperCase(),
+        url: match[2] ?? "",
+      });
+    }
+    ROUTE_OBJ_PATTERN.lastIndex = 0;
+    while ((match = ROUTE_OBJ_PATTERN.exec(source)) !== null) {
+      const methodRaw = match[1] ?? "";
+      if (/(POST|PUT|PATCH|DELETE)/i.test(methodRaw)) {
+        matches.push({
+          idx: match.index,
+          endIdx: ROUTE_OBJ_PATTERN.lastIndex,
+          method: methodRaw.trim(),
+          url: (match[2] ?? "").trim(),
+        });
+      }
+    }
+    matches.sort((a, b) => a.idx - b.idx);
 
-      const rest = source.slice(ROUTE_PATTERN.lastIndex);
-      const next = rest.search(/fastify\.(get|post|put|patch|delete)\(\s*"/);
-      const block = rest.slice(0, next === -1 ? rest.length : next);
+    for (let i = 0; i < matches.length; i++) {
+      const entry = matches[i]!;
+      const isObjMut = !MUTATING.test(entry.method) && /(POST|PUT|PATCH|DELETE)/i.test(entry.method);
+      if (!MUTATING.test(entry.method) && !isObjMut) continue;
+
+      const next = i + 1 < matches.length ? matches[i + 1]!.idx : source.length;
+      const block = source.slice(entry.idx, next);
 
       const guard = /requireMemberSession/.test(block)
         ? "validateMemberOrigin"
@@ -39,7 +64,7 @@ function collectCookieMutations(): CookieMutation[] {
           : null;
       if (!guard) continue;
 
-      mutations.push({ file, method, url, guard, block });
+      mutations.push({ file, method: entry.method, url: entry.url, guard, block });
     }
   }
 

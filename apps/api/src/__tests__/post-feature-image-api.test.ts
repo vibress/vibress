@@ -215,6 +215,46 @@ describe("API: Post Feature Image & Unsplash Integration", () => {
       expect(listedPost.featureImage).not.toHaveProperty("metadata");
     });
 
+    it("REJECTS cross-publication feature image assignment on POST /posts with 400", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/admin/v1/posts",
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:7779",
+        },
+        payload: {
+          title: "Cross Pub Feature Image Create",
+          slug: "cross-pub-feature-image-create",
+          primaryAuthorId: testPostA.primaryAuthorId,
+          content: { version: 1, root: { children: [] } },
+          featureImageId: testMediaAssetB.id,
+        },
+      });
+
+      expect(res.statusCode).toBe(400);
+      const data = JSON.parse(res.body);
+      expect(data.errors[0]?.code).toBe("INVALID_FEATURE_IMAGE");
+    });
+
+    it("REJECTS cross-publication feature image assignment on PUT /posts/:id with 400", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: `/api/admin/v1/posts/${testPostA.id}`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:7779",
+        },
+        payload: {
+          featureImageId: testMediaAssetB.id,
+        },
+      });
+
+      expect(res.statusCode).toBe(400);
+      const data = JSON.parse(res.body);
+      expect(data.errors[0]?.code).toBe("INVALID_FEATURE_IMAGE");
+    });
+
     it("REJECTS cross-publication feature image assignment (Tenant Isolation)", async () => {
       const res = await app.inject({
         method: "PATCH",

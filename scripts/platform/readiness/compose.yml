@@ -1,5 +1,4 @@
-# Local overlay only: docker compose -p <unique-project> --env-file <disposable-env> \
-#   -f compose.prod.yml -f scripts/platform/readiness/compose.yml up -d --scale api=2 --scale worker=2
+# M08-E03 startup must use start-perf-fixture.mjs to verify and pin Docker identity.
 # Compose paths are relative to the first file (repository root).
 services:
   gateway:
@@ -7,18 +6,101 @@ services:
     ports: !override
       - "127.0.0.1:${READINESS_TLS_PORT:?local TLS port}:8443"
     volumes:
-      - ${READINESS_DIR:?disposable TLS fixture directory}/gateway.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./scripts/platform/readiness/gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ${READINESS_DIR}/tls:/etc/nginx/readiness-tls:ro
+    depends_on:
+      crm:
+        condition: service_healthy
   redis:
-    command: [redis-server, --appendonly, 'yes', --requirepass, '${READINESS_REDIS_PASSWORD:?disposable Redis password}']
+    command:
+      [
+        redis-server,
+        --appendonly,
+        "yes",
+        --requirepass,
+        "${READINESS_REDIS_PASSWORD:?disposable Redis password}",
+      ]
     environment:
       REDISCLI_AUTH: ${READINESS_REDIS_PASSWORD}
+    ports: !override
+      - "127.0.0.1:${READINESS_REDIS_PORT:?unique loopback Redis port}:6379"
+  postgres:
+    ports: !override
+      - "127.0.0.1:${READINESS_PG_PORT:?unique loopback PostgreSQL port}:5432"
   api:
     environment: &runtime
       REDIS_URL: redis://:${READINESS_REDIS_PASSWORD}@redis:6379
       VIBRESS_INSTALLATION_ID: ${READINESS_INSTALLATION_ID:?disposable installation ID}
   worker:
     environment: *runtime
+  crm-setup:
+    image: vibress-perf-crm-${READINESS_PERF_FIXTURE_ID:?12-character fixture ID}
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+      target: builder
+    user: node
+    working_dir: /repo
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://${POSTGRES_USER:-vibress}:${POSTGRES_PASSWORD:?disposable PostgreSQL owner password}@postgres:5432/${POSTGRES_DB:-vibress}
+      POSTGRES_PLATFORM_APP_USER: ${POSTGRES_PLATFORM_APP_USER:-vibress_platform_app}
+      POSTGRES_PLATFORM_APP_PASSWORD: ${POSTGRES_PLATFORM_APP_PASSWORD:?disposable CRM runtime password}
+      POSTGRES_PLATFORM_READER_USER: ${POSTGRES_PLATFORM_READER_USER:-vibress_platform_reader}
+      POSTGRES_PLATFORM_READER_PASSWORD: ${POSTGRES_PLATFORM_READER_PASSWORD:?disposable CRM membership-reader password}
+      POSTGRES_PLATFORM_VERIFIER_USER: ${POSTGRES_PLATFORM_VERIFIER_USER:-vibress_platform_verifier}
+      POSTGRES_PLATFORM_VERIFIER_PASSWORD: ${POSTGRES_PLATFORM_VERIFIER_PASSWORD:?disposable CRM verifier password}
+      PLATFORM_ENVIRONMENT: readiness
+      PLATFORM_ARTIFACT_DIGEST: ${READINESS_CRM_ARTIFACT_DIGEST:?synthetic fixture-only digest}
+      PLATFORM_REGISTRY_ACTOR: readiness-fixture
+      PLATFORM_CHANGE_REASON: disposable readiness fixture
+      PLATFORM_CHANGE_REFERENCE: ${READINESS_PERF_FIXTURE_ID}
+      PLATFORM_INSTALLATION_ID: ${READINESS_CRM_INSTALLATION_ID:?disposable CRM installation ID}
+      PLATFORM_TENANT_ID: ${READINESS_CRM_TENANT:?synthetic CRM tenant ID}
+      PLATFORM_TENANT_NAME: Disposable CRM readiness tenant
+      PLATFORM_BOOTSTRAP_PRINCIPALS: '[{"id":"readiness-perf-member","roles":["member"],"permissions":["crm.customers.read"]}]'
+    command:
+      [
+        sh,
+        -ec,
+        "pnpm platform:provision-roles && pnpm platform:provision-reference && pnpm --filter @vibress/platform-reference bootstrap",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [backend]
+    restart: "no"
+  crm:
+    image: vibress-perf-crm-${READINESS_PERF_FIXTURE_ID:?12-character fixture ID}
+    user: node
+    working_dir: /repo
+    environment:
+      NODE_ENV: test
+      PLATFORM_AUTH_MODE: reference
+      PLATFORM_TOPOLOGY: single-installation
+      PLATFORM_ENVIRONMENT: readiness
+      PLATFORM_ARTIFACT_DIGEST: ${READINESS_CRM_ARTIFACT_DIGEST:?synthetic fixture-only digest}
+      PLATFORM_INSTALLATION_ID: ${READINESS_CRM_INSTALLATION_ID:?disposable CRM installation ID}
+      PLATFORM_RUNTIME_DATABASE_URL: postgresql://${POSTGRES_PLATFORM_APP_USER:-vibress_platform_app}:${POSTGRES_PLATFORM_APP_PASSWORD:?disposable CRM runtime password}@postgres:5432/${POSTGRES_DB:-vibress}
+      PLATFORM_MEMBERSHIP_READER_DATABASE_URL: postgresql://${POSTGRES_PLATFORM_READER_USER:-vibress_platform_reader}:${POSTGRES_PLATFORM_READER_PASSWORD:?disposable CRM membership-reader password}@postgres:5432/${POSTGRES_DB:-vibress}
+      PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL: postgresql://${POSTGRES_PLATFORM_VERIFIER_USER:-vibress_platform_verifier}:${POSTGRES_PLATFORM_VERIFIER_PASSWORD:?disposable CRM verifier password}@postgres:5432/${POSTGRES_DB:-vibress}
+      PLATFORM_REFERENCE_TOKENS: '{"${READINESS_CRM_TOKEN:?synthetic fixture-only CRM token}":{"id":"readiness-perf-member","kind":"end_user","tenantIds":["${READINESS_CRM_TENANT:?synthetic CRM tenant ID}"],"roles":["member"],"permissions":["crm.customers.read"]}}'
+      PLATFORM_REFERENCE_HOST: 0.0.0.0
+      PLATFORM_REFERENCE_PORT: "4100"
+    command: [pnpm, exec, tsx, apps/platform-reference/src/main.ts]
+    expose: ["4100"]
+    depends_on:
+      crm-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4100/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks: [frontend, backend]
   s3:
     image: docker.io/pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
     command: [server, /data]
@@ -34,5 +116,6 @@ networks:
   frontend:
     internal: true
   readiness_ingress:
+    internal: true
 volumes:
   s3_data:

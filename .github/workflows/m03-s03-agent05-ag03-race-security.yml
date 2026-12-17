@@ -26,6 +26,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://vibress:vibress@127.0.0.1:5433/vibress
       NODE_ENV: test
+      M03_FAULT_UPSTREAM_PORT: "5433"
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6

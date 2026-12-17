@@ -14,13 +14,17 @@ const queryClient = createAdminQueryClient();
 type SetupState = "loading" | "uninstalled" | "installed" | "error";
 
 const AppContent: React.FC = () => {
-  const { user, isLoading, isAuthenticated, login, logout, can } = useAuth();
-  const { refresh, setUserId } = useAdminLocale();
-  const [currentPath, setCurrentPath] = useState(window.location.pathname);
-  const currentPathRef = useRef(currentPath);
-  useEffect(() => { currentPathRef.current = currentPath; }, [currentPath]);
   const [setupState, setSetupState] = useState<SetupState>("loading");
   const [setupRetry, setSetupRetry] = useState(0);
+  const { user, isLoading, isAuthenticated, login, logout, can } = useAuth({
+    enabled: setupState === "installed",
+  });
+  const { setUserId } = useAdminLocale();
+  const [currentPath, setCurrentPath] = useState(window.location.pathname);
+  const currentPathRef = useRef(currentPath);
+  useEffect(() => {
+    currentPathRef.current = currentPath;
+  }, [currentPath]);
 
   useEffect(() => {
     setUserId(user?.id ?? null);
@@ -43,15 +47,22 @@ const AppContent: React.FC = () => {
     };
     const onConfirmed = (event: Event) => {
       const destination = (event as CustomEvent<{ path: string }>).detail?.path;
-      if (typeof destination !== "string" || !destination.startsWith("/admin")) return;
+      if (typeof destination !== "string" || !destination.startsWith("/admin"))
+        return;
       window.history.pushState({}, "", destination);
       setCurrentPath(destination);
     };
     window.addEventListener("popstate", onPopState);
-    window.addEventListener("vibress:confirmed-settings-navigation", onConfirmed);
+    window.addEventListener(
+      "vibress:confirmed-settings-navigation",
+      onConfirmed,
+    );
     return () => {
       window.removeEventListener("popstate", onPopState);
-      window.removeEventListener("vibress:confirmed-settings-navigation", onConfirmed);
+      window.removeEventListener(
+        "vibress:confirmed-settings-navigation",
+        onConfirmed,
+      );
     };
   }, []);
 
@@ -142,9 +153,8 @@ const AppContent: React.FC = () => {
         onComplete={async () => {
           // The server set the staff session cookie; refetch auth state so the
           // owner enters Admin without a manual sign-in.
-          await queryClient.invalidateQueries({ queryKey: ["auth"] });
-          await refresh();
           setSetupState("installed");
+          await queryClient.invalidateQueries({ queryKey: ["auth"] });
           navigate("/admin");
         }}
       />
@@ -176,7 +186,6 @@ const AppContent: React.FC = () => {
       <LoginPage
         loginFn={async (email, password) => {
           await login(email, password);
-          await refresh();
         }}
         onLoginSuccess={() => navigate("/admin")}
       />
@@ -214,9 +223,9 @@ export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <AdminLocaleProvider>
-      <RouteErrorBoundary fallbackTitle="Vibress Admin Application Error">
-        <AppContent />
-      </RouteErrorBoundary>
+        <RouteErrorBoundary fallbackTitle="Vibress Admin Application Error">
+          <AppContent />
+        </RouteErrorBoundary>
       </AdminLocaleProvider>
     </QueryClientProvider>
   );

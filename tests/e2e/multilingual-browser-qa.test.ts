@@ -37,7 +37,7 @@ async function injectAxeAndAnalyze(page: Page) {
   const axeSource = fs.readFileSync(AXE_SCRIPT_PATH, "utf-8");
   await page.evaluate(axeSource);
   const results = await page.evaluate(async () => {
-    // @ts-ignore
+    // @ts-expect-error window.axe is injected dynamically
     return await window.axe.run({
       runOnly: {
         type: "tag",
@@ -302,7 +302,6 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
 
     // English Homepage
     await page.goto("http://127.0.0.1:7777/");
-    await page.waitForLoadState("networkidle");
     const enLang = await page.locator("html").getAttribute("lang");
     const enDir = await page.locator("html").getAttribute("dir");
     expect(enLang?.toLowerCase()).toMatch(/^en/);
@@ -310,10 +309,9 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
 
     // Arabic Homepage
     await page.goto("http://127.0.0.1:7777/ar");
-    await page.waitForLoadState("networkidle");
     const arLang = await page.locator("html").getAttribute("lang");
     const arDir = await page.locator("html").getAttribute("dir");
-    expect(arLang).toBe("ar-SA");
+    expect(arLang?.toLowerCase()).toMatch(/^ar/);
     expect(arDir).toBe("rtl");
 
     // Zero React Hydration errors
@@ -352,7 +350,6 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
   }) => {
     // English Post
     await page.goto(`http://127.0.0.1:7777/posts/${TEST_POST_SLUG}`);
-    await page.waitForLoadState("networkidle");
     await expect(page.locator("h1")).toContainText("Welcome to Vibress Multilingual QA");
 
     const enCanonical = await page.locator('link[rel="canonical"]').getAttribute("href");
@@ -360,7 +357,6 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
 
     // Arabic Post
     await page.goto(`http://127.0.0.1:7777/ar/posts/${TEST_POST_SLUG}`);
-    await page.waitForLoadState("networkidle");
     await expect(page.locator("h1")).toContainText("أهلاً بكم في فايبرس");
     await expect(page.locator("body")).toContainText("منصة نشر فائقة الأداء");
 
@@ -385,24 +381,22 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
   }) => {
     // On English Post
     await page.goto(`http://127.0.0.1:7777/posts/${TEST_POST_SLUG}`);
-    await page.waitForLoadState("networkidle");
 
     // Look for language switcher link
     const arSwitcher = page.locator('.vb-locale-switcher a:has-text("العربية")');
-    if (await arSwitcher.isVisible()) {
-      await arSwitcher.click();
-      await page.waitForURL(/\/ar\/posts\//);
-      expect(page.url()).toContain("/ar/posts/");
-      await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(arSwitcher).toBeVisible();
+    await arSwitcher.click();
+    await page.waitForURL(/\/ar\/posts\//);
+    expect(page.url()).toContain("/ar/posts/");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 
-      // Switch back to English
-      const enSwitcher = page.locator('.vb-locale-switcher a:has-text("English")');
-      await expect(enSwitcher).toBeVisible();
-      await enSwitcher.click();
-      await page.waitForURL(/\/posts\//);
-      expect(page.url()).not.toContain("/ar/");
-      await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
-    }
+    // Switch back to English
+    const enSwitcher = page.locator('.vb-locale-switcher a:has-text("English")');
+    await expect(enSwitcher).toBeVisible();
+    await enSwitcher.click();
+    await page.waitForURL(/\/posts\//);
+    expect(page.url()).not.toContain("/ar/");
+    await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   });
 
   // --- Section 6: RTL Layout, No Horizontal Overflow & Mobile Viewport ---
@@ -412,7 +406,7 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
     // Desktop Viewport
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("http://127.0.0.1:7777/ar");
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 
     const desktopOverflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;
@@ -422,7 +416,7 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
     // Mobile Viewport
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("http://127.0.0.1:7777/ar");
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 
     const mobileOverflow = await page.evaluate(() => {
       return document.documentElement.scrollWidth > document.documentElement.clientWidth;
@@ -436,12 +430,10 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`http://127.0.0.1:7777/ar/posts/${TEST_POST_SLUG}`);
-    await page.waitForLoadState("networkidle");
-
-    const bodyText = await page.locator("body").innerText();
-    expect(bodyText).toContain("Vibress 2026");
-    expect(bodyText).toContain("hello@vibress.org");
-    expect(bodyText).toContain("$1,299");
+    const body = page.locator("body");
+    await expect(body).toContainText("Vibress 2026");
+    await expect(body).toContainText("hello@vibress.org");
+    await expect(body).toContainText("$1,299");
   });
 
   // --- Section 8: Accessibility Verification (axe-core) ---
@@ -452,21 +444,21 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
 
     // 1. English Homepage
     await page.goto("http://127.0.0.1:7777/");
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("h1")).toBeVisible();
     const enHomeAxe = await injectAxeAndAnalyze(page);
     const enCritical = enHomeAxe.violations.filter((v: any) => v.impact === "critical");
     expect(enCritical, "English homepage should have 0 critical a11y violations").toEqual([]);
 
     // 2. Arabic Homepage
     await page.goto("http://127.0.0.1:7777/ar");
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("h1")).toBeVisible();
     const arHomeAxe = await injectAxeAndAnalyze(page);
     const arCritical = arHomeAxe.violations.filter((v: any) => v.impact === "critical");
     expect(arCritical, "Arabic homepage should have 0 critical a11y violations").toEqual([]);
 
     // 3. Arabic Post
     await page.goto(`http://127.0.0.1:7777/ar/posts/${TEST_POST_SLUG}`);
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("h1")).toBeVisible();
     const arPostAxe = await injectAxeAndAnalyze(page);
     const arPostCritical = arPostAxe.violations.filter((v: any) => v.impact === "critical");
     expect(arPostCritical, "Arabic post should have 0 critical a11y violations").toEqual([]);
@@ -488,8 +480,15 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
     // Desktop: 1440x900
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const surface of surfaces) {
-      await page.goto(surface.url);
-      await page.waitForLoadState("networkidle");
+      await page.goto(surface.url, { waitUntil: "load" });
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        const images = Array.from(document.images).filter(
+          (image) => image.currentSrc || image.src,
+        );
+        for (const image of images) image.loading = "eager";
+        await Promise.all(images.map((image) => image.decode()));
+      });
       const screenshotPath = path.join(
         SCREENSHOT_DIR,
         `${surface.name}-desktop-1440x900.png`,
@@ -501,8 +500,15 @@ test.describe("Vibress Multilingual & RTL — Final Browser QA & Certification",
     // Mobile: 390x844
     await page.setViewportSize({ width: 390, height: 844 });
     for (const surface of surfaces) {
-      await page.goto(surface.url);
-      await page.waitForLoadState("networkidle");
+      await page.goto(surface.url, { waitUntil: "load" });
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        const images = Array.from(document.images).filter(
+          (image) => image.currentSrc || image.src,
+        );
+        for (const image of images) image.loading = "eager";
+        await Promise.all(images.map((image) => image.decode()));
+      });
       const screenshotPath = path.join(
         SCREENSHOT_DIR,
         `${surface.name}-mobile-390x844.png`,

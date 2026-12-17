@@ -9,6 +9,15 @@ on:
         description: Candidate semver tag (e.g. v1.2.0)
         required: true
         type: string
+      cli_release_tag:
+        description: Optional vibress/cli release tag (defaults to release_tag)
+        required: false
+        type: string
+        default: ""
+      cli_archive_sha256:
+        description: Required 64-hex SHA-256 digest of the verified vibress/cli archive handoff
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -33,7 +42,7 @@ jobs:
         with:
           node-version: "24.22.3"
           cache: "pnpm"
-      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Download validated promotion plan & supply-chain evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -42,16 +51,22 @@ jobs:
           digest-mismatch: error
       - name: Package & sign isolated acceptance candidate (ephemeral non-prod key)
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          CLI_RELEASE_TAG: ${{ inputs.cli_release_tag }}
+          CLI_ARCHIVE_SHA256: ${{ inputs.cli_archive_sha256 }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --filter @vibress/cli build
-          python3 -B scripts/package-cli.py \
-            --core . \
-            --version "${RELEASE_TAG#v}" \
-            --revision "$GITHUB_SHA" \
-            --output "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+          CLI_TAG="${CLI_RELEASE_TAG:-$RELEASE_TAG}"
+          printf '%s' "$CLI_ARCHIVE_SHA256" | grep -Eq '^[0-9a-f]{64}$'
+          gh release download "$CLI_TAG" \
+            --repo vibress/cli \
+            --pattern "vibress-cli-${CLI_TAG}.zip" \
+            --dir "${{ runner.temp }}"
+          if [ "$CLI_TAG" != "$RELEASE_TAG" ]; then
+            mv "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+          fi
+          printf '%s  %s\n' "$CLI_ARCHIVE_SHA256" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip" | sha256sum -c -
 
           mkdir -p "${{ runner.temp }}/release-dist/scripts" "${{ runner.temp }}/release-dist/infrastructure"
           cp compose.dist.yml "${{ runner.temp }}/release-dist/"

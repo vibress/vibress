@@ -40,7 +40,6 @@ import {
   type DocumentResourceLimits,
 } from "@vibress/studio-core";
 import { serializeStudioDocument } from "@vibress/studio-serializer";
-import { logForensicEvent, extractDocStats } from "@vibress/studio-utils";
 import { StudioUploadContext, StudioUploadApi } from "./upload-context";
 import { StudioMediaContext, StudioMediaRequest } from "./media-context";
 import { CollaborationConfig } from "./collaboration/types";
@@ -149,11 +148,13 @@ function InitialStatePlugin({
   const [editor] = useLexicalComposerContext();
   const lastIncoming = useRef<string | null>(null);
   const lastReplacement = useRef(replacementId);
+  const lastSyncedRoot = useRef(false);
   const metadataSequence = useRef(-1);
   const orderedMetadata = useRef(false);
   useEffect(() => {
     if (!document) return; // Invalid input must not consume authorization.
     const first = lastIncoming.current === null;
+    const enteringLocalSync = syncRoot && !lastSyncedRoot.current;
     const replacement =
       replacementId !== undefined && replacementId !== lastReplacement.current;
     const ordered =
@@ -162,6 +163,7 @@ function InitialStatePlugin({
       metadataRevision >= 0;
     if (
       !first &&
+      !enteringLocalSync &&
       !replacement &&
       (metadataRevision !== undefined || orderedMetadata.current)
     ) {
@@ -173,13 +175,13 @@ function InitialStatePlugin({
       return;
     }
     const incoming = JSON.stringify(document.root);
-    if (!first && !replacement && incoming === lastIncoming.current) return;
+    if (!first && !enteringLocalSync && !replacement && incoming === lastIncoming.current) return;
     try {
       const current = JSON.stringify(
         serializeStudioDocument(editor.getEditorState().toJSON().root).root,
       );
       if (syncRoot && current !== incoming) {
-        if (!replacement && hasLocalEdits()) return;
+        if (!replacement && !enteringLocalSync && hasLocalEdits()) return;
         const root = document.root.children.length
           ? document.root
           : {
@@ -195,6 +197,7 @@ function InitialStatePlugin({
       }
       lastIncoming.current = incoming;
       lastReplacement.current = replacementId;
+      lastSyncedRoot.current = syncRoot;
       metadataSequence.current = ordered ? metadataRevision : -1;
       orderedMetadata.current = metadataRevision !== undefined;
       onApplied(document, syncRoot);
@@ -289,15 +292,18 @@ export function VibressStudio({
   }, [parsedDoc]);
   const activeCollaborationProvider = useRef<ReturnType<CollaborationConfig["providerFactory"]>>();
   const [bootstrapError, setBootstrapError] = useState<Error | null>(null);
+  const [failedCollaboration, setFailedCollaboration] = useState<CollaborationConfig | undefined>(undefined);
+  const effectiveCollaboration =
+    collaboration && failedCollaboration !== collaboration ? collaboration : undefined;
   const [roomBinding, setRoomBinding] = useState<{
     factory: CollaborationConfig["providerFactory"];
     provider: ReturnType<CollaborationConfig["providerFactory"]>;
     ready: boolean;
   }>();
   const collaborativeProvider = useMemo(() => {
-    if (!collaboration) return undefined;
+    if (!effectiveCollaboration) return undefined;
     const makeProvider: CollaborationConfig["providerFactory"] = (id, docMap) => {
-      const provider = collaboration.providerFactory(id, docMap);
+      const provider = effectiveCollaboration.providerFactory(id, docMap);
       activeCollaborationProvider.current = provider;
       setBootstrapError(null);
       setRoomBinding({ factory: makeProvider, provider, ready: false });
@@ -317,29 +323,32 @@ export function VibressStudio({
           provider.off("sync", markInitialSync);
           setReady(false);
         };
+        const markConnectionFailed = () => {
+          provider.off("sync", markInitialSync);
+          provider.off("connection-failed", markConnectionFailed);
+          setFailedCollaboration(effectiveCollaboration);
+        };
         provider.on("restore", markFenced);
         provider.on("epoch-conflict", markFenced);
+        provider.on("connection-failed", markConnectionFailed);
       }
       return provider;
     };
     return makeProvider;
-  }, [collaboration]);
-  const collaborationPending = Boolean(collaborativeProvider &&
+  }, [effectiveCollaboration]);
+  const collaborationPending = Boolean(effectiveCollaboration && collaborativeProvider &&
     (roomBinding?.factory !== collaborativeProvider || !roomBinding.ready));
+  const collaborationPendingRef = useRef(collaborationPending);
+  collaborationPendingRef.current = collaborationPending;
   // Do not accept edits in a room whose editable root can still be replaced
   // by initial Yjs state. Subsequent disconnects retain the initialized draft.
-  const editingPaused = readOnly || Boolean(bootstrapError) || (!collaboration && Boolean(migrationError)) || collaborationPending;
+  const editingPaused = readOnly || Boolean(bootstrapError) || (!effectiveCollaboration && Boolean(migrationError)) || collaborationPending;
   const initialDocRef = useRef<StudioDocument>(
     parsedDoc ?? createEmptyStudioDocument(),
   );
 
   const initialEditorState = useMemo<string | null>(() => {
     const initialDoc = initialDocRef.current;
-    logForensicEvent("INITIAL_CONFIG_EDITOR_STATE", {
-      hasInitialDoc: !!initialDoc,
-      childCount: initialDoc?.root?.children?.length ?? 0,
-      stats: initialDoc ? extractDocStats(initialDoc) : null,
-    });
     if (
       initialDoc &&
       initialDoc.root &&
@@ -472,7 +481,7 @@ export function VibressStudio({
       </details>
     </div>
   ) : null;
-  if (!collaboration && !parsedDoc && !hasLoadedDocument) return recoveryNotice;
+  if (!effectiveCollaboration && !parsedDoc && !hasLoadedDocument) return recoveryNotice;
 
   return (
     <StudioErrorBoundary onError={onError}>
@@ -525,7 +534,6 @@ export function VibressStudio({
                           maxWidth: "740px",
                           marginInline: "auto",
                           color: "var(--muted-foreground)",
-                          opacity: 0.55,
                           pointerEvents: "none",
                           fontSize: "1.125rem",
                           lineHeight: "1.8",
@@ -536,14 +544,14 @@ export function VibressStudio({
                     }
                     ErrorBoundary={LexicalErrorBoundary}
                   />
-                  {collaboration && collaborativeProvider ? (
+                  {effectiveCollaboration && collaborativeProvider ? (
                     <CollaborationPlugin
-                      id={collaboration.id}
+                      id={effectiveCollaboration.id}
                       providerFactory={collaborativeProvider}
                       shouldBootstrap={true}
-                      username={collaboration.user.name}
+                      username={effectiveCollaboration.user.name}
                       cursorColor={
-                        collaboration.cursorColor || collaboration.user.color
+                        effectiveCollaboration.cursorColor || effectiveCollaboration.user.color
                       }
                       initialEditorState={bootstrapCollaboration}
                     />
@@ -579,7 +587,7 @@ export function VibressStudio({
                     document={parsedDoc}
                     replacementId={replacementId}
                     metadataRevision={metadataRevision}
-                    syncRoot={!collaboration}
+                    syncRoot={!effectiveCollaboration}
                     hasLocalEdits={hasLocalEdits}
                     onApplied={onApplied}
                     onError={onError}
@@ -593,7 +601,10 @@ export function VibressStudio({
                         lastEditorRoot.current = rootJson;
                         return;
                       }
-                      if (bootstrapError || (!collaboration && migrationError)) {
+                      if (collaborationPendingRef.current) {
+                        return;
+                      }
+                      if (bootstrapError || (!effectiveCollaboration && migrationError)) {
                         dirty.current = true;
                         return;
                       }
@@ -605,12 +616,6 @@ export function VibressStudio({
                           resourceLimits,
                           acceptedDocument.current,
                         );
-                        const stats = extractDocStats(studioDoc);
-                        logForensicEvent("AFTER_SERIALIZE", {
-                          childCount: stats.childCount,
-                          wordCount: stats.wordCount,
-                          hash: stats.hash,
-                        });
                         lastEditorRoot.current = rootJson;
                         dirty.current = true;
                         setSnapshotError(null);
@@ -618,7 +623,7 @@ export function VibressStudio({
                         // competing HTTP autosaves from every connected peer.
                         onChange?.(
                           studioDoc,
-                          collaboration && tags.has(LEGACY_COLLABORATION_TAG) ? "remote" : "local",
+                          effectiveCollaboration && tags.has(LEGACY_COLLABORATION_TAG) ? "remote" : "local",
                         );
                       } catch (error) {
                         const recoverable =

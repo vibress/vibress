@@ -16,6 +16,8 @@ set -Eeuo pipefail
 #                             If path omitted, detects corresponding vibress_content_*.tar.gz.
 #   --content-volume <name>   Target Docker volume name (default: detected vibress_content volume)
 #   --content-dir <path>      Target host directory for local content
+#   --compose-file <file>     Docker compose file to target
+#   --env-file <file>         Path to environment file to source
 #   --confirm                 Confirm destructive operation (required in non-interactive mode)
 #   --skip-checksum           Bypass SHA-256 integrity verification
 #
@@ -55,6 +57,22 @@ ALLOW_UNSIGNED=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --compose-file)
+      if [ $# -lt 2 ]; then
+        echo "Error: --compose-file requires a file path argument." >&2
+        exit 1
+      fi
+      COMPOSE_FILE="$2"
+      shift
+      ;;
+    --env-file)
+      if [ $# -lt 2 ]; then
+        echo "Error: --env-file requires a file path argument." >&2
+        exit 1
+      fi
+      ENV_FILE="$2"
+      shift
+      ;;
     --confirm)
       CONFIRMED=1
       ;;
@@ -123,6 +141,14 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# An explicitly requested configuration file (via --env-file or the ENV_FILE
+# environment variable) must never be silently ignored: a missing file would
+# otherwise let the restore target fall back to defaults before destructive work.
+if [ -n "${ENV_FILE:-}" ] && [ ! -e "${ENV_FILE}" ]; then
+  echo "Error: Environment file not found: ${ENV_FILE}" >&2
+  exit 1
+fi
 
 # Load environment configuration from .env if present (aligning with Docker Compose)
 ENV_FILE="${ENV_FILE:-.env}"
@@ -251,6 +277,69 @@ fi
 echo " Date:             $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
 echo "================================================================================"
 
+compute_sha256() {
+  local target_file="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "${target_file}" | awk '{print tolower($1)}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "${target_file}" | awk '{print tolower($1)}'
+  else
+    echo "Warning: Neither sha256sum nor shasum available on host." >&2
+    return 1
+  fi
+}
+
+verify_sha256_file() {
+  local target_file="$1"
+  local checksum_file="$2"
+  local line_count=0
+  local checksum_line=""
+  local raw_line=""
+
+  while IFS= read -r raw_line || [ -n "${raw_line}" ]; do
+    raw_line=$(printf '%s' "${raw_line}" | tr -d '\r')
+    if [[ "${raw_line}" =~ ^[[:space:]]*$ ]]; then
+      continue
+    fi
+    line_count=$((line_count + 1))
+    if [ "${line_count}" -gt 1 ]; then
+      return 1
+    fi
+    checksum_line="${raw_line}"
+  done < "${checksum_file}"
+
+  if [ "${line_count}" -ne 1 ]; then
+    return 1
+  fi
+
+  local expected_hash=""
+  local recorded_path=""
+  if [[ "${checksum_line}" =~ ^([0-9a-fA-F]{64})([[:space:]]+(.+))?$ ]]; then
+    expected_hash=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')
+    recorded_path="${BASH_REMATCH[3]:-}"
+  else
+    return 1
+  fi
+
+  if [ -n "${recorded_path}" ]; then
+    # Strip optional binary-mode asterisk prefix (e.g. " *./backups/file.sql.gz")
+    recorded_path="${recorded_path#\*}"
+    local target_basename
+    target_basename=$(basename "${target_file}")
+    if [ "$(basename "${recorded_path}")" != "${target_basename}" ]; then
+      return 1
+    fi
+  fi
+
+  local actual_hash
+  actual_hash=$(compute_sha256 "${target_file}") || return 1
+  if [[ ! "${actual_hash}" =~ ^[0-9a-f]{64}$ ]]; then
+    return 1
+  fi
+
+  [ "${actual_hash}" = "${expected_hash}" ]
+}
+
 # --- Step 1: Pre-restore Manifest & Checksum Verification ---
 # Step 1A: Manifest Authentication & Signature Policy Gate (MANDATORY & PRECEDES ALL CHECKS)
 echo "Verifying backup security, signature policy, and authentication..."
@@ -366,7 +455,11 @@ else
         echo "  Actual (archive):    ${ACTUAL_DB_SHA}" >&2
         exit 1
       fi
-      echo "✓ Database archive SHA-256 matches authenticated backup manifest."
+      if [ "${IS_SIGNED_BACKUP}" -eq 1 ]; then
+        echo "✓ Database archive SHA-256 matches authenticated backup manifest."
+      else
+        echo "✓ Database archive SHA-256 matches checksum-verified backup manifest (unsigned)."
+      fi
     fi
 
     # Correlate Content SHA-256 against manifest if requested
@@ -385,7 +478,11 @@ else
           echo "  Actual (archive):    ${ACTUAL_C_SHA}" >&2
           exit 1
         fi
-        echo "✓ Content archive SHA-256 matches authenticated backup manifest."
+        if [ "${IS_SIGNED_BACKUP}" -eq 1 ]; then
+          echo "✓ Content archive SHA-256 matches authenticated backup manifest."
+        else
+          echo "✓ Content archive SHA-256 matches checksum-verified backup manifest (unsigned)."
+        fi
       fi
     fi
 
@@ -405,7 +502,11 @@ else
           echo "  Actual (archive):    ${ACTUAL_S3_SHA}" >&2
           exit 1
         fi
-        echo "✓ S3 archive SHA-256 matches authenticated backup manifest."
+        if [ "${IS_SIGNED_BACKUP}" -eq 1 ]; then
+          echo "✓ S3 archive SHA-256 matches authenticated backup manifest."
+        else
+          echo "✓ S3 archive SHA-256 matches checksum-verified backup manifest (unsigned)."
+        fi
       fi
     fi
   fi
@@ -414,24 +515,7 @@ else
   CHECKSUM_FILE="${BACKUP_FILE}.sha256"
   if [ -f "${CHECKSUM_FILE}" ]; then
     echo "Verifying database SHA-256 integrity checksum..."
-    BACKUP_DIR=$(dirname "${BACKUP_FILE}")
-    BACKUP_BASENAME=$(basename "${BACKUP_FILE}")
-    CHECKSUM_BASENAME=$(basename "${CHECKSUM_FILE}")
-
-    CHECKSUM_PASSED=0
-    if command -v sha256sum >/dev/null 2>&1; then
-      if (cd "${BACKUP_DIR}" && sha256sum -c "${CHECKSUM_BASENAME}" >/dev/null 2>&1); then
-        CHECKSUM_PASSED=1
-      fi
-    elif command -v shasum >/dev/null 2>&1; then
-      if (cd "${BACKUP_DIR}" && shasum -a 256 -c "${CHECKSUM_BASENAME}" >/dev/null 2>&1); then
-        CHECKSUM_PASSED=1
-      fi
-    else
-      echo "Warning: Neither sha256sum nor shasum available on host."
-    fi
-
-    if [ "${CHECKSUM_PASSED}" -eq 1 ]; then
+    if verify_sha256_file "${BACKUP_FILE}" "${CHECKSUM_FILE}"; then
       echo "✓ Database SHA-256 integrity checksum verified successfully."
     else
       echo "Error: Checksum verification FAILED for ${BACKUP_FILE}!" >&2
@@ -469,20 +553,7 @@ if [ "${WITH_CONTENT}" -eq 1 ]; then
   if [ "${SKIP_CHECKSUM}" -eq 1 ]; then
     echo "Warning: Content checksum verification explicitly bypassed."
   elif [ -f "${CONTENT_CHECKSUM}" ]; then
-    C_DIR=$(dirname "${CONTENT_FILE}")
-    C_BASE=$(basename "${CONTENT_FILE}")
-    C_CHK_BASE=$(basename "${CONTENT_CHECKSUM}")
-    C_PASSED=0
-    if command -v sha256sum >/dev/null 2>&1; then
-      if (cd "${C_DIR}" && sha256sum -c "${C_CHK_BASE}" >/dev/null 2>&1); then
-        C_PASSED=1
-      fi
-    elif command -v shasum >/dev/null 2>&1; then
-      if (cd "${C_DIR}" && shasum -a 256 -c "${C_CHK_BASE}" >/dev/null 2>&1); then
-        C_PASSED=1
-      fi
-    fi
-    if [ "${C_PASSED}" -eq 1 ]; then
+    if verify_sha256_file "${CONTENT_FILE}" "${CONTENT_CHECKSUM}"; then
       echo "✓ Content archive SHA-256 checksum verified."
     else
       echo "Error: Content checksum verification FAILED for ${CONTENT_FILE}!" >&2
@@ -513,20 +584,7 @@ if [ "${WITH_S3}" -eq 1 ]; then
   if [ "${SKIP_CHECKSUM}" -eq 1 ]; then
     echo "Warning: S3 checksum verification explicitly bypassed."
   elif [ -f "${S3_CHECKSUM}" ]; then
-    S3_DIR=$(dirname "${S3_FILE}")
-    S3_BASE=$(basename "${S3_FILE}")
-    S3_CHK_BASE=$(basename "${S3_CHECKSUM}")
-    S3_PASSED=0
-    if command -v sha256sum >/dev/null 2>&1; then
-      if (cd "${S3_DIR}" && sha256sum -c "${S3_CHK_BASE}" >/dev/null 2>&1); then
-        S3_PASSED=1
-      fi
-    elif command -v shasum >/dev/null 2>&1; then
-      if (cd "${S3_DIR}" && shasum -a 256 -c "${S3_CHK_BASE}" >/dev/null 2>&1); then
-        S3_PASSED=1
-      fi
-    fi
-    if [ "${S3_PASSED}" -eq 1 ]; then
+    if verify_sha256_file "${S3_FILE}" "${S3_CHECKSUM}"; then
       echo "✓ S3 archive SHA-256 checksum verified."
     else
       echo "Error: S3 checksum verification FAILED for ${S3_FILE}!" >&2
@@ -550,7 +608,11 @@ PG_USER="${POSTGRES_USER:-vibress}"
 PG_PASSWORD="${POSTGRES_PASSWORD:-vibress}"
 
 RESOLVED_COMPOSE=""
-if [ -n "${COMPOSE_FILE:-}" ] && [ -f "${COMPOSE_FILE}" ]; then
+if [ -n "${COMPOSE_FILE:-}" ]; then
+  if [ ! -f "${COMPOSE_FILE}" ]; then
+    echo "Error: Specified COMPOSE_FILE '${COMPOSE_FILE}' not found." >&2
+    exit 1
+  fi
   RESOLVED_COMPOSE="${COMPOSE_FILE}"
 elif [ -f "compose.dist.yml" ] && docker compose -f "compose.dist.yml" ps -q "${POSTGRES_SERVICE:-postgres}" 2>/dev/null | grep -q .; then
   RESOLVED_COMPOSE="compose.dist.yml"
@@ -568,7 +630,6 @@ elif [ -f "compose.dev.yml" ]; then
   RESOLVED_COMPOSE="compose.dev.yml"
 fi
 
-POSTGRES_SERVICE="${POSTGRES_SERVICE:-postgres}"
 RESTORE_MODE=""
 
 COMPOSE_CMD=(docker compose)
@@ -577,6 +638,16 @@ if [ -n "${ENV_FILE:-}" ] && [ -f "${ENV_FILE}" ]; then
 fi
 if [ -n "${RESOLVED_COMPOSE}" ]; then
   COMPOSE_CMD+=(-f "${RESOLVED_COMPOSE}")
+fi
+
+if [ -z "${POSTGRES_SERVICE:-}" ]; then
+  POSTGRES_SERVICE="postgres"
+  if [ -n "${RESOLVED_COMPOSE}" ]; then
+    COMPOSE_SERVICES=$("${COMPOSE_CMD[@]}" config --services 2>/dev/null || true)
+    if ! printf '%s\n' "${COMPOSE_SERVICES}" | grep -qx "postgres" && printf '%s\n' "${COMPOSE_SERVICES}" | grep -qx "postgres-restore"; then
+      POSTGRES_SERVICE="postgres-restore"
+    fi
+  fi
 fi
 
 if [ -n "${POSTGRES_HOST:-}" ]; then

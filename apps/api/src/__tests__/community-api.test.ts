@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { buildApp } from "../main";
+import { commentsService } from "../services";
 import { FastifyInstance } from "fastify";
 import {
   DrizzleMemberRepository,
@@ -325,6 +326,46 @@ describe("Batch 11 — Community Integration & Security", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().liked).toBe(false);
+  });
+
+  it("returns 400 for invalid comment UUID on like", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/members/v1/comments/not-a-uuid/like",
+      headers: { cookie: memberB.cookie, origin: "http://localhost:7777" },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().errors[0]?.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("returns 404 when liking a non-existent comment UUID", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/members/v1/comments/${crypto.randomUUID()}/like`,
+      headers: { cookie: memberB.cookie, origin: "http://localhost:7777" },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().errors[0]?.code).toBe("COMMENT_NOT_FOUND");
+  });
+
+  it("propagates unexpected errors as 500 instead of 200 { liked: true }", async () => {
+    vi.spyOn(commentsService, "toggleLike").mockRejectedValueOnce(
+      new Error("Simulated DB failure"),
+    );
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/members/v1/comments/${commentA}/like`,
+      headers: { cookie: memberB.cookie, origin: "http://localhost:7777" },
+    });
+    expect(res.statusCode).toBe(500);
+  });
+
+  it("safely clamps negative and NaN pagination params on public comments list", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/content/v1/posts/${postId}/comments?limit=abc&offset=-5`,
+    });
+    expect(res.statusCode).toBe(200);
   });
 
   // ---------------- Reports + spam protection ----------------

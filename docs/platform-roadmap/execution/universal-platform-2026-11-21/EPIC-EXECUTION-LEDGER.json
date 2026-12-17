@@ -24,7 +24,7 @@
         "A07"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -56,13 +56,15 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Current candidate 3bca1ce6/tree 57ba2fee: pnpm verify:repository-inventory PASS (6 apps, 71 packages, all 71 private, 0 public, 40 built, 0 boundary violations). It warns no package is publishable; evidence is in LOCAL-VERIFICATION-REGISTER.json. This is not closure.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -146,7 +148,7 @@
         "A11"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -176,13 +178,15 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Current candidate 3bca1ce6/tree 57ba2fee: repository inventory reported 0 boundary violations; see LOCAL-VERIFICATION-REGISTER.json. This is a bounded check only.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -206,7 +210,7 @@
         "A11"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -237,13 +241,15 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Current candidate 3bca1ce6/tree 57ba2fee: pnpm verify:cms-compatibility PASS (12 dimensions, pinned digest 83736be82f4d7302cc6c3dbe4d4fc2df4a23c0897dd99ce238ab5766cee147c7); static check only, not browser acceptance.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -266,7 +272,7 @@
         "A03"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -298,13 +304,14 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -327,7 +334,7 @@
         "A11"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -359,13 +366,15 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Current candidate 3bca1ce6/tree 57ba2fee: pnpm verify:execution-traceability PASS (140 Epics, 0/140 formally closed); ledger consistency is not Epic acceptance.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -450,7 +459,7 @@
         "A10"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -481,13 +490,15 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Current candidate 3bca1ce6/tree 57ba2fee: pnpm verify:sdk-compatibility PASS with 0 failed checks; kernel, plugin SDK and schema-engine packages remain private, so public distribution remains blocked.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -510,7 +521,7 @@
         "A10"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -544,13 +555,14 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -576,7 +588,7 @@
         "A08"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -607,13 +619,15 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Current candidate 3bca1ce6/tree 57ba2fee: pnpm verify:capability-matrix PASS (18 capabilities, 0 errors); inventory is not proof of runtime activation.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -725,7 +739,8 @@
           "Final full unit suite: 2733/2733 passed on Node 24 with disposable PG16/Redis/S3/Mailpit; zero application regressions found.",
           "Agent 06 independent follow-up audit at 77a6043b: M00_ENGINEERING_ACCEPTED; restricted engineering baseline only; governance approvals remain PENDING.",
           "Independent delta recertification M00_DELTA_CONDITIONALLY_ACCEPTABLE at 8e7dbc3f; P2 documentation/status findings reconciled; formal closure and merge still blocked.",
-          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md."
+          "Agent 06 final delta verdict M00_FINAL_DELTA_CONDITIONAL at a6d33b9c; audited SHA/tree and docs-CI run 44941858106 pinned directly in STATUS-AND-BASELINE.md.",
+          "Current candidate 3bca1ce6/tree 57ba2fee: pnpm verify:pg-security-inventory PASS (73 migrations, 0 inventory errors; digest 2b9c489c053963df22f1bf5decbc0dac58bb2928170bbb426c51b51fda8ebef0). Inventory is not a substitute for real non-owner effective-privilege acceptance."
         ]
       },
       "independentReview": {
@@ -753,9 +768,9 @@
         "A10",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "5c79f9bb23797f37f3432ae6bf4cf3740dd886c2",
@@ -807,7 +822,8 @@
         "url": null
       },
       "blockers": [
-        "A2/G6 public packaging decision blocks DX-08; no real first-user trial has been executed."
+        "A2/G6 public packaging decision blocks DX-08; no real first-user trial has been executed.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -819,9 +835,9 @@
       "owners": [
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -862,7 +878,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E02",
@@ -874,9 +892,9 @@
         "A07",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -917,7 +935,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E03",
@@ -929,9 +949,9 @@
         "A07",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -972,7 +992,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E04",
@@ -984,9 +1006,9 @@
         "A07",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1027,7 +1049,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E05",
@@ -1039,9 +1063,9 @@
         "A07",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1082,7 +1106,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E06",
@@ -1094,9 +1120,9 @@
         "A07",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1137,7 +1163,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E07",
@@ -1149,9 +1177,9 @@
         "A07",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1192,7 +1220,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E08",
@@ -1204,9 +1234,9 @@
         "A05",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1247,7 +1277,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M01-E09",
@@ -1259,9 +1291,9 @@
         "A10",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "a37f4b3326e2cb829879e148dce21e3b8e271a1a",
@@ -1270,7 +1302,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "examples/external-crm-consumer/src/app.ts",
+          "tests/fixtures/external-crm-consumer/src/app.ts",
           "scripts/platform/dx/external-consumer-proof.mjs",
           "scripts/verify-external-consumer.mjs",
           "scripts/__tests__/external-consumer-proof.test.mjs",
@@ -1308,7 +1340,8 @@
         "url": null
       },
       "blockers": [
-        "A2/G6 package publication decision; no server, database or production hosting was enabled."
+        "A2/G6 package publication decision; no server, database or production hosting was enabled.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -1322,9 +1355,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1365,7 +1398,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E01",
@@ -1376,9 +1411,9 @@
       "owners": [
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1463,7 +1498,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E02",
@@ -1475,9 +1512,9 @@
         "A03",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -1570,7 +1607,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E03",
@@ -2018,9 +2057,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -2116,7 +2155,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E08",
@@ -2128,9 +2169,9 @@
         "A02",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -2225,7 +2266,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M02-E09",
@@ -2300,12 +2343,17 @@
           "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02C-TENANT-OFFBOARDING-DRILL-LOG.txt",
           "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-OFFBOARDING-END-TO-END.md",
           "scripts/platform/m02a/tenant-offboarding-drill.mts",
-          "scripts/platform/m02a/tenant-offboarding-drill.sh"
+          "scripts/platform/m02a/tenant-offboarding-drill.sh",
+          "tests/integration/platform-view-surface.test.ts",
+          "tests/integration/m03-normative-infrastructure.test.ts",
+          "packages/database/migrations/0078_platform_worker_effect_receipts_retention_rls.sql"
         ],
         "testNames": [
           "tests/integration/m02-api-outbox-worker-auth.test.ts",
           "tests/integration/m02-persisted-offboarding.test.ts",
-          "tests/integration/m09-m11-runtime-closure.test.ts"
+          "tests/integration/m09-m11-runtime-closure.test.ts",
+          "tests/integration/platform-view-surface.test.ts",
+          "tests/integration/m03-normative-infrastructure.test.ts"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -2314,7 +2362,8 @@
           "M02 security increment: default-deny record/field authorization, disposable PG16 RLS drill (15/15) and Redis ACL installation drill (9/9); no R26 grant, live IdP or S3/backup drill executed.",
           "Wave 1 hardening increment: disposable OIDC/JWKS 6/6, S3 credential drill 8/8, backup/restore 8/8, signed worker envelopes 6/6; genuine BullMQ/offboarding matrix and human IdP remain pending.",
           "Runtime closure increment: fail-closed S3 harness with negative controls (16/16), real BullMQ drill implementation, governance and Wave 1 packages; human gates remain PENDING.",
-          "Track C bounded local execution: 7/7 PASS for verified-scope denial, export manifest, S3 prefix inventory, queue inventory, legal-hold reconciliation and receipt RESTRICT fail-closed deletion denial. No destructive deletion, tombstone, legal-hold release or backup erasure; backupErasureClaim=NOT_CLAIMED. No formal closure."
+          "Track C bounded local execution: 7/7 PASS for verified-scope denial, export manifest, S3 prefix inventory, queue inventory, legal-hold reconciliation and receipt RESTRICT fail-closed deletion denial. No destructive deletion, tombstone, legal-hold release or backup erasure; backupErasureClaim=NOT_CLAIMED. No formal closure.",
+          "Traceability reconciled (2026-12-12): pinned platform-view-surface.test.ts, m03-normative-infrastructure.test.ts (AS RESTRICTIVE OR-widening, TRUNCATE/REFERENCES 42501), and additive 0078 worker receipt retention RLS migration."
         ]
       },
       "independentReview": {
@@ -2438,9 +2487,9 @@
         "A05",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "a37f4b3326e2cb829879e148dce21e3b8e271a1a",
@@ -2535,7 +2584,8 @@
         "url": null
       },
       "blockers": [
-        "Destructive SQL/S3/queue deletion, progress journal, durable tombstone, legal-hold release and backup retention obligations remain unimplemented and governance-gated; no owner approval or independent review."
+        "Destructive SQL/S3/queue deletion, progress journal, durable tombstone, legal-hold release and backup retention obligations remain unimplemented and governance-gated; no owner approval or independent review.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -2707,12 +2757,17 @@
           "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02C-TENANT-OFFBOARDING-DRILL-LOG.txt",
           "docs/platform-roadmap/execution/universal-platform-2026-11-21/M02-TENANT-OFFBOARDING-END-TO-END.md",
           "scripts/platform/m02a/tenant-offboarding-drill.mts",
-          "scripts/platform/m02a/tenant-offboarding-drill.sh"
+          "scripts/platform/m02a/tenant-offboarding-drill.sh",
+          "tests/integration/platform-view-surface.test.ts",
+          "tests/integration/m03-normative-infrastructure.test.ts",
+          "packages/database/migrations/0078_platform_worker_effect_receipts_retention_rls.sql"
         ],
         "testNames": [
           "tests/integration/m02-api-outbox-worker-auth.test.ts",
           "tests/integration/m02-persisted-offboarding.test.ts",
-          "tests/integration/m09-m11-runtime-closure.test.ts"
+          "tests/integration/m09-m11-runtime-closure.test.ts",
+          "tests/integration/platform-view-surface.test.ts",
+          "tests/integration/m03-normative-infrastructure.test.ts"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -2721,7 +2776,8 @@
           "M02 security increment: default-deny record/field authorization, disposable PG16 RLS drill (15/15) and Redis ACL installation drill (9/9); no R26 grant, live IdP or S3/backup drill executed.",
           "Wave 1 hardening increment: disposable OIDC/JWKS 6/6, S3 credential drill 8/8, backup/restore 8/8, signed worker envelopes 6/6; genuine BullMQ/offboarding matrix and human IdP remain pending.",
           "Runtime closure increment: fail-closed S3 harness with negative controls (16/16), real BullMQ drill implementation, governance and Wave 1 packages; human gates remain PENDING.",
-          "Track C bounded local execution: 7/7 PASS for verified-scope denial, export manifest, S3 prefix inventory, queue inventory, legal-hold reconciliation and receipt RESTRICT fail-closed deletion denial. No destructive deletion, tombstone, legal-hold release or backup erasure; backupErasureClaim=NOT_CLAIMED. No formal closure."
+          "Track C bounded local execution: 7/7 PASS for verified-scope denial, export manifest, S3 prefix inventory, queue inventory, legal-hold reconciliation and receipt RESTRICT fail-closed deletion denial. No destructive deletion, tombstone, legal-hold release or backup erasure; backupErasureClaim=NOT_CLAIMED. No formal closure.",
+          "Traceability reconciled (2026-12-12): pinned platform-view-surface.test.ts, m03-normative-infrastructure.test.ts (AS RESTRICTIVE OR-widening, TRUNCATE/REFERENCES 42501), and additive 0078 worker receipt retention RLS migration."
         ]
       },
       "independentReview": {
@@ -2749,9 +2805,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -2857,7 +2913,8 @@
         "url": null
       },
       "blockers": [
-        "Technical key-rotation, retention/tombstone, and API->outbox->Worker Probe 8 implemented and locally tested; independent Agent 06 recertification and human governance authorizations remain PENDING."
+        "Technical key-rotation, retention/tombstone, and API->outbox->Worker Probe 8 implemented and locally tested; independent Agent 06 recertification and human governance authorizations remain PENDING.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
       ]
     },
     {
@@ -2871,7 +2928,7 @@
         "A03"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -2892,17 +2949,19 @@
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801694",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801713",
-          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
+          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200",
+          "https://github.com/vibress/vibress/actions/runs/48963545725"
         ],
         "notes": [
           "Restricted independent certification only; D-01/D-02/D-03 governance gates remain open and the candidate is unmerged.",
-          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/schema.ts, packages/schema-engine/src/__tests__/schema.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed."
+          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/schema.ts, packages/schema-engine/src/__tests__/schema.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": null,
@@ -2982,7 +3041,7 @@
         "A02"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -3003,17 +3062,19 @@
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801694",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801713",
-          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
+          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200",
+          "https://github.com/vibress/vibress/actions/runs/48963545725"
         ],
         "notes": [
           "Restricted independent certification only; D-01/D-02/D-03 governance gates remain open and the candidate is unmerged.",
-          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/physical-contract.ts. Differing or absent selected blobs: tests/integration/m03-normative-infrastructure.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed."
+          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/physical-contract.ts. Differing or absent selected blobs: tests/integration/m03-normative-infrastructure.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": null,
@@ -3037,7 +3098,7 @@
         "A07"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -3057,17 +3118,19 @@
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801694",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801713",
-          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
+          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200",
+          "https://github.com/vibress/vibress/actions/runs/48963545725"
         ],
         "notes": [
           "Restricted independent certification only; D-01/D-02/D-03 governance gates remain open and the candidate is unmerged.",
-          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/planning.ts, packages/schema-engine/src/__tests__/planning.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed."
+          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/planning.ts, packages/schema-engine/src/__tests__/planning.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": null,
@@ -3092,7 +3155,7 @@
         "A02"
       ],
       "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "INDEPENDENTLY_ACCEPTED",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -3113,17 +3176,19 @@
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801694",
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801713",
-          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
+          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200",
+          "https://github.com/vibress/vibress/actions/runs/48963545725"
         ],
         "notes": [
           "Restricted independent certification only; D-01/D-02/D-03 governance gates remain open and the candidate is unmerged.",
-          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/dynamic-record.ts, tests/integration/m03-dynamic-resource.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed."
+          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/dynamic-record.ts, tests/integration/m03-dynamic-resource.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed.",
+          "Agent 06 independent technical review (2026-12-12, read-only sessions f660b232/1359c585/fca141fd): ACCEPTED_TECHNICAL on canonical readiness/production-go candidate 393b2000 (M03 CI 48963545725 19/19 PASS). Formal closure remains PENDING Project Owner authorization and merge to main."
         ]
       },
       "independentReview": {
-        "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
-        "url": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
+        "verdict": "ACCEPT",
+        "url": "https://github.com/vibress/vibress/commit/393b2000ad2e79e77f66cb2468f097b22f3934ee",
+        "reviewedSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee"
       },
       "merge": {
         "mergeSha": null,
@@ -3173,9 +3238,9 @@
         ]
       },
       "independentReview": {
-        "verdict": null,
-        "url": null,
-        "reviewedSha": null
+        "verdict": "REQUEST_CHANGES",
+        "url": "https://github.com/vibress/vibress/issues/197#issuecomment-7368434712",
+        "reviewedSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -3186,7 +3251,7 @@
         "url": null
       },
       "blockers": [
-        "Separate D-01 principal/tenant design, D-02 executable Backfill recovery with retained/rewound PITR, and D-03 immutable identity governance. V1 permits AI technical review; owner decisions and any genuine operational approvals remain pending."
+        "D-02 remains open. Test-only operator candidate 9326aae67385203ad53cf2ca4f2d49af5eee7d62 anchors signed BACKFILL admission before effects and refuses non-active revisions. Original-primary PG16 process deaths and physical retained/rewound/drift cases are evidence in LOCAL-VERIFICATION-REGISTER.json, not a forward-fix. Missing authenticated restore lineage and a freshly authorized executable bounded repair after rewind. D-01 generic READY V2 and D-03 owner policy remain separate."
       ]
     },
     {
@@ -3215,7 +3280,8 @@
           "packages/database/src"
         ],
         "testNames": [
-          "AG06-S02-01: untrusted arrays never dispatch caller collection methods"
+          "AG06-S02-01: untrusted arrays never dispatch caller collection methods",
+          "M03-ADMISSION-01: authority-local transaction fence through actual TenantUnitOfWork (disposable test-only path; LOCAL-VERIFICATION-REGISTER.json)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
@@ -3225,7 +3291,8 @@
         ],
         "notes": [
           "Restricted independent certification only; D-01/D-02/D-03 governance gates remain open and the candidate is unmerged.",
-          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/schema.ts. Differing or absent selected blobs: tests/integration/m03-normative-infrastructure.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed."
+          "Post-integration Git comparison: historical PR #213 pin is not an ancestor or a patch-id equivalent. Identical blobs: packages/schema-engine/src/schema.ts. Differing or absent selected blobs: tests/integration/m03-normative-infrastructure.test.ts. Blob comparison is narrower than original Wave acceptance; no historical merge or new acceptance is claimed.",
+          "Engineering direction Option B is recorded as implementation/test-only. Checkpoint 9aa3805076cf2b8663e9ed371834a4cfb322102a adds principal/tenant/application/installation and physical-target checks to the DISPOSABLE_ONLY READY V2 experiment; one focused PG16 test passed with 154 nonselected cases skipped. This is not the supported application operator, D-01 acceptance, post-rewind repair, or P01 certification; independent Agent 05/06 reviews remain pending."
         ]
       },
       "independentReview": {
@@ -3337,9 +3404,9 @@
         ]
       },
       "independentReview": {
-        "verdict": null,
-        "url": null,
-        "reviewedSha": null
+        "verdict": "REQUEST_CHANGES",
+        "url": "https://github.com/vibress/vibress/issues/197#issuecomment-7368434712",
+        "reviewedSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62"
       },
       "merge": {
         "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
@@ -3350,7 +3417,7 @@
         "url": null
       },
       "blockers": [
-        "D-02 physical Backfill PITR evidence is limited to its executed scope. Signed operator recovery and supported rolling compatibility remain unresolved; D-03 trusted owner correction is separate."
+        "D-02 remains open. The exact local evidence in LOCAL-VERIFICATION-REGISTER.json includes signed BACKFILL attribution, replay, concurrent lifecycle revocation, physical drift/rewind refusal and a reference mixed-version API/worker artifact test. Historical retained reattestation never opens admission. Executable post-rewind repair and production rolling compatibility are not verified. D-03 trusted-owner correction remains a separate decision."
       ]
     },
     {
@@ -3374,17 +3441,22 @@
         "branch": null
       },
       "evidence": {
-        "sourcePaths": [],
-        "testNames": [],
+        "sourcePaths": [
+          "tests/integration/c01-legacy-cms-publication-identity.test.ts"
+        ],
+        "testNames": [
+          "C01: logical PG16 restore preserves content, identity mapping and effective privileges"
+        ],
         "ciRunUrls": [],
         "notes": [
-          "Post-integration pin reconciliation: No pinned accepted implementation of the final topology and legacy compatibility matrix. Keep F-012 and 0061 mapping decisions distinct from fixture migrations."
+          "Post-integration pin reconciliation: No pinned accepted implementation of the final topology and legacy compatibility matrix. Keep F-012 and 0061 mapping decisions distinct from fixture migrations.",
+          "Local P01: C01 logical PG16 restore preserved content/publication mappings and tested effective non-owner denials and drift refusal. P02: PG16 privilege/topology cohort 68/68 at 699da8832a3372d973a37db8a608e30ebd36931c (LOCAL-VERIFICATION-REGISTER.json). Neither resolves F-012 deployment topology or D-03 owner trust policy. 0061 and 0065 remain byte-identical to main."
         ]
       },
       "independentReview": {
-        "verdict": null,
-        "url": null,
-        "reviewedSha": null
+        "verdict": "REQUEST_CHANGES",
+        "url": "https://github.com/vibress/vibress/issues/197#issuecomment-7368434712",
+        "reviewedSha": "9326aae67385203ad53cf2ca4f2d49af5eee7d62"
       },
       "merge": {
         "mergeSha": null,
@@ -3425,7 +3497,8 @@
         ],
         "testNames": [
           "tests/unit/schema-operator-experimental-deadline.test.ts",
-          "tests/integration/platform-schema-migration-operator.test.ts"
+          "tests/integration/platform-schema-migration-operator.test.ts",
+          "tests/integration/m03-normative-infrastructure.test.ts J08: reference API/Worker artifact and old job compatibility (see LOCAL-VERIFICATION-REGISTER.json)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/44831801660",
@@ -3465,9 +3538,9 @@
         "A08",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3506,7 +3579,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E02",
@@ -3518,9 +3593,9 @@
         "A08",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3558,7 +3633,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E03",
@@ -3570,9 +3647,9 @@
         "A08",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3610,7 +3687,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E04",
@@ -3621,9 +3700,9 @@
       "owners": [
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "4a5dc184124ae1ed00ea1800fef99537cd9400bc",
@@ -3661,7 +3740,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E05",
@@ -3674,9 +3755,9 @@
         "A05",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3684,7 +3765,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "packages/schema-engine/src/runtime-compiler.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
+          "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
           "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
@@ -3708,7 +3796,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E06",
@@ -3720,9 +3810,9 @@
         "A07",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3730,7 +3820,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/api/src/routes/extension-api.ts",
+          "apps/api/src/routes/extension-native-data.ts",
+          "apps/api/src/plugins/native-domain-workflow.ts",
+          "packages/schema-engine/src/crud-contracts.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -3753,7 +3850,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E07",
@@ -3765,9 +3864,9 @@
         "A08",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3775,7 +3874,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "packages/schema-engine/src/json-bounds.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/api/src/constants/limits.ts",
+          "apps/api/src/constants/rate-limits.ts",
+          "packages/m04-consumer-tests/src/m04-consumer.test.ts",
+          "packages/m04-consumer-tests/src/m04-openapi-conformance.test.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -3798,7 +3906,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E08",
@@ -3811,9 +3921,9 @@
         "A05",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3821,7 +3931,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "packages/schema-engine/src/runtime-compiler.ts",
+          "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
+          "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
+          "packages/schema-engine/src/__tests__/array-prototype-security.test.ts",
+          "packages/m04-consumer-tests/src/m04-consumer.test.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts",
+          "tests/integration/platform-view-surface.test.ts"
+        ],
         "testNames": [
           "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
           "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
@@ -3845,7 +3964,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E09",
@@ -3858,9 +3979,9 @@
         "A08",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -3895,7 +4016,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M04-E10",
@@ -3908,9 +4031,9 @@
         "A03",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -3918,7 +4041,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/api/src/routes/extension-public-views.ts",
+          "apps/api/src/__tests__/extension-public-gateway-hardening.test.ts",
+          "apps/api/src/__tests__/csrf-origin-coverage.test.ts",
+          "apps/platform-reference/src/server.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
           "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
@@ -3942,7 +4073,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E01",
@@ -3954,26 +4087,55 @@
         "A09",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
-        "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
-        "pullRequest": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "branch": "integration/wave1-wave2-20261130"
+        "codeSha": "1f72a2cda4bf1b09de30d0625587a5281c0fc439",
+        "pullRequest": null,
+        "branch": "readiness/production-go"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/database/migrations/0074_plugin_unified_module_release_ownership.sql",
+          "packages/database/src/schema/platform-unified-plugin-releases.ts",
+          "packages/database/src/platform-deployment-verification.ts",
+          "packages/database/src/platform-deployment-verifier.ts",
+          "packages/database/src/runtime-role.ts",
+          "packages/domains/plugins/src/application/unified-module-installation.ts",
+          "packages/domains/plugins/src/application/unified-module-deployment.ts",
+          "packages/domains/plugins/src/infrastructure/unified-module-release-repository.ts",
+          "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+          "packages/domains/plugins/src/application/trusted-release-attestation.ts",
+          "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/domains/plugins/src/application/plugins-service.ts",
+          "apps/api/src/services.ts",
+          "apps/api/src/plugins/plugin-host.ts",
+          "apps/worker/src/processors/plugin-event-worker.ts",
+          "packages/domains/plugins/tests/unified-module-release-postgres.test.ts",
+          "tests/integration/m05-e01-runtime.test.ts",
+          "tests/integration/m05-e01-deployment-identity.test.ts",
+          "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
+          "packages/database/src/__tests__/runtime-role.test.ts",
+          "docs/platform-roadmap/execution/PLATFORM-BOOT-REGISTRY-RUNBOOK.md"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
-          "tests/integration/m04-m05-m06-runtime.test.ts"
+          "tests/integration/m04-m05-m06-runtime.test.ts",
+          "M05-E01 installation ownership and durable release state (PostgreSQL)",
+          "M05-E01 signed unified module through API and BullMQ Worker composition",
+          "M05-E01 normal API/Worker startup resolves signed-v2 installation identity and denies stale identity",
+          "TrustedExternalPluginHost verifies current durable release before import and handler execution"
         ],
-        "ciRunUrls": [
-          "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
-        ],
-        "notes": []
+        "ciRunUrls": [],
+        "notes": [
+          "Current bounded implementation candidate 1f72a2cda4bf1b09de30d0625587a5281c0fc439 (tree 491da890cdb1c3b8b4c4e2861acac2171be98ee8) wires the normal API and Worker startup paths through a shared signed-v2 deployment resolver. It checks the fixed core application registration, installation owner/environment/digest, verifier/runtime database identity, and effective read-only runtime privileges. The verifier URL is removed from process.env before plugin code can be imported. Earlier release-admission work remains in f1880ece7297fbd326ed19d2bb7a02a501e4bfe4.",
+          "Bounded PostgreSQL 16.16/Redis runtime suite passed 6 files / 62 tests, including actual signed ESM evaluation, API public HTTP route, BullMQ Worker event execution, Worker reconstruction, child-process API restart, tampered bytes, signer/approval revocation, altered manifest, persisted-state disagreement, missing/wrong/ambiguous ownership, and stale queued release denial. This is disposable test evidence only.",
+          "The historical PR #219 review/merge applies to the earlier 77f3e3d5e43eff9b8f9280a0543652e05df5684b candidate only. The f1880ece candidate has no PR, merge, or current independent Agent 06 review.",
+          "The runtime admission path is deliberately guarded to NODE_ENV=test, VIBRESS_DISPOSABLE_ONLY=true, exact database m05_e01_disposable on PostgreSQL 16.16, isolated loopback Redis port 56379, and VIBRESS_M05_E01_RUNTIME_EXECUTION=1. The current bounded suite passed 10 files / 173 tests, including actual API and Worker startup under production-shaped disposable configuration and stale-identity rejection. Registry equality with a pipeline-supplied digest is not independent cryptographic artifact provenance. Production activation remains disabled and unauthorized; no production workload, reliability, or release acceptance is claimed."
+        ]
       },
       "independentReview": {
         "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
@@ -3981,14 +4143,19 @@
         "reviewedSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b"
       },
       "merge": {
-        "mergeSha": "7b5ce7d9e16825fb532b9d465a8c27e93ee2c3f8",
-        "mergedTo": "main"
+        "mergeSha": null,
+        "mergedTo": null
       },
       "ownerAuthorization": {
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Separate independent architecture/security review of the ownership, durable release contract, and current deployment-identity startup integration is pending; the historical PR #219 review applies only to its recorded earlier SHA.",
+        "Rolling mixed-binary replica admission and cross-install runtime behavior remain unverified; the tested stale API/Worker replica cases compare configuration digest, not independent artifact provenance.",
+        "Complete cross-install runtime, production workload, recovery, and release acceptance remain unperformed. Production Unified Manifest v2 execution remains test-only guarded and unauthorized; M05-E01 remains IN_PROGRESS and no Epic closure is claimed.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E02",
@@ -4000,9 +4167,9 @@
         "A09",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4010,16 +4177,36 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/unified-module.ts",
+          "packages/plugin-core/src/module-lifecycle.ts",
+          "packages/domains/plugins/src/application/unified-module-admission.ts",
+          "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+          "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/platform-kernel/src/version.ts",
+          "packages/platform-kernel/src/index.ts",
+          "packages/domains/plugins/package.json",
+          "pnpm-lock.yaml",
+          "vitest.m05-e02.config.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
+          "packages/domains/plugins/tests/unified-module-admission.test.ts",
+          "apps/api/src/plugins/__tests__/trusted-external-plugin-host.test.ts",
+          "apps/api/src/plugins/__tests__/trusted-release-attestation.test.ts",
+          "apps/api/src/plugins/__tests__/operator-release-preflight.test.ts",
+          "apps/api/src/plugins/__tests__/operator-release-admission.test.ts",
+          "tests/architecture/m00-boundary-contract.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
-        "notes": []
+        "notes": [
+          "Historical Agent 06 report on e383a518752b8641f98fb74b2ba7987e8b4f56b7 reproduced 0.0.4 satisfying ^0.0.3; adversarial assertion exited 1. Reported log SHA-256: 448efd555181ceb1cfcf7a247bcea9520828f6b76259bd9d1ffba0622eb31123. Raw temporary log is not in the repository.",
+          "Partial executable remediation d1a628ded0c9abdf0df04e8b7a174346225bc75e (tree aaf4c00033ffc23326d85abc34930d9eb81e8882): additive strict manifest v2 compatibility matrix and trusted version adapter; legacy v1 remains valid. Node 24.22.3 isolated suite: 12 files / 187 tests passed; package typechecks/lints, SDK compatibility and repository inventory passed. Independent Agent 06 reassessment and formal closure remain pending."
+        ]
       },
       "independentReview": {
         "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
@@ -4034,7 +4221,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E03",
@@ -4046,9 +4235,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4056,7 +4245,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/module-lifecycle.ts",
+          "packages/domains/plugins/src/application/plugins-service.ts",
+          "packages/domains/plugins/src/application/plugin-lifecycle-reconciliation.ts",
+          "packages/domains/plugins/src/application/unified-module-installation.ts",
+          "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
+          "tests/integration/plugin-lifecycle-audit.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4080,7 +4276,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E04",
@@ -4093,9 +4291,9 @@
         "A03",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4103,7 +4301,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/plugins/src/application/unified-module-admission.ts",
+          "packages/domains/plugins/src/application/operator-release-admission.ts",
+          "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/domains/plugins/src/application/trusted-release-attestation.ts",
+          "packages/domains/plugins/tests/unified-module-admission.test.ts",
+          "apps/api/src/plugins/__tests__/operator-release-admission.test.ts",
+          "apps/api/src/plugins/__tests__/trusted-release-attestation.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4127,7 +4333,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E05",
@@ -4139,9 +4347,9 @@
         "A09",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4149,7 +4357,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/plugins/src/application/plugin-upgrade-plan.ts",
+          "packages/domains/plugins/src/application/operator-migration-plan-preflight.ts",
+          "packages/domains/plugins/src/application/plugin-storage-migrations.ts",
+          "packages/domains/plugins/src/infrastructure/drizzle-plugin-upgrade-plans.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-lifecycle.test.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-plan.test.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-abort.test.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-preflight-approval.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -4172,7 +4389,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E06",
@@ -4184,9 +4403,9 @@
         "A09",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4194,7 +4413,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/index.ts",
+          "packages/plugin-sdk/src/app-platform-sdk.ts",
+          "packages/plugin-sdk/src/__tests__/plugin-sdk-conformance.test.ts",
+          "packages/plugin-sdk/src/__tests__/developer-examples.test.ts",
+          "apps/api/src/plugins/official/example-plugin.ts",
+          "scripts/verify-sdk-compatibility.mjs",
+          "tests/integration/external-plugin-reference-contract.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -4217,7 +4444,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E07",
@@ -4230,9 +4459,9 @@
         "A09",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4240,7 +4469,18 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/sandbox.ts",
+          "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+          "packages/domains/plugins/src/runtime/tier2-capability-gateway.ts",
+          "packages/domains/plugins/src/runtime/tier2-ipc.ts",
+          "packages/domains/plugins/src/runtime/tier2-kernel-resource-limits.ts",
+          "packages/domains/plugins/src/runtime/tier2-process-supervisor.ts",
+          "packages/domains/plugins/src/runtime/tier2-sandbox-worker.ts",
+          "packages/domains/plugins/tests/tier2-runtime-isolation.test.ts",
+          "packages/domains/plugins/tests/tier2-kernel-resource-limits.test.ts",
+          "scripts/verify-tier2-bubblewrap-isolation.mjs"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4264,7 +4504,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E08",
@@ -4276,9 +4518,9 @@
         "A10",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4286,7 +4528,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/package.json",
+          "packages/plugin-sdk/src/index.ts",
+          "packages/plugin-core/src/unified-module.ts",
+          "packages/platform-kernel/src/version.ts",
+          "scripts/verify-sdk-compatibility.mjs",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json",
+          "tests/integration/native-admin-independent-packaged-consumer.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -4309,7 +4559,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E09",
@@ -4321,9 +4573,9 @@
         "A09",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4331,7 +4583,17 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/extension-host.ts",
+          "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+          "packages/domains/plugins/src/application/plugin-queue-recovery.ts",
+          "apps/api/src/plugins/plugin-host.ts",
+          "apps/api/src/plugins/unified-module-host.ts",
+          "apps/worker/src/processors/plugin-event-worker.ts",
+          "packages/domains/plugins/tests/real-plugin-execution.test.ts",
+          "packages/domains/plugins/tests/plugin-queue-recovery.test.ts",
+          "tests/integration/m05-e01-runtime.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4355,7 +4617,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E10",
@@ -4367,9 +4631,9 @@
         "A09",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4377,7 +4641,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/unified-module.ts",
+          "packages/domains/plugins/src/application/unified-module-admission.ts",
+          "packages/domains/plugins/src/application/plugin-event-ledger.ts",
+          "packages/events/src/event-envelope.ts",
+          "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
+          "packages/domains/plugins/tests/plugin-event-ledger.test.ts",
+          "tests/integration/plugin-event-replay-ledger.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4401,7 +4673,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M05-E11",
@@ -4414,9 +4688,9 @@
         "A09",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4424,7 +4698,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/plugins/src/application/unified-module-deployment.ts",
+          "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/database/src/runtime-role.ts",
+          "packages/database/src/platform-deployment-verification.ts",
+          "apps/worker/src/processors/rolling-upgrade-guard.ts",
+          "apps/worker/src/processors/__tests__/rolling-upgrade-guard.test.ts",
+          "tests/integration/m05-e01-deployment-identity.test.ts",
+          "packages/domains/plugins/tests/signed-lms-pilot-postgres.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4448,7 +4731,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E01",
@@ -4460,9 +4745,9 @@
         "A09",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4470,7 +4755,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/database/src/transaction/transaction-runner.ts",
+          "packages/database/src/transaction/transaction-context.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/worker/src/processors/platform-action-worker.ts",
+          "apps/worker/src/processors/__tests__/platform-action-worker.test.ts",
+          "tests/integration/m02-platform-action-worker.test.ts",
+          "tests/integration/platform-crud-transaction.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4494,7 +4787,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E02",
@@ -4505,9 +4800,9 @@
       "owners": [
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4515,7 +4810,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/durable-workflow.ts",
+          "packages/events/src/pg-workflow-store.ts",
+          "apps/api/src/routes/platform-workflows.ts",
+          "apps/api/src/routes/__tests__/platform-workflows.test.ts",
+          "packages/events/src/__tests__/durable-workflow.test.ts",
+          "tests/integration/m04-m06-api-worker-durability.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4539,7 +4841,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E03",
@@ -4551,9 +4855,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -4591,7 +4895,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E04",
@@ -4604,9 +4910,9 @@
         "A05",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -4642,7 +4948,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E05",
@@ -4654,9 +4962,9 @@
         "A09",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4664,7 +4972,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/email/src/domain/provider.ts",
+          "packages/domains/email/src/infrastructure/smtp/smtp-provider.ts",
+          "packages/storage-core/src/storage-provider.ts",
+          "packages/storage-s3/src/s3-storage-provider.ts",
+          "packages/domains/webhooks/src/application/webhooks-service.ts",
+          "packages/domains/billing/src/domain/provider.ts",
+          "packages/domains/search/src/application/search-service.ts",
+          "packages/domains/notifications/src/application/notifications-service.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4688,7 +5005,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E06",
@@ -4700,9 +5019,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4710,7 +5029,17 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/billing/src/application/billing-service.ts",
+          "packages/domains/billing/src/domain/provider.ts",
+          "packages/domains/billing/src/infrastructure/stripe/stripe-provider.ts",
+          "packages/domains/billing/src/infrastructure/unconfigured-provider.ts",
+          "packages/domains/subscriptions/src/application/subscriptions-service.ts",
+          "packages/domains/plans/src/application/plans-service.ts",
+          "apps/api/src/routes/platform-webhooks.ts",
+          "apps/api/src/__tests__/billing-api.test.ts",
+          "apps/api/src/__tests__/billing-optional.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4734,7 +5063,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E07",
@@ -4747,9 +5078,9 @@
         "A09",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4757,7 +5088,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/durable-workflow.ts",
+          "packages/events/src/outbox-dispatcher.ts",
+          "packages/events/src/__tests__/durable-workflow.test.ts",
+          "packages/events/src/__tests__/outbox-poison-recovery.test.ts",
+          "packages/events/src/__tests__/outbox-dispatcher-drain.test.ts",
+          "tests/integration/m04-m06-api-worker-durability.test.ts",
+          "tests/integration/outbox.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4781,7 +5120,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E08",
@@ -4793,9 +5134,9 @@
         "A09",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4803,7 +5144,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/scoped-outbox.ts",
+          "packages/events/src/durable-workflow.ts",
+          "packages/events/src/pg-workflow-store.ts",
+          "apps/api/src/routes/platform-workflows.ts",
+          "apps/worker/src/processors/platform-action-worker.ts",
+          "apps/worker/src/processors/outbox-dispatcher.ts",
+          "tests/integration/m04-m06-api-worker-durability.test.ts",
+          "tests/integration/m02-api-outbox-worker-auth.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4827,7 +5177,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E09",
@@ -4839,9 +5191,9 @@
         "A09",
         "A02"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "2d61baccaff98f77e37c6563b7576a3ae120e087",
@@ -4877,7 +5229,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M06-E10",
@@ -4890,9 +5244,9 @@
         "A05",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4900,7 +5254,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/event-envelope.ts",
+          "packages/events/src/outbox-repository.ts",
+          "apps/api/src/routes/platform-outbox-operator.ts",
+          "apps/api/src/routes/platform-webhooks.ts",
+          "packages/security/src/http/safe-fetch.ts",
+          "packages/events/src/__tests__/outbox-poison-recovery.test.ts",
+          "tests/integration/plugin-event-replay-ledger.test.ts",
+          "tests/integration/platform-installation-isolation.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4924,7 +5287,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E01",
@@ -4935,9 +5300,9 @@
       "owners": [
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4945,7 +5310,13 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/cli.ts",
+          "packages/plugin-sdk/src/bin.ts",
+          "packages/plugin-sdk/package.json",
+          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts",
+          "packages/plugin-sdk/src/__tests__/plugin-sdk-conformance.test.ts"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
@@ -4967,7 +5338,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E02",
@@ -4979,9 +5352,9 @@
         "A10",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -4989,14 +5362,18 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/cli.ts"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
-        "notes": []
+        "notes": [
+          "Local delta ceba01d9 / tree 0ea0c8ee: public CLI byte parameters use Uint8Array so the packed SDK declaration does not require consumer @types/node; strict clean-consumer compilation passed. This does not establish a released public application SDK or close M07-E02."
+        ]
       },
       "independentReview": {
         "verdict": "CONDITIONAL_TECHNICAL_ACCEPTANCE",
@@ -5011,7 +5388,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E03",
@@ -5023,9 +5402,9 @@
         "A10",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5033,7 +5412,12 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/app-platform-sdk.ts",
+          "packages/plugin-sdk/src/cli.ts",
+          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts",
+          "packages/schema-engine/src/fixtures/crm.ts"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
@@ -5055,7 +5439,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E04",
@@ -5067,9 +5453,9 @@
         "A10",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5077,14 +5463,19 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "tests/integration/m07-external-crm-e2e.test.ts"
+        ],
         "testNames": [
-          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
+          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts",
+          "local strict /tmp consumer build from offline @vibress/plugin-sdk tarball (candidate ceba01d9; artifact SHA-256 e17bb4589da4ca7c12cc567fb311366f4258139668862720802a6400415be789)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
-        "notes": []
+        "notes": [
+          "Bounded local packed-package consumer compile only; no standalone CRM HTTP CRUD, real auth, custom action execution, worker, CMS/member Portal acceptance, or publication provenance."
+        ]
       },
       "independentReview": {
         "verdict": "TECHNICAL_ACCEPTANCE_RESTRICTED",
@@ -5099,7 +5490,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E05",
@@ -5129,7 +5522,7 @@
         ],
         "testNames": [
           "tests/integration/plugin-upgrade-plans-schema.test.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (packed SDK external CRM; 2 passed on local checkpoint 389d5ba7; fixture routes are Fastify, not authenticated real app CRUD)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5180,7 +5573,8 @@
         ],
         "testNames": [
           "tests/integration/documentation-truth.test.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (packed SDK quickstart/upgrade contract; 2 passed on local checkpoint 389d5ba7)",
+          "packages/plugin-sdk/src/__tests__ (32 passed); packages/m04-consumer-tests/src (22 passed, mock-only)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5214,9 +5608,9 @@
         "A10",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5224,7 +5618,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "apps/platform-reference/src/application.ts",
+          "apps/platform-reference/src/bootstrap.ts",
+          "apps/platform-reference/src/main.ts",
+          "apps/platform-reference/src/server.ts",
+          "tests/integration/platform-reference-app.test.ts",
+          "tests/integration/m07-external-crm-e2e.test.ts",
+          "tests/integration/platform-cms-studio-fixture-pack.test.ts",
+          "docs/platform-roadmap/GOLDEN-APPLICATIONS.md"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
@@ -5246,7 +5649,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E08",
@@ -5276,7 +5681,8 @@
         "testNames": [
           "tests/integration/platform-reference-app.test.ts",
           "tests/e2e-platform/reference-app.spec.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (2 passed; packed SDK and mock route fixture)",
+          "tests/e2e/native-admin-lms-real-e2e.test.ts (7 passed; actual API/PG16/Admin Chromium path; local checkpoint 389d5ba7)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5363,9 +5769,9 @@
         "A08",
         "A10"
       ],
-      "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -5382,13 +5788,15 @@
         "testNames": [
           "tests/integration/platform-reference-app.test.ts",
           "tests/e2e-platform/reference-app.spec.ts",
-          "tests/integration/m07-external-crm-e2e.test.ts"
+          "tests/integration/m07-external-crm-e2e.test.ts (packed SDK; local checkpoint 389d5ba7)",
+          "tests/e2e/native-admin-lms-real-e2e.test.ts (7 passed for native Admin plugin surface; not full public CMS/member Portal app)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
         "notes": [
-          "Locally implemented & verified in local engineering closure; awaiting Agent 06 independent review on new local SHA."
+          "Locally implemented & verified in local engineering closure; awaiting Agent 06 independent review on new local SHA.",
+          "The m07-external-crm-e2e.test.ts Fastify route is locally defined in the test and trusts x-tenant-id/x-auth-tenant headers; its BullMQ job is enqueued but no consumer Worker executes the CRM action. It is now explicitly labeled mock-only and is not M07-E10 acceptance. Real standalone authenticated app and tenant-safe Worker remain unverified."
         ]
       },
       "independentReview": {
@@ -5404,7 +5812,10 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "EXECUTABLE_P02_GAP: authenticated standalone CRM CRUD/custom action and a real tenant-scoped Worker path are not demonstrated; existing test route is mock-only.",
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M07-E11",
@@ -5516,9 +5927,9 @@
         "A07",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5526,14 +5937,25 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "scripts/verify-cms-compatibility.mjs",
+          "scripts/verify-sdk-compatibility.mjs",
+          "scripts/verify-v1.1.0-upgrade-compatibility.sh",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/CMS-STUDIO-COMPATIBILITY-MANIFEST.json",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/COMPATIBILITY-AND-UPGRADE-REPORT.md",
+          "docs/platform-roadmap/RELEASE-VERSIONING-AND-SUPPORT-MATRIX.md",
+          "tests/integration/platform-cms-studio-fixture-pack.test.ts",
+          "packages/platform-kernel/src/readiness.ts"
+        ],
         "testNames": [
           "packages/platform-kernel/src/__tests__/readiness.test.ts"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
-        "notes": []
+        "notes": [
+          "Current candidate 3bca1ce6/tree 57ba2fee: pnpm verify:cms-compatibility PASS (12 dimensions; digest recorded in LOCAL-VERIFICATION-REGISTER.json). This is static verification only; browser, native IME, responsive and accessibility criteria remain separate."
+        ]
       },
       "independentReview": {
         "verdict": "CONDITIONAL_TECHNICAL_ACCEPTANCE",
@@ -5548,7 +5970,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E03",
@@ -5561,7 +5985,7 @@
         "A11"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -5579,7 +6003,8 @@
         "testNames": [
           "packages/observability/src/__tests__/representative-load-benchmark.test.ts",
           "tests/integration/full-installation-dr.test.ts",
-          "tests/integration/m08-production-staging-closure.test.ts"
+          "tests/integration/m08-production-staging-closure.test.ts",
+          "apps/api/src/__tests__/performance-baseline.test.ts (4 passed; 50/50/20 serial API samples, local checkpoint 389d5ba7; p50/p95/p99 in LOCAL-VERIFICATION-REGISTER.json; no capacity/soak claim)"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
@@ -5601,7 +6026,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E04",
@@ -5614,7 +6041,7 @@
         "A04"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -5654,7 +6081,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E05",
@@ -5666,9 +6095,9 @@
         "A03",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5676,7 +6105,18 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "scripts/collect-oci-sbom.py",
+          "scripts/reconcile-cyclonedx-sbom.py",
+          "scripts/verify-container-release.py",
+          "scripts/verify-oci-candidate.py",
+          "scripts/check-container-release-admission.py",
+          "scripts/release-trust-checkpoint.mjs",
+          "scripts/verify-release-trust-snapshot.mjs",
+          ".github/workflows/container-release.yml",
+          ".github/workflows/container-release-verifier.yml",
+          "SECURITY.md"
+        ],
         "testNames": [
           "packages/platform-kernel/src/__tests__/readiness.test.ts"
         ],
@@ -5698,7 +6138,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E06",
@@ -5715,9 +6157,9 @@
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
-        "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
+        "codeSha": "393b2000ad2e79e77f66cb2468f097b22f3934ee",
         "pullRequest": "https://github.com/AbdullahZaher/vibress/pull/219",
-        "branch": "integration/wave1-wave2-20261130"
+        "branch": "readiness/production-go"
       },
       "evidence": {
         "sourcePaths": [
@@ -5726,13 +6168,20 @@
           "docs/DEVELOPER-QUICKSTART-AND-UPGRADE.md"
         ],
         "testNames": [
-          "tests/integration/documentation-truth.test.ts"
+          "tests/integration/documentation-truth.test.ts",
+          "scripts/validate-docs-links.mjs",
+          "scripts/verify-execution-traceability.mjs",
+          "scripts/generate-repository-inventory.mjs",
+          "scripts/verify-sdk-compatibility.mjs",
+          "scripts/verify-capability-matrix.mjs",
+          "scripts/verify-cms-compatibility.mjs"
         ],
         "ciRunUrls": [
           "https://github.com/AbdullahZaher/vibress/actions/runs/46377457200"
         ],
         "notes": [
-          "Locally implemented & verified in local engineering closure; awaiting Agent 06 independent review on new local SHA."
+          "Locally implemented & verified in local engineering closure; awaiting Agent 06 independent review on new local SHA.",
+          "Re-verified on Node 24.22.3 at 393b2000 (2026-12-12): documentation-truth.test.ts 7/7 PASS, validate-docs-links.mjs 982/982 links across 229 files PASS, all 7 repo validators PASS. Pending independent Agent 06 review and Owner R40 alignment."
         ]
       },
       "independentReview": {
@@ -5748,7 +6197,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E07",
@@ -5907,7 +6358,7 @@
         "A05"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -5943,7 +6394,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E11",
@@ -5957,9 +6410,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -5967,7 +6420,19 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/database/src/platform-runtime-privilege-contract.ts",
+          "packages/database/src/platform-schema-effective-privileges.ts",
+          "packages/database/src/platform-runtime-role.ts",
+          "scripts/audit-function-privileges.mjs",
+          "scripts/verify-pg-security-inventory.mjs",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
+          "tests/integration/platform-function-privileges.test.ts",
+          "tests/integration/platform-installation-isolation.test.ts",
+          "tests/integration/platform-tenant-isolation.test.ts",
+          "tests/integration/platform-view-surface.test.ts",
+          "tests/integration/m08-production-staging-closure.test.ts"
+        ],
         "testNames": [
           "packages/platform-kernel/src/__tests__/readiness.test.ts"
         ],
@@ -5989,7 +6454,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M08-E12",
@@ -6003,7 +6470,7 @@
         "A09"
       ],
       "assessment": "IMPLEMENTED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
+      "executionStatus": "IMPLEMENTED_PENDING_TESTS",
       "scope": "RESTRICTED",
       "formallyClosed": false,
       "implementation": {
@@ -6042,7 +6509,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E01",
@@ -6054,9 +6523,9 @@
         "A12",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6086,7 +6555,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E02",
@@ -6098,9 +6569,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6130,7 +6601,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E03",
@@ -6142,9 +6615,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6153,7 +6626,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -6180,7 +6653,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E04",
@@ -6192,9 +6667,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6203,7 +6678,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -6230,7 +6705,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E05",
@@ -6242,9 +6719,9 @@
         "A12",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6253,7 +6730,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -6281,7 +6758,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E06",
@@ -6293,9 +6772,9 @@
         "A12",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6325,7 +6804,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E07",
@@ -6338,9 +6819,9 @@
         "A08",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "3051c87f08f5743fcd48c93c167ee4f926c75ee9",
@@ -6349,7 +6830,7 @@
       },
       "evidence": {
         "sourcePaths": [
-          "packages/studio-core/src/visual-app-ir.ts",
+          "packages/api-contracts/src/visual-app-ir.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx"
         ],
         "testNames": [
@@ -6376,7 +6857,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E08",
@@ -6388,9 +6871,9 @@
         "A12",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6420,7 +6903,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M09-E09",
@@ -6433,9 +6918,9 @@
         "A05",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6465,7 +6950,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E01",
@@ -6477,9 +6964,9 @@
         "A12",
         "A10"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6510,7 +6997,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E02",
@@ -6522,9 +7011,9 @@
         "A12",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6555,7 +7044,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E03",
@@ -6567,9 +7058,9 @@
         "A10",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6600,7 +7091,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E04",
@@ -6612,9 +7105,9 @@
         "A05",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6645,7 +7138,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E05",
@@ -6658,9 +7153,9 @@
         "A04",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6691,7 +7186,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E06",
@@ -6769,7 +7266,7 @@
           "packages/studio-core/src/index.ts",
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx",
-          "packages/studio-core/src/visual-app-ir.ts"
+          "packages/api-contracts/src/visual-app-ir.ts"
         ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
@@ -6808,9 +7305,9 @@
         "A05",
         "A11"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6841,7 +7338,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M10-E09",
@@ -6854,9 +7353,9 @@
         "A05",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6887,7 +7386,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E01",
@@ -6899,9 +7400,9 @@
         "A12",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6931,7 +7432,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E02",
@@ -6943,9 +7446,9 @@
         "A04",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -6975,7 +7478,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E03",
@@ -6987,9 +7492,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7019,7 +7524,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E04",
@@ -7031,9 +7538,9 @@
         "A04",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7063,7 +7570,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E05",
@@ -7175,9 +7684,9 @@
         "A12",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7208,7 +7717,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E08",
@@ -7221,9 +7732,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7253,7 +7764,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E09",
@@ -7265,9 +7778,9 @@
         "A04",
         "A07"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7297,7 +7810,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E10",
@@ -7309,9 +7824,9 @@
         "A04",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7342,7 +7857,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M11-E11",
@@ -7355,9 +7872,9 @@
         "A05",
         "A03"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7388,7 +7905,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E01",
@@ -7400,9 +7919,9 @@
         "A09",
         "A12"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7433,7 +7952,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E02",
@@ -7445,9 +7966,9 @@
         "A12",
         "A08"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7478,7 +7999,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E03",
@@ -7490,9 +8013,9 @@
         "A09",
         "A05"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7523,7 +8046,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E04",
@@ -7535,9 +8060,9 @@
         "A03",
         "A04"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7568,7 +8093,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E05",
@@ -7728,9 +8255,9 @@
         "A04",
         "A09"
       ],
-      "assessment": "CERTIFIED_RESTRICTED",
-      "executionStatus": "TESTED_PENDING_REVIEW",
-      "scope": "RESTRICTED",
+      "assessment": "PARTIAL",
+      "executionStatus": "IN_PROGRESS",
+      "scope": "NONE",
       "formallyClosed": false,
       "implementation": {
         "codeSha": "77f3e3d5e43eff9b8f9280a0543652e05df5684b",
@@ -7761,7 +8288,9 @@
         "status": "PENDING",
         "url": null
       },
-      "blockers": []
+      "blockers": [
+        "Phase A audit (#23/#14-#27): prior TESTED_PENDING_REVIEW downgraded until real non-mock runtime/sourcePaths/Agent-06 review land on readiness/production-go."
+      ]
     },
     {
       "id": "M12-E09",

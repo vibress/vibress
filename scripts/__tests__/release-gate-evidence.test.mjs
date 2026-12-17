@@ -193,6 +193,7 @@ describe("Scoped release evidence", () => {
       mkdirSync(path.join(inbox, "blobs"), { recursive: true });
       mkdirSync(outbox, { mode: 0o700 });
       cpSync(path.join(repoRootFromModule(), roadmap), path.join(root, roadmap), { recursive: true });
+      cpSync(path.join(repoRootFromModule(), "AGENTS.md"), path.join(root, "AGENTS.md"));
       writeFileSync(path.join(root, "fixture.ts"), "export {};\n");
       const git = (...args) => execFileSync("git", ["-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" }).trim();
       git("init", "-q"); git("add", "."); git("commit", "-qm", "Implementation");

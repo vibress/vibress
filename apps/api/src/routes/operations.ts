@@ -12,6 +12,7 @@ import {
   redirectsService,
   importExportService,
   emailService,
+  billingService,
 } from "../services";
 import {
   getSystemDiagnostics,
@@ -212,11 +213,18 @@ export async function adminOperationsRoutes(fastify: FastifyInstance) {
       const settings = await settingsService.getStaffSettings(
         req.publicationContext!.publicationId,
       );
+      const billingEnabled = billingService.isConfigured();
       return reply
         .status(200)
         .send({
           namespaces: settings,
           available: settingsService.listNamespaces(),
+          capabilities: {
+            billing: {
+              enabled: billingEnabled,
+              provider: billingEnabled ? "stripe" : "unconfigured",
+            },
+          },
         });
     },
   });

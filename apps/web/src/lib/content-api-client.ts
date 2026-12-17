@@ -102,13 +102,25 @@ export interface PublicLocaleAlternates {
   alternates: Record<string, string>;
 }
 
+function decodeSlugInput(slug: string): string {
+  try {
+    return decodeURIComponent(slug).normalize("NFC");
+  } catch {
+    return slug.normalize("NFC");
+  }
+}
+
+function encodeSlugSegment(slug: string): string {
+  return encodeURIComponent(decodeSlugInput(slug));
+}
+
 export const ContentApiClient = {
   async getLegacyTranslationRedirect(
     type: "post" | "page",
     slug: string,
   ): Promise<string | null> {
     const data = await fetchContentApi<{ path: string }>(
-      "/legacy-translation/resolve", { type, slug },
+      "/legacy-translation/resolve", { type, slug: decodeSlugInput(slug) },
     );
     if (!data || typeof data.path !== "string" ||
         !/^\/(?!\/)[^?#]*$/.test(data.path)) return null;
@@ -133,7 +145,7 @@ export const ContentApiClient = {
   ): Promise<PublicLocaleAlternates | null> {
     const kind = contentType === "post" ? "posts" : "pages";
     return fetchContentApi<PublicLocaleAlternates>(
-      `/${kind}/${encodeURIComponent(slug)}/alternates`, { locale },
+      `/${kind}/${encodeSlugSegment(slug)}/alternates`, { locale },
     );
   },
 
@@ -142,7 +154,7 @@ export const ContentApiClient = {
     options?: { locale?: string },
   ): Promise<PublicPostDetailDto | null> {
     const data = await fetchContentApi<{ post: PublicPostDetailDto }>(
-      `/posts/${encodeURIComponent(slug)}`,
+      `/posts/${encodeSlugSegment(slug)}`,
       options,
     );
     return data?.post || null;
@@ -153,7 +165,7 @@ export const ContentApiClient = {
     options?: { locale?: string },
   ): Promise<PublicPageDetailDto | null> {
     const data = await fetchContentApi<{ page: PublicPageDetailDto }>(
-      `/pages/${encodeURIComponent(slug)}`,
+      `/pages/${encodeSlugSegment(slug)}`,
       options,
     );
     return data?.page || null;
@@ -180,7 +192,7 @@ export const ContentApiClient = {
 
   async getTagBySlug(slug: string): Promise<PublicTagDto | null> {
     const data = await fetchContentApi<{ tag: PublicTagDto }>(
-      `/tags/${encodeURIComponent(slug)}`,
+      `/tags/${encodeSlugSegment(slug)}`,
     );
     return data?.tag || null;
   },
@@ -193,7 +205,7 @@ export const ContentApiClient = {
     posts: PublicPostSummaryDto[];
     pagination: PaginationInfo;
   } | null> {
-    return fetchContentApi(`/tags/${encodeURIComponent(slug)}/posts`, options);
+    return fetchContentApi(`/tags/${encodeSlugSegment(slug)}/posts`, options);
   },
 
   async getAuthors(): Promise<PublicAuthorDto[]> {
@@ -205,7 +217,7 @@ export const ContentApiClient = {
 
   async getAuthorBySlug(slug: string): Promise<PublicAuthorDto | null> {
     const data = await fetchContentApi<{ author: PublicAuthorDto }>(
-      `/authors/${encodeURIComponent(slug)}`,
+      `/authors/${encodeSlugSegment(slug)}`,
     );
     return data?.author || null;
   },
@@ -219,7 +231,7 @@ export const ContentApiClient = {
     pagination: PaginationInfo;
   } | null> {
     return fetchContentApi(
-      `/authors/${encodeURIComponent(slug)}/posts`,
+      `/authors/${encodeSlugSegment(slug)}/posts`,
       options,
     );
   },

@@ -32,20 +32,31 @@ export interface SignedModuleArtifact {
   readonly signature: string;
 }
 
-export function signModuleArtifact(
+function artifactSignaturePayload(
   manifest: UnifiedModuleManifest,
   artifactSha256: string,
   keyId: string,
-  secret: string,
-): SignedModuleArtifact {
-  const payload = JSON.stringify({
+): string {
+  const identity = {
     id: manifest.id,
     version: manifest.version,
     apiVersion: manifest.apiVersion,
     trustTier: manifest.trustTier,
     artifactSha256,
     keyId,
-  });
+  };
+  return JSON.stringify(manifest.manifestVersion === 2
+    ? { ...identity, manifest }
+    : identity);
+}
+
+export function signModuleArtifact(
+  manifest: UnifiedModuleManifest,
+  artifactSha256: string,
+  keyId: string,
+  secret: string,
+): SignedModuleArtifact {
+  const payload = artifactSignaturePayload(manifest, artifactSha256, keyId);
   const signature = createHmac("sha256", secret).update(payload).digest("hex");
   return Object.freeze({ manifest, artifactSha256, keyId, signature });
 }
@@ -65,14 +76,11 @@ export function verifyModuleAdmission(
   if (artifact.artifactSha256 !== options.actualArtifactSha256) {
     throw new ModuleAdmissionError("DIGEST_MISMATCH", "artifact SHA-256 mismatch");
   }
-  const expectedPayload = JSON.stringify({
-    id: artifact.manifest.id,
-    version: artifact.manifest.version,
-    apiVersion: artifact.manifest.apiVersion,
-    trustTier: artifact.manifest.trustTier,
-    artifactSha256: artifact.artifactSha256,
-    keyId: artifact.keyId,
-  });
+  const expectedPayload = artifactSignaturePayload(
+    artifact.manifest,
+    artifact.artifactSha256,
+    artifact.keyId,
+  );
   const expectedSig = createHmac("sha256", secret).update(expectedPayload).digest("hex");
   const actualBuf = Buffer.from(artifact.signature, "hex");
   const expectedBuf = Buffer.from(expectedSig, "hex");
@@ -156,5 +164,76 @@ export function assertModuleDbPrivilegeBoundary(
         `module ${manifest.id} cannot request forbidden database privilege ${grant}`,
       );
     }
+  }
+}
+
+export interface ModuleEventAbiEnvelope {
+  readonly schemaVersion: number;
+  readonly moduleId: string;
+  readonly moduleVersion: string;
+  readonly abiVersion: string;
+  readonly eventName: string;
+  readonly requiredCapability?: string | undefined;
+}
+
+/**
+ * M05-E10: Enforces event/handler ABI and schema version fence before dispatching
+ * or consuming module events across runtime versions. Rejects schema downgrades,
+ * ABI mismatches, undeclared events, and unauthorized capabilities.
+ */
+export function verifyModuleEventAbiFence(
+  manifest: UnifiedModuleManifest,
+  envelope: ModuleEventAbiEnvelope,
+  options: {
+    readonly runtimePlatformAbi: string;
+    readonly minSupportedSchemaVersion: number;
+    readonly maxSupportedSchemaVersion: number;
+  },
+): void {
+  if (envelope.moduleId !== manifest.id) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event module ${envelope.moduleId} does not match manifest ${manifest.id}`,
+    );
+  }
+  if (envelope.moduleVersion !== manifest.version) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event module version ${envelope.moduleVersion} does not match installed ${manifest.version}`,
+    );
+  }
+  if (
+    !Number.isSafeInteger(envelope.schemaVersion) ||
+    envelope.schemaVersion < options.minSupportedSchemaVersion ||
+    envelope.schemaVersion > options.maxSupportedSchemaVersion
+  ) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event schema version ${String(envelope.schemaVersion)} outside supported range [${options.minSupportedSchemaVersion}, ${options.maxSupportedSchemaVersion}]`,
+    );
+  }
+  if (!satisfiesSemverRange(options.runtimePlatformAbi, manifest.apiVersion)) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `module ${manifest.id} API ${manifest.apiVersion} is incompatible with runtime ABI ${options.runtimePlatformAbi}`,
+    );
+  }
+  if (!satisfiesSemverRange(options.runtimePlatformAbi, envelope.abiVersion)) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event ABI ${envelope.abiVersion} is incompatible with runtime ABI ${options.runtimePlatformAbi}`,
+    );
+  }
+  const declaredEvent =
+    manifest.provides.events.includes(envelope.eventName) ||
+    manifest.requires.events.includes(envelope.eventName);
+  if (!declaredEvent) {
+    throw new ModuleAdmissionError(
+      "EVENT_INCOMPATIBLE",
+      `event ${envelope.eventName} is not declared by module ${manifest.id}`,
+    );
+  }
+  if (envelope.requiredCapability !== undefined) {
+    assertModuleCapability(manifest, envelope.requiredCapability);
   }
 }

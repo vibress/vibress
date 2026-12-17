@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
+import JSZip from "jszip";
 import { createLiquidThemeEngine } from "../theme-engine";
 import { mapPostToViewModel } from "../view-models";
 import { validateAndExtractThemeZip } from "../zip-validator";
@@ -210,9 +213,9 @@ describe("All Themes Comments Contract & Integration Verification", () => {
     });
   });
 
-  describe("3. Morrowe Magazine Theme Comments Integration", () => {
-    const morroweDir = path.resolve(__dirname, "../../../../content/morrowe-magazine");
-    const morroweFiles = loadDirectoryFiles(morroweDir);
+  describe("3. Magazine Theme Fixture Comments Integration", () => {
+    const magazineFixtureDir = path.resolve(__dirname, "fixtures/magazine-theme");
+    const morroweFiles = loadDirectoryFiles(magazineFixtureDir);
 
     it("renders post.liquid with official {% comments %} mount and magazine styling", async () => {
       const engine = createLiquidThemeEngine({
@@ -276,25 +279,47 @@ describe("All Themes Comments Contract & Integration Verification", () => {
   });
 
   describe("4. ZIP Archives Verification", () => {
-    it("validates that Starter Theme ZIP extracts cleanly and contains comments template", async () => {
-      const starterZip = path.resolve(__dirname, "../../../../content/vibress-theme-starter.zip");
-      expect(fs.existsSync(starterZip)).toBe(true);
+    it("validates that Starter Theme ZIP built from canonical source extracts cleanly and contains comments template", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibress-starter-comments-"));
+      try {
+        const starterZip = path.join(tmpDir, "vibress-theme-starter.zip");
+        const packScript = path.resolve(__dirname, "../../../../scripts/pack-starter-theme.js");
+        execFileSync(process.execPath, [packScript, "--output", starterZip], {
+          stdio: "pipe",
+        });
+        expect(fs.existsSync(starterZip)).toBe(true);
 
-      const buffer = fs.readFileSync(starterZip);
-      const res = await validateAndExtractThemeZip(buffer);
-      expect(res.manifest.id).toBe("vibress-starter-theme");
-      const postLiquid = res.files.get("templates/post.liquid")?.toString("utf-8");
-      expect(postLiquid).toContain("{% comments %}");
-      expect(postLiquid).toContain("comment_count");
+        const buffer = fs.readFileSync(starterZip);
+        const res = await validateAndExtractThemeZip(buffer);
+        expect(res.manifest.id).toBe("vibress-starter-theme");
+        const postLiquid = res.files.get("templates/post.liquid")?.toString("utf-8");
+        expect(postLiquid).toContain("{% comments %}");
+        expect(postLiquid).toContain("comment_count");
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
     });
 
-    it("validates that Morrowe Magazine ZIP extracts cleanly and contains comments template", async () => {
-      const morroweZip = path.resolve(__dirname, "../../../../content/MORROWE_VIBRESS_MAGAZINE_v1.1.0.zip");
-      expect(fs.existsSync(morroweZip)).toBe(true);
+    it("validates that Magazine Theme Fixture ZIP extracts cleanly and contains comments template", async () => {
+      const magazineFixtureDir = path.resolve(__dirname, "fixtures/magazine-theme");
+      const fixtureFiles = loadDirectoryFiles(magazineFixtureDir);
+      const zip = new JSZip();
+      const fixedDate = new Date(Date.UTC(2026, 0, 1, 0, 0, 0));
+      for (const [relPath, content] of [...fixtureFiles.entries()].sort(([a], [b]) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      )) {
+        zip.file(relPath, content, { date: fixedDate, createFolders: false });
+      }
+      if (!fixtureFiles.has("templates/page.liquid")) {
+        zip.file("templates/page.liquid", "<main><h1>{{ page.title }}</h1></main>", {
+          date: fixedDate,
+          createFolders: false,
+        });
+      }
 
-      const buffer = fs.readFileSync(morroweZip);
+      const buffer = await zip.generateAsync({ type: "nodebuffer" });
       const res = await validateAndExtractThemeZip(buffer);
-      expect(res.manifest.id).toBe("morrowe-magazine");
+      expect(res.manifest.id).toBe("magazine-fixture");
       const postLiquid = res.files.get("templates/post.liquid")?.toString("utf-8");
       expect(postLiquid).toContain("{% comments %}");
       expect(postLiquid).toContain("comment_count");

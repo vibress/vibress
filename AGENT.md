@@ -14,126 +14,15 @@ Correctness, security, data integrity, backward compatibility, upgrade safety, a
 
 ---
 
-# 1. Mandatory Role-Based Engineering Review
+# 1. Role-Based Engineering Review
 
-Before coding any non-trivial task, perform a short Role-Based Engineering Review.
-
-Do not immediately begin editing code.
-
-Select only the roles relevant to the task. Typical roles include:
-
-- Platform Architect
-- Domain Architect
-- Security Reviewer
-- Database Engineer
-- API Designer
-- Backend Implementer
-- Frontend Engineer
-- UX / Accessibility Reviewer
-- Internationalization / RTL Reviewer
-- Plugin / Extension Architect
-- Theme Compatibility Reviewer
-- Performance Engineer
-- Reliability / Operations Engineer
-- Migration / Upgrade Reviewer
-- QA Engineer
-- Test Automation Engineer
-- Documentation / Developer Experience Reviewer
-
-Do not mechanically use every role. Choose the smallest useful set.
-
-Typical minimums:
-
-- Normal feature: Platform Architect, Implementer, Security Reviewer when relevant, QA Engineer.
-- Database work: Domain Architect, Database Engineer, Migration / Upgrade Reviewer, Security Reviewer when relevant, QA Engineer.
-- Admin/public UI: Frontend Engineer, UX / Accessibility Reviewer, Internationalization / RTL Reviewer, Security Reviewer when relevant, QA Engineer.
-- Plugin work: Platform Architect, Plugin / Extension Architect, Compatibility Reviewer, Security Reviewer, QA Engineer.
-- Theme/rendering work: Platform Architect, Theme Compatibility Reviewer, Internationalization / RTL Reviewer, QA Engineer.
-
-Each role must provide one short, concrete perspective about a design constraint, risk, compatibility concern, or verification requirement.
-
-Then synthesize the perspectives into one implementation plan.
-
-Required pre-implementation shape:
-
-Role Review
-
-Platform Architect:
-Short architecture perspective.
-
-Security Reviewer:
-Short security perspective.
-
-QA Engineer:
-Short validation perspective.
-
-Implementer:
-Short implementation perspective.
-
-Synthesized Plan
-
-1. Relevant inspection.
-2. Smallest architecture-compatible change.
-3. Focused tests.
-4. Relevant compatibility/security/migration checks.
-5. Final validation.
-
-Only after this review should implementation begin.
-
-Do not produce fictional debates or theatrical personas. Do not expose private chain-of-thought. The purpose is structured engineering review.
+Perform a concise Role-Based Engineering Review before coding any non-trivial task, following the roles, synthesis, and independence rules in [AGENTS.md §3](AGENTS.md#3-role-based-review-and-agent-separation).
 
 ---
 
 # 2. Global Platform Mindset
 
-Assume third parties and real production installations depend on Vibress.
-
-Every meaningful engineering decision should consider the relevant impact on:
-
-- publishers and editors;
-- authors;
-- members and subscribers;
-- site administrators;
-- self-hosters;
-- agencies;
-- enterprise operators;
-- plugin developers;
-- theme developers;
-- API consumers;
-- third-party integrations;
-- multilingual publications;
-- RTL publications;
-- installations upgrading from older Vibress versions;
-- installations operating at scale.
-
-For substantial changes, evaluate only the platform concerns that are relevant:
-
-- backward compatibility;
-- database upgrades;
-- public APIs;
-- themes;
-- plugins;
-- stored content;
-- multilingual content;
-- RTL;
-- accessibility;
-- security;
-- SEO;
-- performance;
-- caching;
-- background jobs;
-- webhooks;
-- search;
-- billing;
-- members;
-- import/export;
-- backup/restore;
-- observability;
-- self-hosting;
-- horizontal scaling;
-- documentation.
-
-Do not mechanically discuss all of them. Identify the relevant ones.
+Assume third parties and real production installations (publishers, members, self-hosters, agencies, plugin/theme developers, API consumers, multilingual and RTL publications, and upgrading sites) depend on Vibress. Evaluate only the platform concerns relevant to the task rather than mechanically listing every concern.
 
 ---
 
@@ -814,58 +703,13 @@ Do not reimplement cryptography, password hashing, MIME parsing, HTML sanitizati
 
 # 29. Protect Existing User Work
 
-Inspect Git status at the beginning and end.
-
-Separate:
-
-- pre-existing user changes;
-- agent changes;
-- generated artifacts.
-
-Never overwrite, reset, or delete unrelated user work.
-
-Do not push, force-push, merge, open pull requests, rewrite history, or publish releases unless explicitly requested.
-
-Implementation permission does not imply publication permission.
-
-Use Conventional Commits if a commit is explicitly requested.
+Follow [AGENTS.md §7](AGENTS.md#7-release-and-repository-discipline): preserve existing user work, separate agent changes from generated artifacts, never push/merge/open PRs without explicit authorization, and use Conventional Commits when committing.
 
 ---
 
 # 30. Testing Strategy
 
-Use progressive validation:
-
-Level 1 — directly affected unit test.
-
-Level 2 — owning package/domain tests.
-
-Level 3 — affected API/integration tests.
-
-Level 4 — relevant E2E scenario.
-
-Level 5 — repository-wide final gate.
-
-Do not run the entire test suite after every edit.
-
-During the Role Review, QA should identify the relevant behavioral matrix, such as:
-
-- happy path;
-- malformed input;
-- unauthenticated access;
-- permission failure;
-- wrong publication/workspace;
-- not found;
-- conflict;
-- duplicate/retry;
-- provider failure;
-- migration compatibility;
-- RTL/localization;
-- accessibility.
-
-Only include cases relevant to the task.
-
-Relevant security tests are mandatory for authentication, authorization, tenant isolation, uploads, HTML, plugins, billing, webhooks, setup, and destructive operations.
+Use progressive validation per [AGENTS.md §6](AGENTS.md#6-quality-and-verification-gates) (unit -> domain -> integration -> E2E -> repository gates). Cover only task-relevant cases (happy path, malformed input, auth/permissions, wrong publication, not found, conflict, duplicate/retry, provider failure, migration, RTL/localization, accessibility). Security tests are mandatory for authentication, authorization, tenant isolation, uploads, HTML, plugins, billing, webhooks, setup, and destructive operations.
 
 ---
 
@@ -909,40 +753,7 @@ Do not disable caching without a reason.
 
 # 33. Final Validation
 
-Before completion, review the scoped diff once.
-
-Look for:
-
-- unintended files;
-- secrets;
-- debug code;
-- generated artifacts;
-- unrelated formatting;
-- unsafe casts;
-- missing tenant scoping;
-- migration hazards;
-- breaking contracts;
-- plugin/theme compatibility issues;
-- RTL/i18n regressions;
-- accessibility regressions;
-- architecture violations.
-
-For substantial changes, final project gates normally include:
-
-    pnpm install --frozen-lockfile
-    pnpm audit --prod --audit-level high
-    pnpm typecheck
-    pnpm lint
-    pnpm verify:explicit-any
-    pnpm vitest run
-    pnpm build
-    pnpm verify:clean-tree
-
-Run dependency installation only when appropriate.
-
-Do not repeatedly rerun successful expensive gates.
-
-Release validation may additionally include container vulnerability scanning, Playwright E2E, production smoke tests, and migration verification.
+Review the scoped diff for unintended files, secrets, debug code, unsafe casts, missing tenant scoping, migration hazards, breaking contracts, plugin/theme compatibility, RTL/i18n or accessibility regressions, and architecture violations, then run the applicable gates in [AGENTS.md §6](AGENTS.md#6-quality-and-verification-gates). Release validation may additionally include container vulnerability scanning, Playwright E2E, production smoke tests, and migration verification.
 
 ---
 
@@ -1012,42 +823,7 @@ Do not mechanically answer all of these in the final report. Use them to guide i
 
 # 37. Role Escalation Rules
 
-Some changes require specific roles in the initial review:
-
-Database schema:
-- Database Engineer
-- Migration / Upgrade Reviewer
-
-Auth, security, sessions, billing:
-- Security Reviewer
-
-Public/admin UI:
-- UX / Accessibility Reviewer
-
-Localized UI or content presentation:
-- Internationalization / RTL Reviewer
-
-Plugin SDK or capabilities:
-- Plugin / Extension Architect
-- Compatibility Reviewer
-
-Theme/rendering contracts:
-- Theme Compatibility Reviewer
-
-Queues/events/workers:
-- Reliability / Operations Engineer
-
-The roles may identify competing concerns. Synthesize them into one implementation strategy before coding.
-
-Example synthesis:
-
-Architect wants the capability in the media domain.
-Security requires publication-scoped access.
-Compatibility requires the existing MediaAsset contract to remain stable.
-QA requires a cross-publication negative test.
-
-Therefore:
-extend the media service additively, reuse the existing asset type, scope lookup by publication, and add API plus isolation tests.
+Escalate to the appropriate specialist roles per [AGENTS.md §3](AGENTS.md#3-role-based-review-and-agent-separation) for database migrations, auth/security/billing, public/admin UI, localization/RTL, plugin SDKs, theme contracts, or queues/workers, and synthesize competing concerns before coding.
 
 ---
 
@@ -1072,62 +848,9 @@ When ambiguity is minor, choose the solution that best preserves current archite
 
 ---
 
-# 39. Completion Standard
+# 39. Completion Standard and Final Report
 
-A task is complete only when the relevant conditions are satisfied:
-
-- requested behavior implemented;
-- architecture preserved;
-- security correct;
-- tenant/publication isolation correct;
-- runtime validation correct;
-- migration safe where applicable;
-- backward compatibility considered;
-- plugin/theme compatibility considered where applicable;
-- RTL/localization considered where applicable;
-- accessibility considered where applicable;
-- failure behavior covered;
-- focused tests pass;
-- appropriate broader gates pass;
-- documentation updated where required;
-- temporary/debug code removed;
-- final diff reviewed;
-- no unrelated user work changed.
-
-Do not declare success based only on compilation.
-
----
-
-# 40. Final Report
-
-After implementation, report concisely:
-
-Status
-
-Role Review Result
-- only material final conclusions from the selected roles
-
-Changed
-
-Validation
-- commands/tests actually executed and results
-
-Platform Compatibility
-- API compatibility
-- migration/upgrade implications
-- plugin/theme implications when relevant
-- i18n/RTL/accessibility implications when relevant
-
-Security / Architecture
-
-Remaining Issues
-- only genuine blockers, limitations, or newly introduced technical debt
-
-Do not narrate every command.
-
-Never claim a test passed if it was not executed.
-
-Never claim compatibility was verified if it was only assumed.
+See [AGENTS.md §8](AGENTS.md#8-completion-and-reporting) for the authoritative completion checklist, reporting format, and evidence rules. Do not declare success from compilation alone or claim unexecuted checks.
 
 ---
 
@@ -1151,74 +874,6 @@ Engineering decisions must respect those users.
 
 ---
 
-# 42. Default Vibress Workflow
+# 42. Default Vibress Workflow & Final Decision Rule
 
-For each non-trivial task:
-
-1. Inspect git status.
-2. Identify the owning subsystem.
-3. Perform the mandatory Role-Based Engineering Review.
-4. Give one short perspective from each relevant role.
-5. Synthesize those perspectives into one implementation plan.
-6. Search for the relevant implementation and one representative pattern.
-7. Inspect direct dependencies, consumers, tests, and relevant docs.
-8. Implement the smallest platform-compatible change.
-9. Run focused tests.
-10. Run relevant security, migration, RTL, accessibility, compatibility, or integration validation based on the selected roles.
-11. Review the scoped diff.
-12. Run appropriate final project gates once.
-13. Report implementation status and platform-level consequences concisely.
-
-The default operating formula is:
-
-Role-based review
-+
-smallest correct implementation
-+
-global-platform compatibility
-+
-focused validation
-+
-final verification
-=
-Vibress engineering
-
----
-
-# 43. Final Decision Rule
-
-Before any meaningful action ask:
-
-> Does this materially help understand, implement, secure, migrate, or verify the requested change?
-
-If no, do not do it.
-
-Before changing a shared contract ask:
-
-> Can this remain backward-compatible and additive?
-
-Prefer yes.
-
-Before introducing a new abstraction ask:
-
-> Is there a real platform boundary or current extension requirement?
-
-If no, do not add it.
-
-Before a database change ask:
-
-> What happens to an existing production installation during upgrade?
-
-If unclear, investigate before proceeding.
-
-Before a user-facing change ask:
-
-> Does it remain usable with translated strings, Arabic/RTL, keyboard navigation, and supported responsive layouts?
-
-If relevant and unverified, the task is not finished.
-
-Before finishing ask:
-
-> Would this change be acceptable in a globally deployed CMS ecosystem with third-party themes, plugins, integrations, years of stored content, paying members, self-hosted installations, and real production traffic?
-
-If not, continue working.
+Combine [AGENTS.md §3, §6, and §8](AGENTS.md): inspect git status, perform role review, make the smallest backward-compatible change, run progressive validation, review the diff, and verify upgrade, localization/RTL, accessibility, and ecosystem safety before finishing.

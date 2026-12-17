@@ -217,11 +217,27 @@ export interface PruneWorkerReceiptsOptions {
   readonly retentionDays: number;
   readonly legalHold: boolean;
   readonly now?: Date;
+  /** Maximum signing-envelope acceptance window in seconds (default 300). Retention must exceed this window. */
+  readonly maxEnvelopeAgeSeconds?: number;
+  /** When true, caller must explicitly confirm queue drain before receipt pruning is permitted. */
+  readonly requireQueueDrained?: boolean;
+  /** Explicit queue-drain confirmation required when `requireQueueDrained` is true. */
+  readonly queueDrainedConfirmed?: boolean;
+  /** Mandatory authorization hook checked fail-closed before issuing any DELETE. */
+  readonly assertRetentionAuthorized: () => Promise<void>;
+  /** Mandatory authoritative legal-hold resolver executed inside the scoped DB transaction. */
+  readonly resolveAuthoritativeLegalHold: (
+    tx: ScopedTransaction,
+  ) => Promise<boolean>;
+  /** Mandatory authoritative queue-drain verifier executed before issuing any DELETE. */
+  readonly verifyQueueDrained: () => Promise<boolean>;
 }
 
 /**
  * Bounded retention pruning for expired worker receipts.
- * Fails closed if legalHold is active or retentionDays < 1.
+ * Fails closed if legalHold is active, retentionDays < 1, retention window does
+ * not exceed the envelope replay window, queue drain is unconfirmed, or
+ * retention authorization rejects.
  */
 export async function pruneExpiredWorkerReceipts(
   options: PruneWorkerReceiptsOptions,
@@ -239,13 +255,65 @@ export async function pruneExpiredWorkerReceipts(
       "retentionDays must be an integer >= 1",
     );
   }
+  const maxEnvelopeAgeSeconds = options.maxEnvelopeAgeSeconds ?? 300;
+  if (!Number.isFinite(maxEnvelopeAgeSeconds) || maxEnvelopeAgeSeconds < 0) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "maxEnvelopeAgeSeconds must be a non-negative number",
+    );
+  }
+  if (options.retentionDays * 86_400 <= maxEnvelopeAgeSeconds) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "retentionDays must exceed maxEnvelopeAgeSeconds replay window",
+    );
+  }
+  if (options.requireQueueDrained && options.queueDrainedConfirmed !== true) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "cannot prune worker receipts before queue drain is confirmed",
+    );
+  }
   if (!options.installationId.trim()) {
     throw new AtomicWorkerEffectError("INVALID_EFFECT", "installationId is required");
+  }
+  if (typeof options.assertRetentionAuthorized !== "function") {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative retention authorization verifier is required",
+    );
+  }
+  if (typeof options.verifyQueueDrained !== "function") {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative queue drain verifier is required",
+    );
+  }
+  if (typeof options.resolveAuthoritativeLegalHold !== "function") {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative legal-hold resolver is required",
+    );
+  }
+  await options.assertRetentionAuthorized();
+  const drained = await options.verifyQueueDrained();
+  if (!drained) {
+    throw new AtomicWorkerEffectError(
+      "INVALID_EFFECT",
+      "authoritative queue drain check failed before receipt pruning",
+    );
   }
   const now = options.now ?? new Date();
   const cutoff = new Date(now.getTime() - options.retentionDays * 86_400_000);
   const cutoffIso = cutoff.toISOString();
   const deletedCount = await options.unitOfWork.run(options.scope, async (tx) => {
+    const held = await options.resolveAuthoritativeLegalHold(tx);
+    if (held) {
+      throw new AtomicWorkerEffectError(
+        "INVALID_EFFECT",
+        "cannot prune worker effect receipts while authoritative legal hold is active",
+      );
+    }
     const result = await tx.query<{ readonly nonce: string }>(
       [
         "DELETE FROM platform_worker_effect_receipts",
@@ -265,4 +333,59 @@ export async function pruneExpiredWorkerReceipts(
     return result.rows.length;
   });
   return { deletedCount, cutoffIso };
+}
+
+export interface ProductionRetentionAuthorityConfig {
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly tenantId: string;
+  readonly authorizeRetention: () => Promise<void>;
+  readonly countPendingQueueJobs: () => Promise<number>;
+}
+
+/**
+ * Binds mandatory worker-receipt retention verification to trusted production
+ * authorities: operator/policy retention authorization, live queue depth, and
+ * transactional DB installation/legal-hold state.
+ */
+export function createProductionWorkerRetentionVerifiers(
+  config: ProductionRetentionAuthorityConfig,
+): Pick<
+  PruneWorkerReceiptsOptions,
+  "assertRetentionAuthorized" | "verifyQueueDrained" | "resolveAuthoritativeLegalHold"
+> {
+  return {
+    assertRetentionAuthorized: async () => {
+      await config.authorizeRetention();
+    },
+    verifyQueueDrained: async () => {
+      const pending = await config.countPendingQueueJobs();
+      return Number.isInteger(pending) && pending === 0;
+    },
+    resolveAuthoritativeLegalHold: async (tx) => {
+      const installRes = await tx.query<{ readonly id: string }>(
+        `SELECT id
+           FROM public.platform_installations
+          WHERE id = $1
+            AND application_id = $2
+          LIMIT 1`,
+        [config.installationId, config.applicationId],
+      );
+      if (installRes.rows.length !== 1) {
+        // Fail closed if the installation record is missing.
+        return true;
+      }
+      const holdRes = await tx.query<{ readonly id: string }>(
+        `SELECT id
+           FROM public.platform_tenant_offboarding_jobs
+          WHERE installation_id = $1
+            AND application_id = $2
+            AND tenant_id = $3
+            AND (legal_hold = true OR status = 'BLOCKED_LEGAL_HOLD')
+          LIMIT 1`,
+        [config.installationId, config.applicationId, config.tenantId],
+      );
+      return holdRes.rows.length > 0;
+    },
+  };
 }

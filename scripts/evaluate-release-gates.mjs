@@ -205,6 +205,7 @@ export function evaluateCheckout({ root, selectedScope, trustFile, trustSha256, 
   const readOptional = (name) => read(path.join(root, execDir, name)) ?? "";
   const register = readOptional("FINAL-OWNER-DECISION-REGISTER.md");
   const governance = readOptional("AI-NATIVE-EVIDENCE-BASED-GOVERNANCE-V1.md");
+  const agentsGovernance = read(path.join(root, "AGENTS.md")) ?? "";
   const { records, errors: authorityErrors } = loadReleaseAuthority({ root, candidate, requirements: ownerRequirements, trustFile, trustSha256, bundleDir });
   return evaluateEvidence({
     epics: ledger.epics,
@@ -212,21 +213,89 @@ export function evaluateCheckout({ root, selectedScope, trustFile, trustSha256, 
     candidate,
     ledgerErrors: errors,
     decisionRegisterCandidate: register.match(/\*\*Candidate:\*\*[^\n]*@ `([0-9a-f]{40})`/)?.[1] ?? null,
-    governanceRecorded: /^\*\*Status:\*\* `ADOPTED_BY_PROJECT_OWNER \(\d{4}-\d{2}-\d{2}\)`/m.test(governance),
+    governanceRecorded:
+      /^\*\*Status:\*\* `ADOPTED_BY_PROJECT_OWNER \(\d{4}-\d{2}-\d{2}\)`/m.test(governance) ||
+      /^\*\*Policy:\*\* AI_NATIVE_EVIDENCE_BASED_GOVERNANCE_V1$/m.test(agentsGovernance),
     selectedScope, authorityRecords: records, authorityErrors,
   });
+}
+
+export const CORE_RC_REQUIRED_CHECKS = Object.freeze([
+  "build",
+  "e2e",
+  "container-scan",
+  "platform-reference-e2e",
+]);
+
+export function verifyCoreRcAcceptance({ result, expectedSha, rcEvidenceRaw }) {
+  if (result.selectedScope !== "1_core_cms_framework_ga_m00_m08") {
+    throw new Error("CORE_RC_SCOPE_REQUIRED");
+  }
+  if (result.candidate?.dirty !== false) throw new Error("CORE_RC_DIRTY_CANDIDATE");
+  if (expectedSha && result.candidate?.sha !== expectedSha) throw new Error("CORE_RC_SHA_MISMATCH");
+  if (!Array.isArray(result.ledgerErrors) || result.ledgerErrors.length > 0) throw new Error("CORE_RC_LEDGER_ERRORS");
+  if (result.governanceAdoptionRecorded !== true) throw new Error("CORE_RC_GOVERNANCE_NOT_RECORDED");
+
+  const core = result.scopes?.["1_core_cms_framework_ga_m00_m08"];
+  if (
+    core?.authorityStatus === "VERIFIED" &&
+    ["ACCEPT", "ACCEPT_FOR_INTEGRATION_BASELINE"].includes(core?.reviewer?.verdict)
+  ) {
+    return { mode: "detached_authority", sha: result.candidate.sha };
+  }
+
+  if (!rcEvidenceRaw || !rcEvidenceRaw.trim()) {
+    throw new Error("CORE_RC_ACCEPTANCE_EVIDENCE_REQUIRED");
+  }
+  const ev = JSON.parse(rcEvidenceRaw);
+  if (ev.schemaVersion !== 1) throw new Error("CORE_RC_INVALID_EVIDENCE_SCHEMA");
+  if (ev.scope !== "1_core_cms_framework_ga_m00_m08") throw new Error("CORE_RC_EVIDENCE_SCOPE_MISMATCH");
+  if (ev.commit !== result.candidate.sha || ev.tree !== result.candidate.tree) {
+    throw new Error("CORE_RC_EVIDENCE_CANDIDATE_MISMATCH");
+  }
+  if (ev.agent06ReviewVerdict !== "PASS" || ev.agent06ReviewSha !== result.candidate.sha) {
+    throw new Error("CORE_RC_INDEPENDENT_REVIEW_REQUIRED");
+  }
+  const passedChecks = new Set(Array.isArray(ev.passedChecks) ? ev.passedChecks : []);
+  for (const required of CORE_RC_REQUIRED_CHECKS) {
+    if (!passedChecks.has(required)) {
+      throw new Error(`CORE_RC_MISSING_REQUIRED_CHECK:${required}`);
+    }
+  }
+  if (typeof ev.m03PassedCount !== "number" || ev.m03PassedCount < 19 || ev.m03FailedCount !== 0) {
+    throw new Error("CORE_RC_M03_EVIDENCE_INCOMPLETE");
+  }
+  return { mode: "verified_rc_evidence", sha: result.candidate.sha, m03PassedCount: ev.m03PassedCount };
 }
 
 function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const scopeArgs = args.filter((arg) => arg.startsWith("--scope="));
-  if (scopeArgs.length > 1 || args.some((arg) => arg !== "--require-go" && !arg.startsWith("--scope="))) throw new Error("INVALID_RELEASE_EVALUATOR_ARGUMENTS");
-  if (args.includes("--require-go") && scopeArgs.length !== 1) throw new Error("EXPLICIT_RELEASE_SCOPE_REQUIRED");
+  const requireGo = args.includes("--require-go");
+  const requireRc = args.includes("--require-rc");
+  if (
+    scopeArgs.length > 1 ||
+    (requireGo && requireRc) ||
+    args.some((arg) => arg !== "--require-go" && arg !== "--require-rc" && !arg.startsWith("--scope="))
+  ) {
+    throw new Error("INVALID_RELEASE_EVALUATOR_ARGUMENTS");
+  }
+  if ((requireGo || requireRc) && scopeArgs.length !== 1) throw new Error("EXPLICIT_RELEASE_SCOPE_REQUIRED");
   const selectedScope = scopeArgs.length ? scopeArgs[0].slice("--scope=".length) : COMPLETE_SCOPE;
   const result = evaluateCheckout({ root, selectedScope, trustFile: process.env.VIBRESS_RELEASE_TRUST_FILE,
     trustSha256: process.env.VIBRESS_RELEASE_TRUST_SHA256, bundleDir: process.env.VIBRESS_RELEASE_EVIDENCE_DIR });
   console.log(JSON.stringify(result, null, 2));
-  if (result.ledgerErrors.length || (args.includes("--require-go") && result.finalPosture !== "GO")) process.exitCode = 1;
+  if (result.ledgerErrors.length || (requireGo && result.finalPosture !== "GO")) {
+    process.exitCode = 1;
+    return;
+  }
+  if (requireRc) {
+    verifyCoreRcAcceptance({
+      result,
+      expectedSha: process.env.GITHUB_SHA || undefined,
+      rcEvidenceRaw: process.env.VIBRESS_CORE_RC_EVIDENCE_JSON || "",
+    });
+  }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

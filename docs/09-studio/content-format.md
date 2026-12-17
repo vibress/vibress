@@ -155,6 +155,7 @@ non-default localhost ports and a database named `studio_qa_*`:
 ```sh
 STUDIO_ISOLATED_TESTS=1 \
 DATABASE_URL=postgresql://studio_test@127.0.0.1:55439/studio_qa_integrity \
+VIBRESS_TEST_DATABASE_URL=postgresql://studio_test@127.0.0.1:55439/studio_qa_integrity \
 REDIS_URL=redis://127.0.0.1:56389 NODE_ENV=test \
 pnpm exec vitest run --config vitest.studio-integration.config.ts
 ```

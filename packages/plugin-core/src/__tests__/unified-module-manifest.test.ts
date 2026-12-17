@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ModuleSolveError,
   parseUnifiedModuleManifest,
+  satisfiesSemverRange,
   solveModuleGraph,
   type ModuleSolveErrorCode,
 } from "../index";
@@ -32,8 +33,39 @@ const manifest = (overrides: Record<string, unknown> = {}) => ({
 const moduleWith = (id: string, overrides: Record<string, unknown> = {}) => manifest({
   id,
   name: id,
+  provides: {
+    capabilities: [`${id}.read`],
+    resources: [`${id}.items`],
+    apis: [`${id}.list`],
+    events: [`${id}.created`],
+  },
   ...overrides,
 });
+
+const moduleV2 = (id: string, overrides: Record<string, unknown> = {}) => manifest({
+  manifestVersion: 2,
+  id,
+  name: id,
+  provides: {
+    capabilities: [`${id}.read`],
+    resources: [`${id}.items`],
+    apis: [`${id}.list`],
+    events: [`${id}.created`],
+  },
+  compatibility: {
+    host: "^1.0.0",
+    sdk: "^1.0.0",
+    schema: { minimum: 1, maximum: 1 },
+  },
+  ...overrides,
+});
+
+const runtimeCompatibility = {
+  hostVersion: "1.2.0",
+  sdkVersion: "1.0.0",
+  platformAbi: "1.4.0",
+  schemaVersion: 1,
+};
 
 const solve = (modules: unknown[], extra: Record<string, unknown> = {}) =>
   solveModuleGraph({ platformAbi: "1.4.0", platformCapabilities: [], modules, ...extra });
@@ -50,6 +82,82 @@ const assertCode = (fn: () => unknown, code: ModuleSolveErrorCode) => {
 };
 
 describe("M05 unified module manifest and dependency solver", () => {
+  it("applies SemVer caret, exact and tilde ranges without unsafe numeric coercion", () => {
+    expect(satisfiesSemverRange("0.0.3", "^0.0.3")).toBe(true);
+    expect(satisfiesSemverRange("0.0.4", "^0.0.3")).toBe(false);
+    expect(satisfiesSemverRange("0.0.2", "^0.0.1")).toBe(false);
+    expect(satisfiesSemverRange("0.0.0", "^0.0.0")).toBe(true);
+    expect(satisfiesSemverRange("0.0.1", "^0.0.0")).toBe(false);
+    expect(satisfiesSemverRange("0.2.9", "^0.2.3")).toBe(true);
+    expect(satisfiesSemverRange("0.3.0", "^0.2.3")).toBe(false);
+    expect(satisfiesSemverRange("1.9.0", "^1.2.3")).toBe(true);
+    expect(satisfiesSemverRange("2.0.0", "^1.2.3")).toBe(false);
+    expect(satisfiesSemverRange("1.2.3", "1.2.3")).toBe(true);
+    expect(satisfiesSemverRange("1.2.4", "1.2.3")).toBe(false);
+    expect(satisfiesSemverRange("1.2.9", "~1.2.3")).toBe(true);
+    expect(satisfiesSemverRange("1.3.0", "~1.2.3")).toBe(false);
+    expect(satisfiesSemverRange("9007199254740992.0.0", "^1.0.0")).toBe(false);
+    expect(satisfiesSemverRange("1.0.0", "^9007199254740992.0.0")).toBe(false);
+    expect(satisfiesSemverRange("1.0.x", "^1.0.0")).toBe(false);
+  });
+
+  it("requires strict compatibility evidence for new manifest v2", () => {
+    assertCode(() => parseUnifiedModuleManifest(manifest({ manifestVersion: 2 })), "INVALID_MANIFEST");
+    assertCode(() => solve([moduleV2("new-module")]), "MISSING_COMPATIBILITY");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      compatibility: { host: "^9007199254740992.0.0", sdk: "^1.0.0", schema: { minimum: 1, maximum: 1 } },
+    })), "INVALID_MANIFEST");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      version: "9007199254740992.0.0",
+    })), "INVALID_MANIFEST");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      apiVersion: "^9007199254740992.0.0",
+    })), "INVALID_MANIFEST");
+    assertCode(() => parseUnifiedModuleManifest(moduleV2("new-module", {
+      dependencies: [{ id: "core", version: "^9007199254740992.0.0" }],
+    })), "INVALID_MANIFEST");
+  });
+
+  it("checks host, SDK, ABI and schema ranges from one runtime compatibility snapshot", () => {
+    expect(solve([moduleV2("new-module")], { runtimeCompatibility }).order).toEqual(["new-module"]);
+    expect(solve([moduleV2("b"), moduleV2("a")], { runtimeCompatibility }).order)
+      .toEqual(solve([moduleV2("a"), moduleV2("b")], { runtimeCompatibility }).order);
+    assertCode(() => solve([moduleV2("new-module", {
+      compatibility: { host: "^2.0.0", sdk: "^1.0.0", schema: { minimum: 1, maximum: 1 } },
+    })], { runtimeCompatibility }), "HOST_MISMATCH");
+    assertCode(() => solve([moduleV2("new-module", {
+      compatibility: { host: "^1.0.0", sdk: "^2.0.0", schema: { minimum: 1, maximum: 1 } },
+    })], { runtimeCompatibility }), "SDK_MISMATCH");
+    assertCode(() => solve([moduleV2("new-module", { apiVersion: "^2.0.0" })], { runtimeCompatibility }), "ABI_MISMATCH");
+    assertCode(() => solve([moduleV2("new-module", {
+      compatibility: { host: "^1.0.0", sdk: "^1.0.0", schema: { minimum: 2, maximum: 3 } },
+    })], { runtimeCompatibility }), "SCHEMA_MISMATCH");
+  });
+
+  it("resolves optional dependencies and cycles in manifest v2", () => {
+    const app = moduleV2("app", {
+      dependencies: [{ id: "analytics", version: "^1.0.0", optional: true }],
+    });
+    const absent = solve([app], { runtimeCompatibility });
+    expect(absent.optionalSkipped).toEqual(["analytics"]);
+    const analytics = moduleV2("analytics", { version: "1.1.0" });
+    const present = solve([app, analytics], { runtimeCompatibility });
+    expect(present.order).toEqual(["analytics", "app"]);
+    expect(present.optionalSkipped).toEqual([]);
+    const cycleA = moduleV2("cycle-a", { dependencies: [{ id: "cycle-b", version: "^1.0.0" }] });
+    const cycleB = moduleV2("cycle-b", { dependencies: [{ id: "cycle-a", version: "^1.0.0" }] });
+    assertCode(() => solve([cycleA, cycleB], { runtimeCompatibility }), "CYCLE");
+  });
+
+  it("checks transitive version constraints and conflicts across the selected graph", () => {
+    const app = moduleV2("app", { dependencies: [{ id: "middle", version: "^1.0.0" }] });
+    const middle = moduleV2("middle", { dependencies: [{ id: "core", version: "^2.0.0" }] });
+    const core = moduleV2("core", { version: "1.2.0" });
+    assertCode(() => solve([app, middle, core], { runtimeCompatibility }), "VERSION_MISMATCH");
+    const conflicting = moduleV2("conflict", { conflictsWith: ["core"] });
+    assertCode(() => solve([moduleV2("core"), conflicting], { runtimeCompatibility }), "CONFLICT");
+  });
+
   it("parses a strict manifest and freezes the returned contract", () => {
     const parsed = parseUnifiedModuleManifest(manifest());
     expect(parsed).toMatchObject({ id: "acme-crm", manifestVersion: 1, version: "1.2.0", apiVersion: "^1.0.0" });
@@ -143,5 +251,23 @@ describe("M05 unified module manifest and dependency solver", () => {
     assertCode(() => solveModuleGraph({ platformAbi: "1.0.0", modules: [manifest({ version: "x" })] }), "INVALID_MANIFEST");
     assertCode(() => solveModuleGraph({ platformAbi: "1.0.0", modules: [manifest(), null] }), "INVALID_MANIFEST");
     assertCode(() => solveModuleGraph({ platformAbi: "1.0.0", modules: [] }), "INVALID_MANIFEST");
+  });
+
+  it("requires declared events from selected modules or platformEvents and orders providers first", () => {
+    const consumer = moduleWith("crm-sync", { requires: { capabilities: [], events: ["crm.contact.created"] } });
+    assertCode(() => solve([consumer]), "MISSING_EVENT");
+    expect(solve([consumer], { platformEvents: ["crm.contact.created"] }).order).toEqual(["crm-sync"]);
+    const emitter = moduleWith("crm-core", { provides: { capabilities: [], resources: [], apis: [], events: ["crm.contact.created"] } });
+    expect(solve([consumer, emitter]).order).toEqual(["crm-core", "crm-sync"]);
+  });
+
+  it("fails closed when multiple modules claim the same resource or API", () => {
+    const a = moduleWith("mod-a", { provides: { capabilities: [], resources: ["contacts"], apis: [], events: [] } });
+    const b = moduleWith("mod-b", { provides: { capabilities: [], resources: ["contacts"], apis: [], events: [] } });
+    assertCode(() => solve([a, b]), "CONFLICT");
+
+    const c = moduleWith("mod-c", { provides: { capabilities: [], resources: [], apis: ["/v1/crm"], events: [] } });
+    const d = moduleWith("mod-d", { provides: { capabilities: [], resources: [], apis: ["/v1/crm"], events: [] } });
+    assertCode(() => solve([c, d]), "CONFLICT");
   });
 });

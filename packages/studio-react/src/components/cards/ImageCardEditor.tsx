@@ -15,28 +15,36 @@ interface Props {
   cardData: ImageCardData;
 }
 
+
 export function ImageCardEditor({ nodeKey, cardData }: Props) {
   const [editor] = useLexicalComposerContext();
   const [isSelected, setSelected, clearSelection] =
     useLexicalNodeSelection(nodeKey);
   const { uploadMedia, requestMedia, allowUnsplash } = useStudioMedia();
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const isPopulated = !!cardData.src;
 
   const onFileSelect = (files: File[]) => {
     const file = files[0];
     if (!file || !uploadMedia) return;
+    setUploadError(null);
     setUploading(true);
-    uploadMedia(file, "image")
+    void uploadMedia(file, "image")
       .then((payload) => {
         if (!payload) return;
         editor.update(() => {
           const node = $getNodeByKey(nodeKey);
           if (node instanceof StudioCardNode) {
-            node.setCardData({ ...cardData, ...payload });
+            node.setCardData({ ...node.getCardData(), ...payload });
           }
         });
+      })
+      .catch((error: unknown) => {
+        setUploadError(
+          error instanceof Error ? error.message : "Image upload failed.",
+        );
       })
       .finally(() => setUploading(false));
   };
@@ -52,12 +60,12 @@ export function ImageCardEditor({ nodeKey, cardData }: Props) {
       const node = $getNodeByKey(nodeKey);
       if (node instanceof StudioCardNode) {
         node.setCardData({
-          ...cardData,
+          ...node.getCardData(),
           ...payload,
         });
       }
     });
-  }, [editor, nodeKey, cardData, requestMedia]);
+  }, [editor, nodeKey, requestMedia]);
 
   const handleUnsplash = useCallback(async () => {
     if (!requestMedia) return;
@@ -70,12 +78,12 @@ export function ImageCardEditor({ nodeKey, cardData }: Props) {
       const node = $getNodeByKey(nodeKey);
       if (node instanceof StudioCardNode) {
         node.setCardData({
-          ...cardData,
+          ...node.getCardData(),
           ...payload,
         });
       }
     });
-  }, [editor, nodeKey, cardData, requestMedia]);
+  }, [editor, nodeKey, requestMedia]);
 
   const handleMetadataUpdate = useCallback(
     (data: { alt: string; caption: string; href?: string | undefined }) => {
@@ -142,18 +150,25 @@ export function ImageCardEditor({ nodeKey, cardData }: Props) {
 
   if (!isPopulated) {
     return (
-      <CardPlaceholder
-        iconType="image"
-        title="Image"
-        description="Click to select an image, or drag and drop"
-        onFileSelect={onFileSelect}
-        uploading={uploading}
-        isSelected={isSelected}
-        onClick={() => {
-          clearSelection();
-          setSelected(true);
-        }}
-      />
+      <>
+        <CardPlaceholder
+          iconType="image"
+          title="Image"
+          description="Click to select an image, or drag and drop"
+          onFileSelect={onFileSelect}
+          uploading={uploading}
+          isSelected={isSelected}
+          onClick={() => {
+            clearSelection();
+            setSelected(true);
+          }}
+        />
+        {uploadError && (
+          <p role="alert" className="text-xs text-destructive">
+            {uploadError}
+          </p>
+        )}
+      </>
     );
   }
 
@@ -176,6 +191,8 @@ export function ImageCardEditor({ nodeKey, cardData }: Props) {
       }}
     >
       <StudioMediaFloatingToolbar
+        portal
+        groupLabel="Image controls"
         onChange={requestMedia ? handleChangeFromLibrary : undefined}
         changeLabel="Change"
         changeTitle="Change image from library"
@@ -225,4 +242,3 @@ export function ImageCardEditor({ nodeKey, cardData }: Props) {
     </figure>
   );
 }
-

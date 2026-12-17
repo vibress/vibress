@@ -6,9 +6,10 @@ import type { PublicPostSummaryDto } from "@vibress/api-contracts";
 interface PostCardProps {
   post: PublicPostSummaryDto;
   isFeatured?: boolean;
+  locale?: string | undefined;
 }
 
-export function PostCard({ post, isFeatured = false }: PostCardProps) {
+export function PostCard({ post, isFeatured = false, locale }: PostCardProps) {
   const primaryTag = post.tags?.[0] as
     { accentColor?: string; name?: string } | undefined;
   const authors = [
@@ -59,15 +60,15 @@ export function PostCard({ post, isFeatured = false }: PostCardProps) {
           <header className="post-header">
             {primaryTag && <span className="post-tag">{primaryTag.name}</span>}
 
-            <h2 className="post-title">{post.title}</h2>
+            <h2 className="post-title" dir="auto">{post.title}</h2>
           </header>
 
-          {post.excerpt && <div className="post-excerpt">{post.excerpt}</div>}
+          {post.excerpt && <div className="post-excerpt" dir="auto">{post.excerpt}</div>}
         </div>
 
         <footer className="post-footer">
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <span className="post-more">{t("post.readMore")}</span>
+            <span className="post-more">{t("post.readMore", undefined, locale)}</span>
             {typeof post.commentCount === "number" && (
               <span className="post-comments-count" style={{ fontSize: "0.85rem", opacity: 0.8, fontWeight: 600 }}>
                 💬 {post.commentCount}

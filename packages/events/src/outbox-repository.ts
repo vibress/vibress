@@ -10,6 +10,16 @@ export type { OutboxEventRow, NewOutboxEventRow };
 
 export const OUTBOX_CLAIM_BATCH_SIZE = 100;
 
+export interface OutboxQuarantineScope {
+  readonly publicationId: string;
+  readonly applicationId?: string;
+  readonly installationId?: string;
+}
+
+export type OutboxTransaction = Parameters<
+  Parameters<ReturnType<typeof getDb>["transaction"]>[0]
+>[0];
+
 export interface OutboxRepository {
   insert(row: NewOutboxEventRow): Promise<void>;
   /**
@@ -34,6 +44,24 @@ export interface OutboxRepository {
     staleAfterMs: number;
     now?: Date;
   }): Promise<number>;
+  /** Lists quarantined/failed outbox events ordered newest first (limit clamped 1..100). */
+  listQuarantined(opts?: {
+    limit?: number;
+    scope?: OutboxQuarantineScope;
+  }): Promise<OutboxEventRow[]>;
+  /** Operator-initiated bounded replay of a quarantined outbox event. */
+  requeueQuarantined(
+    id: string,
+    opts: {
+      actor: string;
+      reason: string;
+      scope?: OutboxQuarantineScope;
+      onRequeued?: (
+        event: OutboxEventRow,
+        tx: OutboxTransaction,
+      ) => Promise<void>;
+    },
+  ): Promise<OutboxEventRow | null>;
   /** Deletes rows whose fate was decided long ago (retention). */
   purge(opts: { publishedBefore: Date; failedBefore: Date }): Promise<void>;
 }
@@ -128,10 +156,98 @@ export class DrizzleOutboxRepository implements OutboxRepository {
         attempts = attempts + 1,
         last_error = ${error.slice(0, 500)},
         status = CASE WHEN attempts + 1 >= ${maxAttempts} THEN 'failed' ELSE 'pending' END,
+        quarantined_at = CASE WHEN attempts + 1 >= ${maxAttempts} THEN COALESCE(quarantined_at, now()) ELSE quarantined_at END,
+        poison_reason = CASE WHEN attempts + 1 >= ${maxAttempts} THEN ${error.slice(0, 1000)} ELSE poison_reason END,
         available_after = CASE WHEN attempts + 1 >= ${maxAttempts} THEN available_after ELSE now() + make_interval(secs => (1 << (attempts + 1))) END,
         updated_at = now()
       WHERE id = ${id}
     `);
+  }
+
+  async listQuarantined(
+    opts: { limit?: number; scope?: OutboxQuarantineScope } = {},
+  ): Promise<OutboxEventRow[]> {
+    const db = this.db();
+    const rawLimit = opts.limit ?? 50;
+    const limit = Math.max(1, Math.min(100, Math.trunc(rawLimit)));
+    const scope = opts.scope;
+    const publicationFilter = scope
+      ? sql`AND payload->>'publicationId' = ${scope.publicationId}`
+      : sql``;
+    const applicationFilter = scope?.applicationId
+      ? sql`AND payload->>'applicationId' = ${scope.applicationId}`
+      : sql``;
+    const installationFilter = scope?.installationId
+      ? sql`AND payload->>'installationId' = ${scope.installationId}`
+      : sql``;
+    const result = await db.execute(sql`
+      SELECT * FROM ${outboxEvents}
+      WHERE (status = 'failed' OR quarantined_at IS NOT NULL)
+        ${publicationFilter}
+        ${applicationFilter}
+        ${installationFilter}
+      ORDER BY quarantined_at DESC NULLS LAST, updated_at DESC
+      LIMIT ${limit}
+    `);
+    return mapRows(result.rows);
+  }
+
+  async requeueQuarantined(
+    id: string,
+    opts: {
+      actor: string;
+      reason: string;
+      scope?: OutboxQuarantineScope;
+      onRequeued?: (
+        event: OutboxEventRow,
+        tx: OutboxTransaction,
+      ) => Promise<void>;
+    },
+  ): Promise<OutboxEventRow | null> {
+    const actor = opts.actor?.trim();
+    const reason = opts.reason?.trim();
+    if (!id?.trim() || !actor) {
+      throw new Error("REQUEUE_ACTOR_REQUIRED");
+    }
+    if (!reason || reason.length < 3) {
+      throw new Error("REQUEUE_REASON_REQUIRED");
+    }
+    const scope = opts.scope;
+    const publicationFilter = scope
+      ? sql`AND payload->>'publicationId' = ${scope.publicationId}`
+      : sql``;
+    const applicationFilter = scope?.applicationId
+      ? sql`AND payload->>'applicationId' = ${scope.applicationId}`
+      : sql``;
+    const installationFilter = scope?.installationId
+      ? sql`AND payload->>'installationId' = ${scope.installationId}`
+      : sql``;
+    const db = this.db();
+    return db.transaction(async (tx) => {
+      const result = await tx.execute(sql`
+        UPDATE ${outboxEvents}
+        SET
+          status = 'pending',
+          attempts = 0,
+          last_error = NULL,
+          quarantined_at = NULL,
+          poison_reason = NULL,
+          lease_owner = NULL,
+          available_after = now(),
+          updated_at = now()
+        WHERE id = ${id}
+          AND (status = 'failed' OR quarantined_at IS NOT NULL)
+          ${publicationFilter}
+          ${applicationFilter}
+          ${installationFilter}
+        RETURNING *
+      `);
+      const requeued = mapRows(result.rows)[0] ?? null;
+      if (requeued && opts.onRequeued) {
+        await opts.onRequeued(requeued, tx);
+      }
+      return requeued;
+    });
   }
 
   async reclaimStaleClaims(
@@ -181,6 +297,10 @@ function mapRows(rows: unknown): OutboxEventRow[] {
     lastError: (r.last_error as string | null) ?? null,
     availableAfter: (r.available_after as Date | null) ?? null,
     publishedAt: (r.published_at as Date | null) ?? null,
+    leaseOwner: (r.lease_owner as string | null) ?? null,
+    fenceEpoch: (r.fence_epoch as number | null) ?? null,
+    quarantinedAt: (r.quarantined_at as Date | null) ?? null,
+    poisonReason: (r.poison_reason as string | null) ?? null,
     createdAt: r.created_at as Date,
     updatedAt: r.updated_at as Date,
   }));

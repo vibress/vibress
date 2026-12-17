@@ -96,4 +96,39 @@ describe("Studio collaboration authoritative initial sync", () => {
       expect(local.getText("body").toString()).toContain(peerText);
     } finally { provider.destroy(); local.destroy(); peer.destroy(); }
   });
+
+  it("emits connection-failed and stops retrying when initial WS connection fails before opening", () => {
+    vi.useFakeTimers();
+    let createdCount = 0;
+    class FailingSocket extends TestSocket {
+      constructor(url: string) {
+        super(url);
+        createdCount++;
+      }
+    }
+    vi.stubGlobal("WebSocket", FailingSocket);
+    const local = new Y.Doc();
+    const provider = new WebSocketCollaborationProvider(local, {
+      url: "ws://127.0.0.1/missing-404",
+      docId: "room",
+      maxInitialConnectAttempts: 1,
+      reconnectIntervalMs: 50,
+      user: { id: "a", name: "A", color: "blue" },
+    });
+    const failed = vi.fn();
+    provider.on("connection-failed", failed);
+    try {
+      provider.connect();
+      expect(createdCount).toBe(1);
+      // Simulate 404 / upgrade failure (close before open)
+      TestSocket.latest.onerror?.();
+      expect(failed).toHaveBeenCalledTimes(1);
+      // Advancing timers must not trigger reconnect storms
+      vi.advanceTimersByTime(60_000);
+      expect(createdCount).toBe(1);
+    } finally {
+      provider.destroy();
+      local.destroy();
+    }
+  });
 });

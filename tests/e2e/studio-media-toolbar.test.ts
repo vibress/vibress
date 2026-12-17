@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import axe from "axe-core";
 import { getDb, posts, revisions, mediaAssets, seedFixturePost } from "@vibress/database";
 import { eq } from "drizzle-orm";
 import { getRedisClient, buildPublicationCacheKey } from "@vibress/cache";
@@ -1127,11 +1128,15 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     // Move pointer outside media
     await page.mouse.move(0, 0);
 
-    // Focus a button inside the toolbar using keyboard focus
+    // Keyboard Tab follows the visible control order within the group.
     const changeBtn = toolbar.locator(
       'button[aria-label="Change image from library"]',
     );
     await changeBtn.focus();
+    await page.keyboard.press("Tab");
+    await expect(
+      toolbar.locator('button[aria-label="Replace from Unsplash"]'),
+    ).toBeFocused();
 
     // Verify toolbar is visible and interactive while focused
     await expect.poll(async () => {
@@ -1239,5 +1244,351 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
       opacity: 0,
       pointerEvents: "none",
     });
+  });
+
+  // ============================================================
+  // TEST N: CONTEXTUAL GROUPS + DIALOG REPOSITION/FOCUS/SELECTION
+  // ============================================================
+  test("TEST N: Contextual control groups, metadata dialog repositioning, and Escape focus/selection restore", async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+
+    await ensureTestMediaAssets();
+    await resetTargetPostWithMedia();
+
+    await loginUser(page);
+    await page.goto(`http://localhost:7777/admin/posts/${TARGET_POST_ID}`);
+    await page.waitForSelector('textarea[aria-label="Post Title"]', {
+      timeout: 15000,
+    });
+
+    const imageCards = page.locator('[data-studio-card="image"]');
+    await expect(imageCards).toHaveCount(2, { timeout: 15000 });
+    const imageB = imageCards.nth(1);
+    const toolbar = imageB.locator('[data-studio-toolbar="true"]');
+    await expect(toolbar).toHaveAttribute("role", "group");
+    await expect(toolbar).toHaveAttribute("aria-label", "Image controls");
+    await expect(
+      page
+        .locator('[data-studio-card="video"] [data-studio-toolbar="true"]')
+        .first(),
+    ).toHaveAttribute("aria-label", "Video controls");
+
+    const editorArea = page.locator(
+      'div.vibress-studio-editor div[contenteditable="true"]',
+    );
+    const paragraph = editorArea.locator("p").first();
+    await expect(paragraph).toBeVisible({ timeout: 15000 });
+    await paragraph.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let textNode = walker.nextNode();
+      while (textNode && !textNode.textContent?.trim()) {
+        textNode = walker.nextNode();
+      }
+      if (!textNode?.textContent) {
+        throw new Error("Paragraph text missing");
+      }
+      const range = document.createRange();
+      range.setStart(textNode, 0);
+      range.setEnd(textNode, Math.min(18, textNode.textContent.length));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    });
+    const selectedBefore = await page.evaluate(
+      () => window.getSelection()?.toString() ?? "",
+    );
+    expect(selectedBefore.length).toBeGreaterThan(0);
+
+    const scrollCardTo = async (fromViewportTop: number) => {
+      await page.evaluate((top) => {
+        const target = document.querySelectorAll<HTMLElement>(
+          '[data-studio-card="image"]',
+        )[1];
+        if (!target) throw new Error("Second image card missing");
+        let scroller: HTMLElement | null = target.parentElement;
+        while (scroller) {
+          const style = window.getComputedStyle(scroller);
+          if (
+            /(auto|scroll)/.test(style.overflowY) &&
+            scroller.scrollHeight > scroller.clientHeight + 1
+          ) {
+            break;
+          }
+          scroller = scroller.parentElement;
+        }
+        const rect = target.getBoundingClientRect();
+        if (scroller) {
+          const containerRect = scroller.getBoundingClientRect();
+          scroller.scrollTop += rect.top - (containerRect.top + top);
+        } else {
+          window.scrollBy(0, rect.top - top);
+        }
+      }, fromViewportTop);
+      await page.waitForTimeout(150);
+    };
+
+    // Place the card near the viewport bottom so the dialog must flip above.
+    const viewport = page.viewportSize() ?? { width: 1280, height: 720 };
+    await scrollCardTo(viewport.height - 120);
+    await imageB.locator("figure").first().dispatchEvent("pointerenter");
+    await expect
+      .poll(async () => toolbar.getAttribute("data-visible"), { timeout: 5000 })
+      .toBe("true");
+    const metaButton = toolbar.locator(
+      'button[aria-label="Edit alt text and caption"]',
+    );
+    await expect
+      .poll(async () =>
+        page.evaluate(() => window.getSelection()?.toString() ?? ""),
+      )
+      .toBe(selectedBefore);
+    await expect(metaButton).toBeVisible({ timeout: 5000 });
+    await metaButton.click();
+    const dialog = toolbar.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    const altInput = dialog.locator('input[aria-label="Image alt text"]');
+    await expect(altInput).toBeFocused();
+    const triggerId = await metaButton.getAttribute("id");
+    const dialogId = await dialog.getAttribute("id");
+    expect(triggerId).toBeTruthy();
+    expect(dialogId).toBeTruthy();
+    await expect(dialog).toHaveAttribute("aria-labelledby", triggerId!);
+    await expect(metaButton).toHaveAttribute("aria-controls", dialogId!);
+    await expect(metaButton).toHaveAttribute("aria-expanded", "true");
+
+    await page.evaluate(axe.source);
+    const criticalAndSeriousViolations = await toolbar.evaluate(async (element) => {
+      // @ts-expect-error axe is injected into the browser for this audit.
+      const results = await window.axe.run(element, {
+        runOnly: {
+          type: "tag",
+          values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+        },
+      });
+      return results.violations
+        .filter(
+          (violation) =>
+            violation.impact === "critical" || violation.impact === "serious",
+        )
+        .map(({ id, impact, description }) => ({ id, impact, description }));
+    });
+    expect(
+      criticalAndSeriousViolations,
+      "Axe critical/serious findings in the media toolbar and metadata dialog",
+    ).toEqual([]);
+
+    const bottomToolbarBox = await toolbar.boundingBox();
+    const bottomDialogBox = await dialog.boundingBox();
+    expect(bottomToolbarBox).not.toBeNull();
+    expect(bottomDialogBox).not.toBeNull();
+    expect(bottomDialogBox!.y + bottomDialogBox!.height).toBeLessThanOrEqual(
+      bottomToolbarBox!.y + 1,
+    );
+    expect(bottomDialogBox!.y).toBeGreaterThanOrEqual(0);
+    expect(bottomDialogBox!.x).toBeGreaterThanOrEqual(0);
+
+    // Scroll the card near the top; the open dialog must recalculate below.
+    await scrollCardTo(80);
+    await expect
+      .poll(async () => {
+        const toolbarBox = await toolbar.boundingBox();
+        const dialogBox = await dialog.boundingBox();
+        if (!toolbarBox || !dialogBox) return false;
+        return (
+          dialogBox.y >= toolbarBox.y + toolbarBox.height &&
+          dialogBox.y >= 0 &&
+          dialogBox.y + dialogBox.height <= viewport.height &&
+          dialogBox.x >= 0 &&
+          dialogBox.x + dialogBox.width <= viewport.width
+        );
+      }, { timeout: 5000 })
+      .toBe(true);
+    await expect(altInput).toBeFocused();
+
+    await dialog.locator('button:has-text("Done")').focus();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await expect(metaButton).toBeFocused();
+    await expect(metaButton).toHaveAttribute("aria-expanded", "false");
+    await expect
+      .poll(async () =>
+        page.evaluate(() => window.getSelection()?.toString() ?? ""),
+      )
+      .toBe(selectedBefore);
+    await page.waitForTimeout(200);
+    expect(
+      await page.evaluate(() => window.getSelection()?.toString() ?? ""),
+    ).toBe(selectedBefore);
+    await expect(metaButton).toBeFocused();
+
+    // Keyboard activation also preserves selection and restores focus on Escape.
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(altInput).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await expect(metaButton).toBeFocused();
+    await expect
+      .poll(async () =>
+        page.evaluate(() => window.getSelection()?.toString() ?? ""),
+      )
+      .toBe(selectedBefore);
+
+    // Space activates the native metadata button and Escape restores focus.
+    await metaButton.focus();
+    await page.keyboard.press("Space");
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(altInput).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await expect(metaButton).toBeFocused();
+    await expect
+      .poll(async () =>
+        page.evaluate(() => window.getSelection()?.toString() ?? ""),
+      )
+      .toBe(selectedBefore);
+  });
+
+  // ============================================================
+  // TEST O: RTL + NARROW VIEWPORT CLAMPING
+  // ============================================================
+  test("TEST O: RTL anchoring and narrow-viewport clamping keep toolbar and dialog in bounds", async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+
+    await ensureTestMediaAssets();
+    await resetTargetPostWithMedia();
+
+    await loginUser(page);
+    await page.goto(`http://localhost:7777/admin/posts/${TARGET_POST_ID}`);
+    await page.waitForSelector('textarea[aria-label="Post Title"]', {
+      timeout: 15000,
+    });
+
+    const imageA = page.locator('[data-studio-card="image"]').first();
+    await expect(imageA).toBeVisible({ timeout: 15000 });
+    const toolbar = imageA.locator('[data-studio-toolbar="true"]');
+    await imageA.hover();
+
+    // Switch the originating card to RTL and trigger recalculation.
+    await page.evaluate(() => {
+      const figure = document
+        .querySelector('[data-studio-card="image"]')
+        ?.querySelector("figure");
+      if (!figure) throw new Error("Image figure missing");
+      figure.style.direction = "rtl";
+      window.dispatchEvent(new Event("scroll"));
+    });
+    await expect
+      .poll(async () => toolbar.evaluate((el) => el.dir), { timeout: 5000 })
+      .toBe("rtl");
+
+    await expect
+      .poll(async () => {
+        return toolbar.evaluate((el) => {
+          const figure = el.parentElement;
+          if (!figure) return false;
+          const rect = figure.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          const expectedLeft = Math.min(
+            Math.max(8, rect.left + 12),
+            Math.max(8, window.innerWidth - box.width - 8),
+          );
+          return (
+            Math.abs(box.left - expectedLeft) <= 2 &&
+            box.left >= 8 &&
+            box.right <= window.innerWidth - 8 + 1 &&
+            box.top >= 8 &&
+            box.bottom <= window.innerHeight - 8 + 1
+          );
+        });
+      }, { timeout: 5000 })
+      .toBe(true);
+
+    const metaButton = toolbar.locator(
+      'button[aria-label="Edit alt text and caption"]',
+    );
+
+    // 640x360 CSS pixels is the reflow viewport for 200% zoom on a 1280x720
+    // display; the browser's actual zoom control is not available in headless CI.
+    await page.setViewportSize({ width: 640, height: 360 });
+    await imageA.hover();
+    await expect
+      .poll(async () => toolbar.getAttribute("data-visible"), { timeout: 5000 })
+      .toBe("true");
+    await expect
+      .poll(async () => {
+        const box = await toolbar.boundingBox();
+        return Boolean(
+          box &&
+            box.x >= 0 &&
+            box.y >= 0 &&
+            box.x + box.width <= 640 &&
+            box.y + box.height <= 360,
+        );
+      }, { timeout: 5000 })
+      .toBe(true);
+    await metaButton.click();
+    const zoomDialog = toolbar.locator('[role="dialog"]');
+    await expect(zoomDialog).toBeVisible({ timeout: 5000 });
+    await expect
+      .poll(async () => {
+        const box = await zoomDialog.boundingBox();
+        return Boolean(
+          box &&
+            box.x >= 0 &&
+            box.y >= 0 &&
+            box.x + box.width <= 640 &&
+            box.y + box.height <= 360,
+        );
+      }, { timeout: 5000 })
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(zoomDialog).toBeHidden({ timeout: 5000 });
+    await expect(metaButton).toBeFocused();
+
+    // Narrow viewport: clamp controls and dialog inside the viewport.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(async () => {
+        return toolbar.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.left >= 8 - 1 &&
+            box.right <= 390 - 8 + 1 &&
+            box.top >= 8 - 1 &&
+            box.bottom <= 844 - 8 + 1
+          );
+        });
+      }, { timeout: 5000 })
+      .toBe(true);
+
+    await imageA.hover();
+    await expect
+      .poll(async () => toolbar.getAttribute("data-visible"), { timeout: 5000 })
+      .toBe("true");
+    await expect(metaButton).toBeVisible({ timeout: 5000 });
+    await metaButton.click();
+    const dialog = toolbar.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect
+      .poll(async () => {
+        const box = await dialog.boundingBox();
+        if (!box) return false;
+        return (
+          box.x >= 0 &&
+          box.y >= 0 &&
+          box.x + box.width <= 390 &&
+          box.y + box.height <= 844
+        );
+      }, { timeout: 5000 })
+      .toBe(true);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden({ timeout: 5000 });
+    await expect(metaButton).toBeFocused();
   });
 });

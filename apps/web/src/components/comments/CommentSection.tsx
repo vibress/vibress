@@ -451,10 +451,7 @@ export function CommentSection({
                 color: "var(--color-text-secondary, #666)",
               }}
             >
-              Commenting as{" "}
-              <strong style={{ color: "var(--color-text, #111)" }}>
-                {currentMember.name || currentMember.email}
-              </strong>
+              {t("comments.commentingAs", { name: currentMember.name || currentMember.email }, locale)}
             </span>
           </div>
         )}
@@ -525,7 +522,7 @@ export function CommentSection({
                 <textarea
                   value={reportDetails}
                   onChange={(e) => setReportDetails(e.target.value)}
-                  placeholder="Additional details (optional)..."
+                  placeholder={t("comments.reportDetailsPlaceholder", undefined, locale)}
                   rows={2}
                   maxLength={1000}
                 />

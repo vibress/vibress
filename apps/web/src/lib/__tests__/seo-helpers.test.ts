@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   getPublicSiteUrl,
+  hasConfiguredPublicSiteUrl,
+  resolvePublicSiteUrl,
   buildPageMetadata,
   buildPostJsonLd,
   buildPageJsonLd,
@@ -21,6 +23,88 @@ describe("SEO Helpers — Canonical Architecture", () => {
 
   it("resolves public site url from environment without admin origin contamination", () => {
     expect(getPublicSiteUrl()).toBe("https://vibress.example.com");
+  });
+
+  it("uses the valid public origin before request headers when SITE_URL is blank", () => {
+    process.env.SITE_URL = "   ";
+    process.env.NEXT_PUBLIC_SITE_URL = "https://blog.example.com/path";
+    const request = new Request("https://proxy.example.com/robots.txt");
+
+    expect(resolvePublicSiteUrl({ request })).toBe("https://blog.example.com");
+    expect(hasConfiguredPublicSiteUrl()).toBe(true);
+  });
+
+  it("prefers authoritative publication siteUrl and request headers over localhost:7777 fallback", () => {
+    delete process.env.SITE_URL;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+
+    expect(
+      resolvePublicSiteUrl({ siteUrl: "http://localhost:8899/some/path" }),
+    ).toBe("http://localhost:8899");
+
+    const req = new Request("http://127.0.0.1:7778/rss.xml", {
+      headers: {
+        "x-forwarded-host": "localhost:8899",
+        "x-forwarded-proto": "http",
+      },
+    });
+    expect(resolvePublicSiteUrl({ request: req })).toBe("http://localhost:8899");
+
+    const httpsReq = new Request("http://127.0.0.1:7778/robots.txt", {
+      headers: {
+        "x-forwarded-host": "blog.vibress.org",
+        "x-forwarded-proto": "https",
+      },
+    });
+    expect(resolvePublicSiteUrl({ request: httpsReq })).toBe(
+      "https://blog.vibress.org",
+    );
+
+    expect(resolvePublicSiteUrl()).toBe("http://localhost:7777");
+  });
+
+  it("rejects injected host headers and URLs containing credentials", () => {
+    delete process.env.SITE_URL;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+
+    // Credentials / userinfo in siteUrl
+    expect(
+      resolvePublicSiteUrl({ siteUrl: "https://user:pass@evil.example.com" }),
+    ).toBe("http://localhost:7777");
+    expect(
+      resolvePublicSiteUrl({ siteUrl: "https://trusted.com@evil.com" }),
+    ).toBe("http://localhost:7777");
+
+    // Host header with @ userinfo injection
+    const userinfoReq = new Request("http://127.0.0.1:7778/robots.txt", {
+      headers: { "x-forwarded-host": "trusted.com@evil.com" },
+    });
+    expect(resolvePublicSiteUrl({ request: userinfoReq })).toBe(
+      "http://localhost:7777",
+    );
+
+    // Host header with path / query / fragment
+    const pathReq = new Request("http://127.0.0.1:7778/robots.txt", {
+      headers: { "x-forwarded-host": "evil.com/foo?x=1#y" },
+    });
+    expect(resolvePublicSiteUrl({ request: pathReq })).toBe(
+      "http://localhost:7777",
+    );
+
+    // Host header with ASCII control characters (mocked headers object since Fetch Headers rejects CRLF)
+    const ctrlReq = {
+      url: "http://127.0.0.1:7778/robots.txt",
+      headers: {
+        get(name: string) {
+          return name.toLowerCase() === "x-forwarded-host"
+            ? "evil.com\r\nX-Injected: 1"
+            : null;
+        },
+      },
+    } as unknown as Request;
+    expect(resolvePublicSiteUrl({ request: ctrlReq })).toBe(
+      "http://localhost:7777",
+    );
   });
 
   it("builds default canonical url using public site URL and route path", () => {

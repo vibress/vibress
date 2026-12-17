@@ -1,8 +1,11 @@
 import {
   asApplicationId,
+  asInstallationId,
   asTenantId,
+  type InstallationId,
   type VerifiedPrincipal,
 } from "@vibress/platform-kernel";
+import type { ReadyV2AuthorityFence } from "./ready-v2-fence";
 import {
   runAtomicWorkerSqlEffect,
   type AtomicWorkerEffectOutcome,
@@ -55,6 +58,10 @@ export type PlatformActionHandler = (
   input: PlatformActionHandlerInput,
 ) => Promise<void>;
 
+export interface PlatformActionRecoveryFence {
+  assertWritable(): Promise<void>;
+}
+
 export interface PlatformActionExecutorOptions {
   readonly verification: Omit<WorkerVerificationContext, "seenNonces">;
   readonly principals: PlatformActionPrincipalResolver;
@@ -62,6 +69,9 @@ export interface PlatformActionExecutorOptions {
   readonly unitOfWork: TenantUnitOfWorkRunner;
   readonly handlers: Readonly<Record<string, PlatformActionHandler>>;
   readonly policyVersion: string;
+  readonly recoveryFence?: PlatformActionRecoveryFence;
+  readonly installationId?: InstallationId | string;
+  readonly readyV2Fence?: ReadyV2AuthorityFence;
   /**
    * Required. It runs inside the SAME scoped PostgreSQL transaction as the
    * receipt and the effect. It must read the authoritative membership under a
@@ -131,6 +141,9 @@ export async function executePlatformActionJob(
   input: unknown,
   options: PlatformActionExecutorOptions,
 ): Promise<PlatformActionJobOutcome> {
+  if (options.recoveryFence) {
+    await options.recoveryFence.assertWritable();
+  }
   const job = assertJobShape(input);
   const envelope = verifyWorkerEnvelope(
     job.envelope as WorkerEnvelope,
@@ -163,6 +176,24 @@ export async function executePlatformActionJob(
         ? `the authenticated job has no valid tenant scope: ${error.message}`
         : "the authenticated job has no valid tenant scope",
     );
+  }
+
+  if (options.readyV2Fence) {
+    const resolvedInstallationId = options.installationId
+      ? asInstallationId(options.installationId)
+      : undefined;
+    if (!resolvedInstallationId) {
+      throw new PlatformActionJobError(
+        "SCOPE_INVALID",
+        "installationId is required when readyV2Fence is configured",
+      );
+    }
+    await options.readyV2Fence.assertReadyV2({
+      principalId: principal.id,
+      applicationId: asApplicationId(envelope.applicationId),
+      installationId: resolvedInstallationId,
+      tenantId: asTenantId(envelope.tenantId),
+    });
   }
 
   const handler = options.handlers[envelope.jobType];

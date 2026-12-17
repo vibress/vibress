@@ -34,6 +34,7 @@ import {
   publicUnsubscribeRoutes,
 } from "./routes/member-newsletters";
 import { emailWebhookRoutes } from "./routes/email-webhooks";
+import { registerPlatformWebhookRoutes } from "./routes/platform-webhooks";
 import { startWebhookEventBridge } from "./webhook-event-bridge";
 import { startAsyncBridge } from "./async-bridge";
 import {
@@ -50,6 +51,7 @@ import { adminIntegrationRoutes, machineApiRoutes } from "./routes/platform";
 import { adminPluginEventRoutes } from "./routes/plugin-events";
 import { adminNativeDataRoutes } from "./routes/extension-native-data";
 import { closePluginEventQueue } from "./plugins/plugin-event-queue";
+import { closeAsyncBridgeQueues } from "./async-bridge";
 import {
   adminExtensionApiRoutes,
   memberExtensionApiRoutes,
@@ -64,10 +66,23 @@ import {
 import { healthRoutes } from "./routes/health";
 import { setupRoutes, ensureSetupTokenConfigured } from "./routes/setup";
 import { analyticsRoutes } from "./routes/analytics";
-import { analyticsCollectorRoutes } from "./routes/analytics-public";
-import { setupService, settingsService, workspaceService } from "./services";
+import {
+  analyticsCollectorRoutes,
+  closePublicAnalyticsQueue,
+} from "./routes/analytics-public";
+import {
+  setupService,
+  settingsService,
+  workspaceService,
+  createPluginsService,
+  setPluginsService,
+  closeWebhookQueue,
+} from "./services";
 import { mediaStreamRoutes } from "./routes/media-stream";
 import { adminOperationsRoutes } from "./routes/operations";
+import { adminOutboxOperatorRoutes } from "./routes/platform-outbox-operator";
+import { registerPlatformWorkflowRoutes } from "./routes/platform-workflows";
+import { adminOffboardingOperatorRoutes } from "./routes/platform-offboarding-operator";
 import { aiRoutes } from "./routes/ai";
 import { collaborationRoutes } from "./routes/collaboration";
 import websocket from "@fastify/websocket";
@@ -81,14 +96,19 @@ import { whatsNewRoutes } from "./routes/whats-new";
 import { distributionRoutes } from "./routes/distribution";
 import { openApiDocsRoutes } from "./routes/docs";
 import { registerPlatformVisualBuilderRoutes } from "./routes/platform-visual-builder";
+import { registerPlatformCrudRoutes } from "./routes/platform-crud";
 import { requireStaffSession, validateOrigin } from "./middleware/auth";
 import { themeService, pluginsService } from "./services";
 import { getConfig } from "@vibress/config";
 import { verifyTrustedPluginRelease, verifyOperatorReleaseAdmission } from "./plugins/operator-release-preflight";
+import { resolveUnifiedModuleDeployment } from "@vibress/plugins";
 import {
   SITE_AUTH_COOKIE_NAME,
+  RecoveryFenceError,
+  createRecoveryFenceFromEnv,
   hasPermission,
   signSiteAuthToken,
+  type RecoveryFenceChecker,
 } from "@vibress/security";
 import { evaluatePublicSiteAccess } from "./middleware/public-site-privacy";
 import {
@@ -126,8 +146,15 @@ function isPublicContentPrivacyExempt(url: string): boolean {
   );
 }
 
-export const buildApp = () => {
+const MUTATING_HTTP_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export interface BuildAppOptions {
+  readonly recoveryFence?: RecoveryFenceChecker;
+}
+
+export const buildApp = (options: BuildAppOptions = {}) => {
   const config = getConfig();
+  const recoveryFence = options.recoveryFence ?? createRecoveryFenceFromEnv();
 
   if (config.isProduction && config.trustProxy === true) {
     appLogger.warn(
@@ -147,6 +174,7 @@ export const buildApp = () => {
       return (req.headers["x-request-id"] as string) || crypto.randomUUID();
     },
   });
+  const privateSiteCookieRequests = new WeakSet<object>();
 
   fastify.register(cookie);
 
@@ -227,6 +255,10 @@ export const buildApp = () => {
       return;
     }
 
+    if (request.cookies?.[SITE_AUTH_COOKIE_NAME]) {
+      privateSiteCookieRequests.add(request);
+    }
+
     const host = request.hostname || (request.headers["host"] as string | undefined) || null;
     const isDevFallbackAllowed =
       !getConfig().isProduction && request.headers["x-dev-fallback"] !== "false";
@@ -274,6 +306,7 @@ export const buildApp = () => {
       (id) => settingsService.getPublicSettings(id),
     );
     if (privacy === "unavailable") {
+      reply.header("Cache-Control", "private, no-store");
       return reply.status(503).send({
         errors: [{
           code: "PRIVACY_STATE_UNAVAILABLE",
@@ -283,6 +316,7 @@ export const buildApp = () => {
       });
     }
     if (privacy === "denied") {
+      reply.header("Cache-Control", "private, no-store");
       return reply.status(403).send({
         errors: [{
           code: "PRIVATE_SITE_AUTH_REQUIRED",
@@ -291,6 +325,33 @@ export const buildApp = () => {
         }],
       });
     }
+  });
+
+  const NO_STORE_API_PREFIXES = [
+    "/api/admin/",
+    "/api/members/",
+    "/api/machine/",
+    "/api/platform/",
+    "/api/setup/",
+    "/api/operations/",
+  ];
+
+  // Sensitive prefixes and private-site responses are never cacheable, even
+  // if a route sets a weaker Cache-Control directive.
+  fastify.addHook("onSend", async (request, reply, payload) => {
+    const pathname = request.url.split("?")[0] || "/";
+    const passwordVerification =
+      request.method === "POST" &&
+      normalizePublicContentRoutePath(request.url) === "/verify-site-password";
+    if (
+      (NO_STORE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+        privateSiteCookieRequests.has(request) ||
+        passwordVerification) &&
+      !reply.raw.headersSent
+    ) {
+      reply.header("Cache-Control", "private, no-store");
+    }
+    return payload;
   });
 
   fastify.addHook("onSend", async (request, reply, payload) => {
@@ -364,7 +425,28 @@ export const buildApp = () => {
     });
   });
 
-  fastify.register(healthRoutes);
+  fastify.addHook("preHandler", async (request, reply) => {
+    if (!MUTATING_HTTP_METHODS.has(request.method)) {
+      return;
+    }
+    try {
+      await recoveryFence.assertWritable();
+    } catch (err) {
+      const code =
+        err instanceof RecoveryFenceError
+          ? err.code
+          : "RECOVERY_AUTHORITY_UNAVAILABLE";
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Recovery fence blocked state-changing request";
+      return reply.status(503).send({
+        errors: [{ code, message, requestId: request.id }],
+      });
+    }
+  });
+
+  fastify.register(healthRoutes, { recoveryFence });
   fastify.register(setupRoutes, { prefix: "/api/setup/v1" });
   fastify.register(analyticsRoutes, { prefix: "/api/admin/v1" });
   fastify.register(analyticsCollectorRoutes, {
@@ -397,6 +479,12 @@ export const buildApp = () => {
   fastify.register(adminAnalyticsRoutes, { prefix: "/api/admin/v1" });
   fastify.register(adminSearchRoutes, { prefix: "/api/admin/v1" });
   fastify.register(adminOperationsRoutes, { prefix: "/api/admin/v1" });
+  fastify.register(adminOutboxOperatorRoutes, { prefix: "/api/admin/v1" });
+  registerPlatformWorkflowRoutes(fastify, {
+    pool: getDbPool(),
+    prefix: "/api/admin/v1",
+  });
+  fastify.register(adminOffboardingOperatorRoutes, { prefix: "/api/admin/v1" });
   fastify.register(aiRoutes, { prefix: "/api/admin/v1" });
   fastify.register(collaborationRoutes, { prefix: "/api/admin/v1" });
   fastify.register(collaborationWsRoutes, { prefix: "/api/admin/v1" });
@@ -428,12 +516,41 @@ export const buildApp = () => {
   // Register Billing Webhooks (signature-authenticated, NOT cookie auth)
   fastify.register(billingWebhookRoutes, { prefix: "/api/webhooks/v1" });
   fastify.register(emailWebhookRoutes, { prefix: "/api/webhooks/v1/email" });
+  registerPlatformWebhookRoutes(fastify, {
+    pool: getDbPool(),
+    // Fail-closed: secrets MUST be explicitly bound to (installationId:applicationId:tenantId).
+    // Never accept a single global secret for arbitrary caller-supplied route IDs.
+    resolveSecret: async (installationId, applicationId, tenantId) => {
+      const raw = process.env.VIBRESS_PLATFORM_WEBHOOK_SECRETS_JSON?.trim();
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const scopedKey = `${installationId}:${applicationId}:${tenantId}`;
+        const candidate = parsed[scopedKey];
+        return typeof candidate === "string" && candidate.trim().length > 0
+          ? candidate.trim()
+          : null;
+      } catch {
+        return null;
+      }
+    },
+  });
 
   // Public Distribution & Feeds (/llms.txt, /.well-known/webfinger, /activitypub/actor, /rss.xml, /feed.json)
   fastify.register(distributionRoutes);
 
   // Developer Platform OpenAPI 3.1 Documentation & Swagger UI
   fastify.register(openApiDocsRoutes);
+
+  // M04 Batch 03 Generated CRUD Runtime: always mounted fail-closed DISABLED (503) per DEC-11.
+  registerPlatformCrudRoutes(fastify, {
+    pool: getDbPool(),
+    runtimeActivation: "DISABLED",
+    operations: [],
+    allowedOrigins: config.cors.staffAllowedOrigins,
+    validateOrigin,
+    resolveScope: async () => null,
+  });
 
   // Visual Builder API (authorized runtime configuration only)
   if (process.env.VIBRESS_ENABLE_VISUAL_BUILDER === "true") {
@@ -462,6 +579,9 @@ export const buildApp = () => {
 
   fastify.addHook("onClose", async () => {
     await closePluginEventQueue();
+    await closePublicAnalyticsQueue();
+    await closeAsyncBridgeQueues();
+    await closeWebhookQueue();
     await pluginsService.shutdown();
   });
 
@@ -469,7 +589,7 @@ export const buildApp = () => {
 };
 
 const start = async () => {
-  const app = buildApp();
+  let app: ReturnType<typeof buildApp> | undefined;
   try {
     const port = getConfig().ports.api;
 
@@ -498,10 +618,15 @@ const start = async () => {
       appLogger.info("External plugin release preflight passed", { approvedReleases: verified.length });
     }
 
-    // Initialize clients eagerly on startup
+    // Resolve the signed-v2 deployment through the read-only verifier before
+    // composing routes or admitting any external module.
     getDbPool();
     await assertDatabaseSchemaReady();
+    const deployment = await resolveUnifiedModuleDeployment();
+    if (deployment) setPluginsService(createPluginsService(deployment));
     getRedisClient();
+    const runningApp = buildApp();
+    app = runningApp;
 
     // Bridge domain events to outbound webhooks
     startWebhookEventBridge();
@@ -545,7 +670,7 @@ const start = async () => {
       appLogger.error("Failed to seed active theme", {}, err as Error);
     }
 
-    await app.listen({ port, host: "0.0.0.0" });
+    await runningApp.listen({ port, host: "0.0.0.0" });
     appLogger.info(`API listening on port ${port}`);
 
     // Graceful shutdown
@@ -553,7 +678,7 @@ const start = async () => {
       appLogger.info(`Received ${signal}. Shutting down gracefully...`);
       try {
         observabilityMonitors.stop();
-        await app.close();
+        await runningApp.close();
         await closeDbPool();
         await closeRedisClient();
         const { tracingHandle } = await import("./tracing-init");
@@ -569,6 +694,7 @@ const start = async () => {
     process.on("SIGTERM", () => shutdown("SIGTERM"));
     process.on("SIGINT", () => shutdown("SIGINT"));
   } catch (err) {
+    if (app) await app.close().catch(() => undefined);
     console.error(err);
     process.exit(1);
   }

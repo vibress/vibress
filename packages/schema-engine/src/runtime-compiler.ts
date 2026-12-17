@@ -232,6 +232,107 @@ export interface M04TransportAdapter {
   execute(op: CrudOperationDescriptor, input: unknown): Promise<unknown>;
 }
 
+export interface M04FetchTransportOptions {
+  readonly baseUrl: string;
+  readonly pathPrefix?: "/api/platform/v1" | "/generated/v1";
+  readonly headers?:
+    | Readonly<Record<string, string>>
+    | (() => Promise<Readonly<Record<string, string>>> | Readonly<Record<string, string>>);
+  readonly fetchFn?: typeof fetch;
+}
+
+const HTTP_ERROR_CODES: Readonly<Record<number, M04RuntimeError["code"]>> = {
+  400: "INVALID_IDENTIFIER",
+  401: "FORBIDDEN",
+  403: "FORBIDDEN",
+  404: "INVALID_IDENTIFIER",
+  409: "IDEMPOTENCY_REQUIRED",
+  429: "COST_EXCEEDED",
+  503: "RUNTIME_DISABLED",
+};
+
+/**
+ * Real HTTP transport adapter for `createTypedApplicationClient` using standard `fetch`.
+ * Maps `/generated/v1/:resourceId...` or `/api/platform/v1/:resourceId...` routes,
+ * forwards `X-Resource-Version` and `Idempotency-Key`, and fails closed on non-2xx responses.
+ */
+export function createFetchTransportAdapter(
+  options: M04FetchTransportOptions,
+): M04TransportAdapter {
+  const base = options.baseUrl.replace(/\/+$/, "");
+  const prefix = options.pathPrefix ?? "/api/platform/v1";
+  const doFetch = options.fetchFn ?? fetch;
+
+  return {
+    async execute(op: CrudOperationDescriptor, input: unknown): Promise<unknown> {
+      const payload =
+        input && typeof input === "object" && !Array.isArray(input)
+          ? (input as Record<string, unknown>)
+          : {};
+      let path = op.path.replace(/^\/generated\/v1/, prefix);
+      if (typeof payload.id === "string") {
+        path = path.replace("{id}", encodeURIComponent(payload.id));
+      }
+      if (op.action === "list") {
+        const params = new URLSearchParams();
+        if (payload.limit !== undefined) params.set("limit", String(payload.limit));
+        if (typeof payload.cursor === "string") params.set("cursor", payload.cursor);
+        const qs = params.toString();
+        if (qs) path += `?${qs}`;
+      }
+
+      const extraHeaders =
+        typeof options.headers === "function"
+          ? await options.headers()
+          : (options.headers ?? {});
+      const headers: Record<string, string> = {
+        ...extraHeaders,
+      };
+      if (payload.version !== undefined) {
+        headers["x-resource-version"] = String(payload.version);
+      }
+      if (typeof payload.idempotencyKey === "string") {
+        headers["idempotency-key"] = payload.idempotencyKey;
+      }
+
+      let bodyStr: string | undefined;
+      if (op.method === "post" || op.method === "patch") {
+        headers["content-type"] = "application/json";
+        if (op.action === "create") {
+          bodyStr = JSON.stringify(payload.data ?? payload);
+        } else if (op.action === "update") {
+          bodyStr = JSON.stringify({
+            ...(payload.version !== undefined ? { version: payload.version } : {}),
+            data: payload.data ?? {},
+          });
+        } else {
+          bodyStr = JSON.stringify({
+            ...(payload.version !== undefined ? { version: payload.version } : {}),
+            data: payload.data ?? {},
+          });
+        }
+      }
+
+      const response = await doFetch(`${base}${path}`, {
+        method: op.method.toUpperCase(),
+        headers,
+        ...(bodyStr !== undefined ? { body: bodyStr } : {}),
+      });
+      const text = await response.text();
+      const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+      if (!response.ok) {
+        const mapped = HTTP_ERROR_CODES[response.status] ?? "FORBIDDEN";
+        const msg =
+          typeof parsed.message === "string"
+            ? parsed.message
+            : `HTTP ${response.status}`;
+        throw new M04RuntimeError(mapped, msg);
+      }
+      return parsed;
+    },
+  };
+}
+
 export function createTypedApplicationClient(options: {
   readonly runtimeActivation?: M04RuntimeActivation;
   readonly transport: M04TransportAdapter;
@@ -247,6 +348,18 @@ export function createTypedApplicationClient(options: {
           "RUNTIME_DISABLED",
           `M04 Batch 03 Runtime is ${activation}; authorization is required`,
         );
+      }
+      if (op.idempotencyRequired) {
+        const rec =
+          input && typeof input === "object"
+            ? (input as Record<string, unknown>)
+            : null;
+        if (!rec || typeof rec.idempotencyKey !== "string" || !rec.idempotencyKey.trim()) {
+          throw new M04RuntimeError(
+            "IDEMPOTENCY_REQUIRED",
+            `operation ${op.operationId} requires idempotencyKey`,
+          );
+        }
       }
       return options.transport.execute(op, input);
     },
