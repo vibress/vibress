@@ -10,16 +10,23 @@ describe("StudioMediaFloatingToolbar portal", () => {
   let root: Root | undefined;
   let host: HTMLDivElement | undefined;
 
-  async function mountToolbar(direction: "ltr" | "rtl" = "ltr") {
+  async function mountToolbar(
+    direction: "ltr" | "rtl" = "ltr",
+    withPrecedingImage = false,
+  ) {
     host = document.createElement("div");
     host.setAttribute("contenteditable", "true");
     host.setAttribute("role", "textbox");
     host.dir = direction;
     const selectionSource = document.createElement("p");
     selectionSource.textContent = "Selected media caption";
+    const precedingImage = withPrecedingImage
+      ? document.createElement("img")
+      : null;
     const figure = document.createElement("figure");
     figure.style.direction = direction;
     host.appendChild(selectionSource);
+    if (precedingImage) host.appendChild(precedingImage);
     host.appendChild(figure);
     document.body.appendChild(host);
     root = createRoot(figure);
@@ -60,6 +67,7 @@ describe("StudioMediaFloatingToolbar portal", () => {
       selectionSource,
       toolbar: toolbar as HTMLDivElement,
       onChange,
+      precedingImage,
       setBounds: (value: Partial<typeof bounds>) => {
         bounds = { ...bounds, ...value };
       },
@@ -181,6 +189,21 @@ describe("StudioMediaFloatingToolbar portal", () => {
     setBounds({ top: 96, y: 96, bottom: 216 });
     await act(async () => {
       window.dispatchEvent(new Event("scroll"));
+    });
+
+    expect(toolbar.style.top).toBe("108px");
+  });
+
+  it("repositions when preceding media loads without a scroll or DOM mutation", async () => {
+    const { toolbar, setBounds, precedingImage } = await mountToolbar(
+      "ltr",
+      true,
+    );
+    expect(precedingImage).not.toBeNull();
+
+    setBounds({ top: 96, y: 96, bottom: 216 });
+    await act(async () => {
+      precedingImage?.dispatchEvent(new Event("load"));
     });
 
     expect(toolbar.style.top).toBe("108px");

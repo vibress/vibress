@@ -1515,7 +1515,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     // 640x360 CSS pixels is the reflow viewport for 200% zoom on a 1280x720
     // display; the browser's actual zoom control is not available in headless CI.
     await page.setViewportSize({ width: 640, height: 360 });
-    await imageA.locator("figure").first().dispatchEvent("pointerenter");
+    await imageA.hover();
     await expect
       .poll(async () => toolbar.getAttribute("data-visible"), { timeout: 5000 })
       .toBe("true");
@@ -1566,7 +1566,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
       }, { timeout: 5000 })
       .toBe(true);
 
-    await imageA.locator("figure").first().dispatchEvent("pointerenter");
+    await imageA.hover();
     await expect
       .poll(async () => toolbar.getAttribute("data-visible"), { timeout: 5000 })
       .toBe("true");

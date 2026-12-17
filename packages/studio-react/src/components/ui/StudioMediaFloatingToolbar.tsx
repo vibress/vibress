@@ -265,12 +265,25 @@ export const StudioMediaFloatingToolbar: React.FC<
         subtree: true,
         characterData: true,
       });
+      // Resource events do not bubble; capture them before media shifts the card.
+      editorRoot.addEventListener("load", updatePortalPosition, true);
+      editorRoot.addEventListener(
+        "loadedmetadata",
+        updatePortalPosition,
+        true,
+      );
     }
     return () => {
       window.removeEventListener("scroll", updatePortalPosition, true);
       window.removeEventListener("resize", updatePortalPosition);
       resizeObserver?.disconnect();
       mutationObserver.disconnect();
+      editorRoot?.removeEventListener("load", updatePortalPosition, true);
+      editorRoot?.removeEventListener(
+        "loadedmetadata",
+        updatePortalPosition,
+        true,
+      );
     };
   }, [portal, portalAnchor, updatePortalPosition]);
 
