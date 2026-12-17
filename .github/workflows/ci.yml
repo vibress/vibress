@@ -187,7 +187,7 @@ jobs:
       - name: Checkout pinned LMS repository
         uses: actions/checkout@v7.0.1
         with:
-          repository: AbdullahZaher/vibress-lms
+          repository: vibress/lms
           ref: ${{ steps.lms_pin.outputs.value }}
           path: .lms-source
 
@@ -354,7 +354,7 @@ jobs:
       - name: Checkout pinned LMS repository
         uses: actions/checkout@v7.0.1
         with:
-          repository: AbdullahZaher/vibress-lms
+          repository: vibress/lms
           ref: ${{ env.PINNED_LMS_COMMIT }}
           path: .lms-source
 
@@ -1002,7 +1002,7 @@ jobs:
       - name: Checkout pinned LMS candidate for Native Admin UI acceptance
         uses: actions/checkout@v7.0.1
         with:
-          repository: AbdullahZaher/vibress-lms
+          repository: vibress/lms
           ref: ${{ env.PINNED_LMS_COMMIT }}
           path: .lms-source
 
