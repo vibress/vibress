@@ -45,9 +45,11 @@ describe("EXT-404 detached operator Ed25519 lockfile attestation", () => {
   it("reports verified signature metadata from the exact authenticated lockfile", async () => {
     const f = await fixture();
     await expect(readTrustedPluginLockfileWithVerification(f.lockfile, {}))
-      .resolves.toEqual({ lockfile: { schemaVersion: 1, plugins: [] }, signatureVerified: false });
+      .resolves.toEqual({ lockfile: { schemaVersion: 1, plugins: [] },
+        lockfileSha256: createHash("sha256").update(f.payload).digest("hex"), signatureVerified: false });
     await expect(readTrustedPluginLockfileWithVerification(f.lockfile, f.options))
       .resolves.toEqual({ lockfile: { schemaVersion: 1, plugins: [] },
+        lockfileSha256: createHash("sha256").update(f.payload).digest("hex"),
         signatureVerified: true, publicKeySha256: f.keyFingerprint });
     await writeFile(f.lockfile, f.payload + " ");
     await expect(readTrustedPluginLockfileWithVerification(f.lockfile, f.options))

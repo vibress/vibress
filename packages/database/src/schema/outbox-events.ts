@@ -28,6 +28,10 @@ export const outboxEvents = pgTable(
     lastError: text("last_error"),
     availableAfter: timestamp("available_after", { withTimezone: true }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    leaseOwner: text("lease_owner"),
+    fenceEpoch: integer("fence_epoch"),
+    quarantinedAt: timestamp("quarantined_at", { withTimezone: true }),
+    poisonReason: text("poison_reason"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

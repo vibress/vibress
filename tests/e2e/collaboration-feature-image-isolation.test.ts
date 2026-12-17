@@ -277,6 +277,77 @@ test.describe("Post Feature Image & Body Collaboration Isolation Suite", () => {
     await context.close();
   });
 
+  test("a delayed authoritative room sync never exposes a speculative editable draft", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    let allowSync: () => void = () => {};
+    const released = new Promise<void>((resolve) => { allowSync = resolve; });
+    let receivedSync: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => { receivedSync = resolve; });
+    let allowConfirmation: () => void = () => {};
+    const confirmationReleased = new Promise<void>((resolve) => { allowConfirmation = resolve; });
+    let receivedConfirmation: () => void = () => {};
+    const confirmationWaiting = new Promise<void>((resolve) => { receivedConfirmation = resolve; });
+    await page.routeWebSocket("**/collaboration/ws?**", (client) => {
+      const server = client.connectToServer();
+      server.onMessage((frame) => {
+        const type = typeof frame === "string" && frame.startsWith("{") ? JSON.parse(frame).type : null;
+        if (type === "sync-done") {
+          receivedSync();
+          void released.then(() => client.send(frame));
+        } else if (type === "sync-confirmed") {
+          receivedConfirmation();
+          void confirmationReleased.then(() => client.send(frame));
+        } else {
+          client.send(frame);
+        }
+      });
+    });
+    try {
+      await loginUser(page);
+      await page.goto(`http://localhost:7777/admin/posts/${TARGET_POST_ID}`);
+      await waiting;
+      const editor = page.locator(".vibress-studio-content");
+      await expect(editor).toBeVisible();
+      // Exceed the old 2.5 s optimistic-ready timer without ever
+      // acknowledging room state. Browser input must still be disabled.
+      await page.waitForTimeout(2800);
+      await expect(editor).not.toBeEditable();
+      allowSync();
+      await confirmationWaiting;
+      await expect(editor).not.toBeEditable();
+      allowConfirmation();
+      await expect(editor).toBeEditable();
+      const blocks = editor.locator(":scope > *");
+      const readBody = () => blocks.evaluateAll((nodes) => nodes.map((node) => ({
+        tag: node.tagName,
+        text: node.textContent ?? "",
+      })));
+      await expect(blocks).toHaveCount(51);
+      const bodyBefore = await readBody();
+      const marker = `INITIAL_SYNC_PRESERVES_TEXT_${Date.now()}`;
+      await editor.locator("p").first().click();
+      await page.keyboard.press("Home");
+      await page.keyboard.insertText(` ${marker} `);
+      await expect(editor).toContainText(marker);
+      expect((await editor.textContent() || "").trim().split(/\s+/).length).toBeGreaterThan(2000);
+      await expect.poll(async () => {
+        const [saved] = await getDb().select({ content: posts.content }).from(posts)
+          .where(eq(posts.id, TARGET_POST_ID)).limit(1);
+        return JSON.stringify(saved?.content)?.includes(marker);
+      }).toBe(true);
+      await page.reload();
+      await expect(editor).toBeEditable();
+      await expect(editor).toContainText(marker);
+      const reloadedBody = await readBody();
+      expect(reloadedBody.map((block) => ({ ...block, text: block.text.replace(` ${marker} `, "") }))).toEqual(bodyBefore);
+    } finally {
+      allowSync();
+      allowConfirmation();
+      await context.close();
+    }
+  });
+
   // ============================================================
   // TEST B: User A edits body while User B changes Feature Image
   // ============================================================
@@ -317,10 +388,12 @@ test.describe("Post Feature Image & Body Collaboration Isolation Suite", () => {
 
     const markerText = `CONCURRENT_BODY_EDIT_USER_A_${Date.now()}`;
 
-    // User A types an edit in the body
-    await editorAreaA.click();
-    await pageA.keyboard.press("Control+Home");
-    await pageA.keyboard.type(`${markerText} `);
+    // Apply one body edit in a stable text block. Per-character typing at the
+    // root can split this marker across selections as collaboration hydrates.
+    await pageA.bringToFront();
+    await editorAreaA.locator("p").first().click();
+    await pageA.keyboard.insertText(` ${markerText} `);
+    await expect(editorAreaA).toContainText(markerText);
 
     // User B mutates Feature Image concurrently via API
     const patchRes = await pageB.request.patch(

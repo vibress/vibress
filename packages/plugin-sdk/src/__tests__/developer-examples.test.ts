@@ -4,7 +4,7 @@ import path from "node:path";
 import { validateManifest, SDK_VERSION } from "../index";
 
 describe("Phase 16: Developer Platform Usability & Contract Verification", () => {
-  const examplesDir = path.resolve(__dirname, "../../../../docs/developer/examples");
+  const examplesDir = path.resolve(__dirname, "../../../../tests/fixtures/developer-examples");
 
   it("1. Starter theme manifest is valid and adheres to Theme SDK specification", () => {
     const themeJsonPath = path.join(examplesDir, "starter-theme/theme.json");

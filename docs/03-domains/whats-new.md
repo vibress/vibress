@@ -17,7 +17,7 @@ The canonical feed is located at:
 Public raw URL:
 
 ```text
-https://raw.githubusercontent.com/AbdullahZaher/vibress/main/.github/whats-new.json
+https://raw.githubusercontent.com/vibress/vibress/main/.github/whats-new.json
 ```
 
 ---

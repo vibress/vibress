@@ -11,6 +11,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 import { useAdminLocale } from "../lib/admin-locale";
+import { VibressBrandMark } from "./common/VibressBrandMark";
 
 interface LoginPageProps {
   loginFn: (email: string, password?: string) => Promise<void>;
@@ -46,12 +47,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-background p-4 border-b border-border">
+    <main id="admin-main" className="min-h-screen w-full flex items-center justify-center bg-background p-4 border-b border-border">
       <div className="w-full max-w-md space-y-6">
         {/* Minimal Logo Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center justify-center h-12 w-12 rounded-xl border border-border bg-card text-foreground shadow-xs mb-2">
-            <Lock className="h-5 w-5" />
+            <VibressBrandMark className="size-9" />
           </div>
           <h1 className="text-2xl font-black tracking-tight text-foreground">
             {tr("Vibress Admin")}
@@ -130,7 +131,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </span>
                 ) : (
                   <>
-                    {tr("Continue")} <ArrowRight className="h-3.5 w-3.5" />
+                    {tr("Continue")} <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
                   </>
                 )}
               </Button>
@@ -143,6 +144,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </CardFooter>
         </Card>
       </div>
-    </div>
+    </main>
   );
 };

@@ -1,6 +1,6 @@
 import React from "react";
 import { Search, Sun, Moon, X } from "lucide-react";
-import vibressLogo from "../../../assets/images/vibress-logo.png";
+import { VibressBrandMark } from "../../common/VibressBrandMark";
 import { useAdminLocale } from "../../../lib/admin-locale";
 
 interface AppSidebarHeaderProps {
@@ -33,7 +33,7 @@ export const AppSidebarHeader: React.FC<AppSidebarHeaderProps> = ({
           }}
           title="Vibress Admin"
         >
-          <img src={vibressLogo} alt="" className="h-6 w-auto object-contain" />
+          <VibressBrandMark className="size-6" />
           <span className="font-bold text-lg tracking-tight text-foreground truncate">
             Vibress
           </span>

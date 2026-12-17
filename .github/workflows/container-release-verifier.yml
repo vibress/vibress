@@ -1,0 +1,64 @@
+name: Container release verifier tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/verify-container-release.py
+      - scripts/test-verify-container-release.py
+      - scripts/preflight-container-release.py
+      - scripts/test-preflight-container-release.py
+      - scripts/check-container-release-admission.py
+      - scripts/test-check-container-release-admission.py
+      - scripts/verify-detached-release-authority.mjs
+      - scripts/test-verify-detached-release-authority.mjs
+      - scripts/rehearse-detached-release-evaluation.mjs
+      - scripts/test-rehearse-detached-release-evaluation.mjs
+      - scripts/verify-release-trust-snapshot.mjs
+      - scripts/test-verify-release-trust-snapshot.mjs
+      - scripts/release-trust-checkpoint.mjs
+      - scripts/test-release-trust-checkpoint.mjs
+      - scripts/evaluate-release-gates.mjs
+      - .github/workflows/container-release.yml
+      - .github/workflows/container-release-verifier.yml
+  push:
+    branches: [main]
+    paths:
+      - scripts/verify-container-release.py
+      - scripts/test-verify-container-release.py
+      - scripts/preflight-container-release.py
+      - scripts/test-preflight-container-release.py
+      - scripts/check-container-release-admission.py
+      - scripts/test-check-container-release-admission.py
+      - scripts/verify-detached-release-authority.mjs
+      - scripts/test-verify-detached-release-authority.mjs
+      - scripts/rehearse-detached-release-evaluation.mjs
+      - scripts/test-rehearse-detached-release-evaluation.mjs
+      - scripts/verify-release-trust-snapshot.mjs
+      - scripts/test-verify-release-trust-snapshot.mjs
+      - scripts/release-trust-checkpoint.mjs
+      - scripts/test-release-trust-checkpoint.mjs
+      - scripts/evaluate-release-gates.mjs
+      - .github/workflows/container-release.yml
+      - .github/workflows/container-release-verifier.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verifier-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7, observed in Core CI
+        with:
+          node-version: '24.22.3'
+      - name: Test proposed verification contract without registry credentials
+        run: |
+          python3 -B scripts/test-verify-container-release.py
+          python3 -B scripts/test-preflight-container-release.py
+          python3 -B scripts/test-check-container-release-admission.py
+          node --test scripts/test-verify-detached-release-authority.mjs scripts/test-rehearse-detached-release-evaluation.mjs scripts/test-verify-release-trust-snapshot.mjs scripts/test-release-trust-checkpoint.mjs

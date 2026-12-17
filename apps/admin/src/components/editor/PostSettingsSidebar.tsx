@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -51,6 +51,8 @@ interface PostSettingsSidebarProps {
   scheduledAtStr: string;
   setScheduledAtStr: (val: string) => void;
   handleSchedule: () => void;
+  scheduling?: boolean | undefined;
+  scheduleError?: string | null | undefined;
   canPublish: boolean;
   postId?: string | undefined;
   revisions: Revision[];
@@ -87,6 +89,8 @@ export const PostSettingsSidebar: React.FC<PostSettingsSidebarProps> = ({
   scheduledAtStr,
   setScheduledAtStr,
   handleSchedule,
+  scheduling = false,
+  scheduleError = null,
   canPublish,
   postId,
   revisions,
@@ -101,6 +105,16 @@ export const PostSettingsSidebar: React.FC<PostSettingsSidebarProps> = ({
 }) => {
   const { tr } = useAdminLocale();
   const [generatingSeo, setGeneratingSeo] = useState(false);
+
+  // Dismiss on Escape, matching the other admin overlays (MediaPicker, dialogs).
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   const handleGenerateSeoWithAi = async () => {
     if (!postTitle && !slug) return;
@@ -359,10 +373,18 @@ export const PostSettingsSidebar: React.FC<PostSettingsSidebarProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={handleSchedule}
+                  disabled={!scheduledAtStr || scheduling}
+                  loading={scheduling}
+                  loadingLabel={tr("Scheduling...")}
                   className="text-sm w-full"
                 >
                   {tr("Schedule")}
                 </Button>
+                {scheduleError && (
+                  <p role="alert" className="text-xs text-destructive font-medium">
+                    {scheduleError}
+                  </p>
+                )}
               </div>
             </div>
           )}

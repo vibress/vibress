@@ -134,6 +134,8 @@ export function FileCardEditor({ nodeKey, cardData }: Props) {
       }}
     >
       <StudioMediaFloatingToolbar
+        portal
+        groupLabel="File controls"
         onChange={requestMedia ? handleChangeFromLibrary : undefined}
         changeLabel="Change"
         changeTitle="Change file from library"

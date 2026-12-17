@@ -64,9 +64,13 @@ describe("deterministic repository inventory (M00-E01)", () => {
   });
 
   it("contains no machine-specific paths or invented progress metrics", () => {
+    // Match a path component boundary. A repo rooted at /work must not
+    // interpret a portable packages/domains/workspaces entry as a leak.
+    const root = JSON.stringify(repoRoot).slice(1, -1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const absoluteRepoPath = new RegExp(`(?:^|["\\s=:(])${root}(?=/|["\\s)]|$)`);
     const text = JSON.stringify(generated);
-    expect(text).not.toContain(repoRoot);
+    expect(text).not.toMatch(absoluteRepoPath);
     expect(text).not.toMatch(/percent|burndown/i);
-    expect(fs.readFileSync(`${repoRoot}/${INVENTORY_RELATIVE_PATH}`, "utf8")).not.toContain(repoRoot);
+    expect(fs.readFileSync(`${repoRoot}/${INVENTORY_RELATIVE_PATH}`, "utf8")).not.toMatch(absoluteRepoPath);
   });
 });

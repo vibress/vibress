@@ -2,10 +2,10 @@
 set -Eeuo pipefail
 
 # ==============================================================================
-# Vibress Genuine v1.1.0 -> v1.2.0 Upgrade Compatibility & Data Integrity Drill
+# Vibress Genuine v1.1.0 -> v0.2.0 Upgrade Compatibility & Data Integrity Drill
 # ==============================================================================
 # Certifies:
-# Phase 1: Provision authentic, immutable v1.1.0 release schema from git tag v1.1.0
+# Phase 1: Provision authentic, immutable historical v1.1.0 release schema
 #          (verifying commit identity 002334fc81299ee3588c23d731a79687342a7413,
 #          running exactly migrations 0000 to 0026 into an isolated PostgreSQL cluster).
 # Phase 2: Seed realistic customer fixtures across all core domains matching v1.1.0:
@@ -20,10 +20,10 @@ set -Eeuo pipefail
 # Phase 3: Capture baseline integrity (entity counts, Arabic strings, file SHA-256).
 # Phase 4: Execute genuine production upgrade deployment using deploy-production.sh:
 #          - Enforcing mandatory full-site pre-upgrade backup (DB + storage volume)
-#          - Applying Drizzle migrations 0027 through 0036
-#          - Rolling out updated v1.2.0 application containers
+#          - Applying Drizzle migrations 0027 through current
+#          - Rolling out updated v0.2.0 application containers
 # Phase 5: Assert backward compatibility & zero data loss:
-#          - Migrations 0027..0036 verified in drizzle.__drizzle_migrations (37 total)
+#          - Migrations 0027+ verified in drizzle.__drizzle_migrations
 #          - New schema columns verified (comments.publication_id, theme_configurations.publication_id,
 #            settings.publication_id, posts.feature_image_alt)
 #          - Entity counts, Studio JSON, Revisions, Arabic content preserved byte-for-byte
@@ -43,8 +43,8 @@ DRILL_PORT="8789"
 DRILL_DB="vibress_v110_upgrade"
 DRILL_PG_PORT="55432"
 BACKUP_DIR="./backups"
-V110_TAG="v1.1.0"
-EXPECTED_V110_COMMIT="002334fc81299ee3588c23d731a79687342a7413"
+V110_COMMIT="002334fc81299ee3588c23d731a79687342a7413"
+EXPECTED_V110_MIGRATIONS_TREE="ba416d6903714498880233ea1a5c56413f1887f7"
 
 V110_MIGRATIONS_DIR="$(mktemp -d /tmp/vibress-v110-mig.XXXXXX)"
 COMPOSE_CMD=(docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
@@ -61,7 +61,7 @@ cleanup() {
 trap cleanup EXIT ERR INT TERM
 
 echo "================================================================================"
-echo " VIBRESS GENUINE v1.1.0 -> v1.2.0 UPGRADE COMPATIBILITY DRILL"
+echo " VIBRESS GENUINE v1.1.0 -> v0.2.0 UPGRADE COMPATIBILITY DRILL"
 echo " Date: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
 echo " Target Project: ${PROJECT_NAME} | Host Gateway Port: ${DRILL_PORT}"
 echo "================================================================================"
@@ -69,35 +69,38 @@ echo "==========================================================================
 # --- Phase 1: Provision Genuine v1.1.0 Release Source & Database ---
 echo -e "\n[Phase 1/6] Verifying immutable v1.1.0 release source and provisioning isolated stack..."
 
-ACTUAL_V110_COMMIT=$(git rev-parse "${V110_TAG}^{commit}" 2>/dev/null || true)
-if [ -z "${ACTUAL_V110_COMMIT}" ]; then
-  echo "Error: Git tag '${V110_TAG}' not found in repository!" >&2
+if ! git cat-file -e "${V110_COMMIT}^{commit}" 2>/dev/null; then
+  echo "Error: Historical v1.1.0 commit '${V110_COMMIT}' not found in repository (shallow clone?)!" >&2
   exit 1
 fi
-echo "Verified v1.1.0 release tag: ${V110_TAG} (${ACTUAL_V110_COMMIT})"
-if [ "${ACTUAL_V110_COMMIT}" != "${EXPECTED_V110_COMMIT}" ]; then
-  echo "Warning: v1.1.0 tag points to ${ACTUAL_V110_COMMIT}, expected baseline ${EXPECTED_V110_COMMIT}"
+ACTUAL_V110_MIGRATIONS_TREE=$(git rev-parse "${V110_COMMIT}:packages/database/migrations" 2>/dev/null || true)
+if [ "${ACTUAL_V110_MIGRATIONS_TREE}" != "${EXPECTED_V110_MIGRATIONS_TREE}" ]; then
+  echo "Error: Historical migrations tree mismatch for ${V110_COMMIT}: got '${ACTUAL_V110_MIGRATIONS_TREE}', expected '${EXPECTED_V110_MIGRATIONS_TREE}'" >&2
+  exit 1
 fi
-V120_COMMIT=$(git rev-parse HEAD)
-echo "Current v1.2.0 target commit: ${V120_COMMIT}"
+echo "Verified historical v1.1.0 commit: ${V110_COMMIT} (migrations tree ${ACTUAL_V110_MIGRATIONS_TREE})"
+TARGET_VERSION=$(node -e "const p=require('./package.json'); process.stdout.write(p.version || '0.2.0');" 2>/dev/null || echo "0.2.0")
+TARGET_COMMIT=$(git rev-parse HEAD)
+echo "Current v${TARGET_VERSION} target commit: ${TARGET_COMMIT}"
 
-# Extract authentic migrations from git tag v1.1.0
-git archive "${V110_TAG}" packages/database/migrations | tar -x -C "${V110_MIGRATIONS_DIR}"
+# Extract authentic migrations from historical commit ${V110_COMMIT}
+git archive "${V110_COMMIT}" packages/database/migrations | tar -x -C "${V110_MIGRATIONS_DIR}"
 V110_MIG_COUNT=$(find "${V110_MIGRATIONS_DIR}/packages/database/migrations" -maxdepth 1 -name "*.sql" | wc -l | tr -d ' ')
-echo "Extracted ${V110_MIG_COUNT} authentic migrations from ${V110_TAG} (expected 27: 0000..0026)."
+echo "Extracted ${V110_MIG_COUNT} authentic migrations from ${V110_COMMIT} (expected 27: 0000..0026)."
 if [ "${V110_MIG_COUNT}" -ne 27 ]; then
-  echo "Error: Unexpected migration count in ${V110_TAG} archive: ${V110_MIG_COUNT}" >&2
+  echo "Error: Unexpected migration count in ${V110_COMMIT} archive: ${V110_MIG_COUNT}" >&2
   exit 1
 fi
 
 # Scaffold isolated .env.v110-upgrade
 cat << EOF > "${ENV_FILE}"
 NODE_ENV=production
-VIBRESS_VERSION=1.2.0
+VIBRESS_VERSION=${TARGET_VERSION}
 LOG_LEVEL=info
 POSTGRES_USER=vibress
 POSTGRES_PASSWORD=drill-secure-password-12345
 POSTGRES_APP_PASSWORD=drill-app-password-12345
+POSTGRES_WORKER_PASSWORD=drill-worker-password-54321
 POSTGRES_DB=${DRILL_DB}
 SITE_URL=http://localhost:${DRILL_PORT}
 ADMIN_ORIGIN=http://localhost:${DRILL_PORT}
@@ -107,8 +110,9 @@ VIBRESS_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef012345678
 BACKUP_SIGNING_KEY=drill-backup-signing-key-0123456789abcdef0123456789abcdef
 VIBRESS_SETUP_TOKEN=drill-setup-token-0123456789abcdef
 NEWSLETTER_UNSUBSCRIBE_SECRET=drill-unsub-secret-12345
-STRIPE_SECRET_KEY=sk_test_drill_mock_key
-STRIPE_WEBHOOK_SECRET=whsec_drill_mock_webhook_secret
+# Stripe billing is intentionally not configured in the drill: a test-mode key
+# trips the production live-key guard during migrations, and no payment calls
+# are made by this drill.
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_SECURE=false
@@ -179,7 +183,7 @@ for entry in journal["entries"]:
     print(f"  Applied v1.1.0 migration: {tag}")
 PYEOF
 
-# Invariant check: Assert exact v1.1.0 migration count and absence of v1.2.0 columns
+# Invariant check: Assert exact v1.1.0 migration count and absence of post-v1.1.0 columns
 MIG_APPLIED_V110=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM drizzle.__drizzle_migrations;")
 echo "Applied v1.1.0 migrations in database: ${MIG_APPLIED_V110} (expected 27)."
 if [ "${MIG_APPLIED_V110}" -ne 27 ]; then
@@ -187,17 +191,17 @@ if [ "${MIG_APPLIED_V110}" -ne 27 ]; then
   exit 1
 fi
 
-# Verify v1.2.0 columns DO NOT exist yet
+# Verify post-v1.1.0 columns DO NOT exist yet
 COL_COMMENTS_PUB=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='comments' AND column_name='publication_id';")
 COL_THEME_PUB=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='theme_configurations' AND column_name='publication_id';")
 COL_SETTINGS_PUB=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='settings' AND column_name='publication_id';")
 COL_POST_IMAGE_ALT=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='posts' AND column_name='feature_image_alt';")
 
 if [ "${COL_COMMENTS_PUB}" -ne 0 ] || [ "${COL_THEME_PUB}" -ne 0 ] || [ "${COL_SETTINGS_PUB}" -ne 0 ] || [ "${COL_POST_IMAGE_ALT}" -ne 0 ]; then
-  echo "Error: v1.2.0 columns found prematurely in v1.1.0 release baseline!" >&2
+  echo "Error: Post-v1.1.0 columns found prematurely in v1.1.0 release baseline!" >&2
   exit 1
 fi
-echo "✓ Authentic v1.1.0 database confirmed (27 migrations applied; 0 v1.2.0 extensions present)."
+echo "✓ Authentic v1.1.0 database confirmed (27 migrations applied; 0 v${TARGET_VERSION} extensions present)."
 
 # --- Phase 2: Seed Realistic Customer Data (v1.1.0 Schema) ---
 echo -e "\n[Phase 2/6] Seeding realistic production customer dataset matching v1.1.0 schema..."
@@ -342,12 +346,14 @@ echo "Baseline Arabic Title: ${BASE_AR_TITLE}"
 echo "Baseline Media SHA-256: ${EXPECTED_MEDIA_SHA}"
 echo "Baseline Theme SHA-256: ${EXPECTED_THEME_SHA}"
 
-# --- Phase 4: Execute Genuine Upgrade Deployment to v1.2.0 ---
+# --- Phase 4: Execute Genuine Upgrade Deployment to v0.2.0 ---
 echo -e "\n[Phase 4/6] Executing deploy-production.sh upgrade pipeline against populated v1.1.0 cluster..."
 
 UPGRADE_LOG=""
-if ! UPGRADE_LOG=$(./scripts/deploy-production.sh --compose-file "${COMPOSE_FILE}" --env-file "${ENV_FILE}" 2>&1); then
-  echo "Error: Upgrade deployment failed with exit code $?!" >&2
+UPGRADE_RC=0
+UPGRADE_LOG=$(./scripts/deploy-production.sh --compose-file "${COMPOSE_FILE}" --env-file "${ENV_FILE}" 2>&1) || UPGRADE_RC=$?
+if [ "${UPGRADE_RC}" -ne 0 ]; then
+  echo "Error: Upgrade deployment failed with exit code ${UPGRADE_RC}!" >&2
   echo "${UPGRADE_LOG}" >&2
   exit 1
 fi
@@ -366,16 +372,21 @@ if [[ "${UPGRADE_LOG}" != *"VIBRESS PRODUCTION DEPLOYMENT COMPLETED SUCCESSFULLY
   echo "Error: deploy-production.sh did not complete successfully!" >&2
   exit 1
 fi
-echo "✓ v1.2.0 production deployment pipeline completed with verified pre-upgrade backup."
+echo "✓ v${TARGET_VERSION} production deployment pipeline completed with verified pre-upgrade backup."
 
 # --- Phase 5: Verify Backward Compatibility, Migrations, and Zero Data Loss ---
 echo -e "\n[Phase 5/6] Verifying schema migrations, data survival, asset parity, and tenant isolation..."
 
-# 1. Check migrations: 37 total (0000..0036)
-MIG_APPLIED_V120=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM drizzle.__drizzle_migrations;")
-echo "Total migrations applied post-upgrade: ${MIG_APPLIED_V120} (expected 37)."
-if [ "${MIG_APPLIED_V120}" -ne 37 ]; then
-  echo "Error: Expected 37 migrations applied after v1.2.0 upgrade, found ${MIG_APPLIED_V120}!" >&2
+# 1. Check migrations: >= 79 total and exact match to packages/database/migrations/*.sql
+EXPECTED_MIG_COUNT=$(find packages/database/migrations -maxdepth 1 -name "*.sql" | wc -l | tr -d ' ')
+if [ "${EXPECTED_MIG_COUNT}" -lt 79 ]; then
+  echo "Error: Expected at least 79 migration files in packages/database/migrations, found ${EXPECTED_MIG_COUNT}!" >&2
+  exit 1
+fi
+MIG_APPLIED_TARGET=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM drizzle.__drizzle_migrations;")
+echo "Total migrations applied post-upgrade: ${MIG_APPLIED_TARGET} (expected ${EXPECTED_MIG_COUNT})."
+if [ "${MIG_APPLIED_TARGET}" -ne "${EXPECTED_MIG_COUNT}" ]; then
+  echo "Error: Expected ${EXPECTED_MIG_COUNT} migrations applied after v${TARGET_VERSION} upgrade, found ${MIG_APPLIED_TARGET}!" >&2
   exit 1
 fi
 
@@ -386,10 +397,10 @@ NEW_COL_SETTINGS=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DR
 NEW_COL_POSTS_ALT=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='posts' AND column_name='feature_image_alt';")
 
 if [ "${NEW_COL_COMMENTS}" -ne 1 ] || [ "${NEW_COL_THEME}" -ne 1 ] || [ "${NEW_COL_SETTINGS}" -ne 1 ] || [ "${NEW_COL_POSTS_ALT}" -ne 1 ]; then
-  echo "Error: v1.2.0 schema extension columns missing after migration!" >&2
+  echo "Error: v${TARGET_VERSION} schema extension columns missing after migration!" >&2
   exit 1
 fi
-echo "✓ Schema migrations verified: all v1.2.0 isolation and metadata columns present."
+echo "✓ Schema migrations verified: all v${TARGET_VERSION} isolation and metadata columns present."
 
 # 3. Verify comments backfill: comm_v110_1 must now have publication_id = 'pub_default'
 COMM_PUB=$("${COMPOSE_CMD[@]}" exec -T postgres psql -U vibress -d "${DRILL_DB}" -tAc "SELECT publication_id FROM comments WHERE id='comm_v110_1';" | tr -d '[:space:]')
@@ -539,5 +550,5 @@ fi
 echo "✓ Supported rollback and disaster recovery certified: database & storage restored without data loss."
 
 echo -e "\n================================================================================"
-echo " V1.1.0 -> V1.2.0 UPGRADE COMPATIBILITY DRILL: CERTIFIED & PASSED"
+echo " V1.1.0 -> V${TARGET_VERSION} UPGRADE COMPATIBILITY DRILL: CERTIFIED & PASSED"
 echo "================================================================================"

@@ -13,12 +13,27 @@ import { test, expect } from "@playwright/test";
  * existing suite (localhost:7777, seeded) is untouched.
  */
 
-const BASE = "http://localhost:8899";
-const SETUP_TOKEN = "setup-e2e-token-0123456789abcdef0123456789abcdef";
+const localTlsOrigin = process.env.VIBRESS_SETUP_E2E_TLS_ORIGIN;
+const BASE = localTlsOrigin ?? "http://localhost:8899";
+if (localTlsOrigin && !/^https:\/\/(?:localhost|127\.0\.0\.1):\d{1,5}$/.test(localTlsOrigin)) {
+  throw new Error("The disposable setup test accepts only an HTTPS loopback origin");
+}
+const SETUP_TOKEN = localTlsOrigin ? process.env.VIBRESS_SETUP_E2E_TOKEN : "setup-e2e-token-0123456789abcdef0123456789abcdef";
+if (!SETUP_TOKEN) throw new Error("A disposable setup token is required");
 const OWNER_EMAIL = `owner-${Date.now()}@example.com`;
+
+// Only Chromium's verification of the disposable certificate is relaxed.
+// The Node preflight still requires NODE_EXTRA_CA_CERTS for this fixture.
+test.use({ ignoreHTTPSErrors: Boolean(localTlsOrigin) });
 
 test.describe.serial("First-Run Setup Wizard (fresh instance)", () => {
   test.beforeAll(async () => {
+    if (localTlsOrigin) {
+      const result = await fetch(`${BASE}/api/setup/v1/status`, { redirect: "error" });
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual({ installed: false });
+      return;
+    }
     try {
       const res = await fetch(`${BASE}/api/setup/v1/status`);
       if (!res.ok) {
@@ -69,6 +84,7 @@ test.describe.serial("First-Run Setup Wizard (fresh instance)", () => {
   }) => {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
+      ignoreHTTPSErrors: Boolean(localTlsOrigin),
     });
     await page.goto(`${BASE}/admin`);
     await expect(page.locator("#setup-key")).toBeVisible();

@@ -266,8 +266,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
           id: invitationId,
           expiresAt,
           status: "pending",
-          // Expose token for automated test assertions
-          ...(config.isProduction ? {} : { token: rawToken, invitationUrl }),
+          // Expose token only in isolated test runs; staging/dev use mailer delivery
+          ...(config.isTest ? { token: rawToken, invitationUrl } : {}),
         },
       });
     },
@@ -380,7 +380,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
           id: invitationId,
           expiresAt,
           status: "pending",
-          ...(config.isProduction ? {} : { token: rawToken, invitationUrl }),
+          ...(config.isTest ? { token: rawToken, invitationUrl } : {}),
         },
       });
     },

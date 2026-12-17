@@ -463,6 +463,97 @@
       "when": 1794900000013,
       "tag": "0066_platform_visual_cloud_installation_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1794900000014,
+      "tag": "0067_storage_active_configuration",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1794900000015,
+      "tag": "0068_media_upload_intents",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796328708000,
+      "tag": "0069_platform_schema_backfill_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796333277000,
+      "tag": "0070_backfill_recovery_protocol_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796340000000,
+      "tag": "0071_platform_schema_backfill_operator_privileges",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796340000001,
+      "tag": "0072_platform_oidc_principal_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796340000002,
+      "tag": "0073_platform_installation_tenant_bindings",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796340000003,
+      "tag": "0074_plugin_unified_module_release_ownership",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796340000004,
+      "tag": "0077_platform_non_rewindable_iam_authority",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796340000005,
+      "tag": "0078_platform_worker_effect_receipts_retention_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796340000006,
+      "tag": "0079_m04_m06_runtime_durability",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796340000007,
+      "tag": "0080_plugin_deployment_rollout_windows",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796340000008,
+      "tag": "0081_tenant_offboarding_journal",
+      "breakpoints": true
     }
   ]
 }

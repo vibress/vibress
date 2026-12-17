@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
 import {
   PluginsService,
   PluginDomainError,
+  type PluginHost,
 } from "../src/application/plugins-service";
 import {
   PluginRepository,
@@ -71,13 +72,20 @@ describe("PluginsService", () => {
     listForPlugin: vi.fn(async () => []),
     getSecret: vi.fn(async () => null),
   };
-  const host = { loadModule: vi.fn(async () => null) };
+  const host: PluginHost = {
+    loadModule: vi.fn(async () => null),
+    verifyExecutionAdmission: vi.fn(async () => undefined),
+  };
 
   function makeService(overrides: Record<string, unknown> = {}) {
+    const selectedHost = (overrides.host as PluginHost | undefined) || host;
+    const testHost = selectedHost.verifyExecutionAdmission
+      ? selectedHost
+      : { ...selectedHost, verifyExecutionAdmission: async () => undefined };
     return new PluginsService(
       (overrides.pluginRepo as PluginRepository) || pluginRepo,
       (overrides.settingRepo as PluginSettingRepository) || settingRepo,
-      (overrides.host as typeof host) || host,
+      testHost,
     );
   }
 
@@ -599,6 +607,7 @@ describe("PluginsService", () => {
     const onEvent = vi.fn(async () => undefined);
     const hostWith = {
       requiresPublicationEnablement: () => true,
+      verifyExecutionAdmission: vi.fn(async () => undefined),
       getOperatorAdminFingerprints: vi.fn(async () =>
         new Map([["test-plugin", fingerprint]])),
       loadModule: vi.fn(async () => ({ activate, onEvent })),
@@ -634,6 +643,7 @@ describe("PluginsService", () => {
     const handler = vi.fn(async () => undefined);
     const externalHost = {
       requiresPublicationEnablement: () => true,
+      verifyExecutionAdmission: vi.fn(async () => undefined),
       getOperatorAdminFingerprints: vi.fn(async () =>
         new Map([["test-plugin", fingerprint]])),
       loadModule: vi.fn(async () => ({ activate: vi.fn(), onEvent: handler })),
@@ -766,6 +776,25 @@ describe("PluginsService", () => {
     const plugin = await service.activatePlugin("p1", "u1");
     expect(plugin.status).toBe("active");
     expect(hostWith.loadModule).toHaveBeenCalled();
+  });
+
+  it("fails closed when an external host omits its execution admission verifier", async () => {
+    const activate = vi.fn(async () => undefined);
+    const hostWith = {
+      loadModule: vi.fn(async () => ({ activate })),
+      requiresPublicationEnablement: () => true,
+    };
+    const repoWith: PluginRepository = {
+      ...pluginRepo,
+      findById: vi.fn(async () => makePlugin()),
+      updateStatus: vi.fn(async (id, status) => makePlugin({ id, status })),
+    };
+    const service = new PluginsService(repoWith, settingRepo, hostWith);
+    await expect(service.activatePlugin("p1", "u1")).rejects.toMatchObject({
+      code: "PLUGIN_ACTIVATION_FAILED",
+      message: "Plugin activation failed",
+    });
+    expect(activate).not.toHaveBeenCalled();
   });
 
   it("activation failure marks the plugin error and is isolated (throws domain error)", async () => {
@@ -1128,6 +1157,7 @@ describe("PluginsService", () => {
     const moduleHost = {
       loadModule: vi.fn(async () => ({ activate: vi.fn(), onEvent })),
       requiresPublicationEnablement: vi.fn(() => true),
+      verifyExecutionAdmission: vi.fn(async () => undefined),
     };
     const stateStore = new Map<string, boolean>();
     const publicationStates = {
@@ -1222,6 +1252,7 @@ describe("PluginsService", () => {
     const moduleHost = {
       loadModule: vi.fn(async () => ({ activate })),
       requiresPublicationEnablement: () => true,
+      verifyExecutionAdmission: vi.fn(async () => undefined),
     };
     const settingRepoWith = {
       ...settingRepo,
@@ -1281,6 +1312,7 @@ describe("PluginsService", () => {
     let approvedDigest = "a".repeat(64);
     const externalHost = {
       requiresPublicationEnablement: () => true,
+      verifyExecutionAdmission: vi.fn(async () => undefined),
       getOperatorAdminFingerprints: vi.fn(async () =>
         new Map([["test-plugin", approvedDigest]])),
       loadModule: vi.fn(async () => ({ activate: vi.fn(), onEvent })),

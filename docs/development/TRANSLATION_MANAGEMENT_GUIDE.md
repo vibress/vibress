@@ -1,6 +1,6 @@
 # Vibress Translation Management & Editorial UX — Developer Guide
 
-> **Normative policy adopted 2026-10-16; code rollout pending:** [Publication Language Policy](../14-decisions/publication-language-policy.md) and [Implementation Plan](LOCALIZATION_POLICY_IMPLEMENTATION_PLAN.md). This guide describes existing implementation surfaces and editorial concepts; prior claims of complete multilingual support do **not** certify single-language-by-default, arbitrary primary locales, full Admin translation or safe public locale negotiation.
+> **Normative policy adopted 2026-10-16; code rollout pending:** [Publication Language Policy](../14-decisions/publication-language-policy.md). This guide describes existing implementation surfaces and editorial concepts; prior claims of complete multilingual support do **not** certify single-language-by-default, arbitrary primary locales, full Admin translation or safe public locale negotiation.
 
 ## Required publication mode boundary
 

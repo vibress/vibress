@@ -19,6 +19,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://vibress:vibress@127.0.0.1:5433/vibress
       NODE_ENV: test
+      M03_FAULT_UPSTREAM_PORT: "5433"
     steps:
       - name: Checkout exact PR merge commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -46,6 +47,15 @@ jobs:
           pnpm --filter @vibress/plugin-sdk build
       - name: Start disposable PostgreSQL 16 (loopback only)
         run: docker compose -f compose.dev.yml up -d --wait postgres
+      - name: Verify the owned PostgreSQL target before tests
+        run: |
+          PG_CONTAINER="$(docker compose -f compose.dev.yml ps -q postgres)"
+          test -n "$PG_CONTAINER"
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.service" }}' "$PG_CONTAINER")" = postgres
+          test "$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' "$PG_CONTAINER")" = "$GITHUB_WORKSPACE"
+          test "$(docker port "$PG_CONTAINER" 5432/tcp)" = 127.0.0.1:5433
+          PG_VERSION="$(docker exec "$PG_CONTAINER" psql -U vibress -d vibress -Atqc 'SHOW server_version_num')"
+          test "$PG_VERSION" -ge 160016 && test "$PG_VERSION" -lt 170000
       - name: Typecheck and focused migration fault/recovery tests
         shell: bash
         run: |

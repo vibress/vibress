@@ -13,22 +13,29 @@ export interface CommitAckDrop {
   readonly serverCommitObserved: Promise<void>;
   close(): Promise<void>;
 }
-export async function startCommitAckDropProxy(): Promise<CommitAckDrop> {
-  return startTransactionAckFaultProxy("COMMIT", "DROP");
+export async function startCommitAckDropProxy(dropOnOccurrence = 1): Promise<CommitAckDrop> {
+  return startTransactionAckFaultProxy("COMMIT", "DROP", dropOnOccurrence);
 }
 
 /** Test-only real PostgreSQL wire fault for transaction-control acknowledgments. */
-export async function startTransactionAckFaultProxy(command: "BEGIN" | "COMMIT", fault: "DROP" | "STALL"): Promise<CommitAckDrop> {
-  return startStatementAckFaultProxy(command, fault);
+export async function startTransactionAckFaultProxy(command: "BEGIN" | "COMMIT", fault: "DROP" | "STALL", dropOnOccurrence = 1): Promise<CommitAckDrop> {
+  return startStatementAckFaultProxy(command, fault, undefined, dropOnOccurrence);
 }
 
-export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | "ALTER TABLE" | "UPDATE" | "INSERT" | "ROLLBACK", fault: "DROP" | "STALL" | "OBSERVE", onObserved?:()=>void): Promise<CommitAckDrop> {
-  // CI targets the canonical 5433 topology; local runs may select the owned
-  // 16.16 container on 5434. No arbitrary upstreams are accepted.
+export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | "ALTER TABLE" | "UPDATE" | "INSERT" | "ROLLBACK", fault: "DROP" | "STALL" | "OBSERVE", onObserved?:()=>void, dropOnOccurrence = 1): Promise<CommitAckDrop> {
+  // Require an explicit loopback DB URL/port pair; never default to a local service.
   const upstreamPort = (() => {
-    const raw = process.env.M03_FAULT_UPSTREAM_PORT ?? "5433";
-    if (raw !== "5433" && raw !== "5434") throw Error("PG_PROXY_UPSTREAM");
-    return Number(raw);
+    const raw = process.env.M03_FAULT_UPSTREAM_PORT;
+    const portNum = raw ? Number(raw) : NaN;
+    const allowedPort = raw === "5433" || raw === "5434" ||
+      (Number.isInteger(portNum) && portNum >= 55120 && portNum <= 55169);
+    const url = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
+    if (!allowedPort ||
+      !url || !["postgres:", "postgresql:"].includes(url.protocol) ||
+      !["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== raw) {
+      throw Error("PG_PROXY_UPSTREAM");
+    }
+    return portNum;
   })();
   const marker = command === "BEGIN" ? "BEGIN ISOLATION LEVEL READ COMMITTED\u0000" :
     command === "ALTER TABLE" ? "ALTER TABLE " :
@@ -49,6 +56,7 @@ export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | 
     let armed = false;
     let held = Buffer.alloc(0);
     let seenCommit = false;
+    let commitOccurrences = 0;
     let stalled = false;
     let tail = Buffer.alloc(0);
     downstream.on("data", (bytes: Buffer) => {
@@ -84,8 +92,14 @@ export async function startStatementAckFaultProxy(command: "BEGIN" | "COMMIT" | 
         const frame = held.subarray(0, size + 1);
         held = held.subarray(size + 1);
         if (frame[0] === 0x43 && frame.subarray(5).toString("utf8").startsWith(command)) {
-          // Received PostgreSQL CommandComplete for COMMIT. Never deliver
-          // this acknowledgment to the application client.
+          commitOccurrences += 1;
+          if (commitOccurrences < dropOnOccurrence) {
+            armed = false;
+            if (!downstream.destroyed) downstream.write(frame);
+            continue;
+          }
+          // Received PostgreSQL CommandComplete for target COMMIT occurrence.
+          // Never deliver this acknowledgment to the application client.
           seenCommit = true;
           resolveCommit?.();
           onObserved?.();

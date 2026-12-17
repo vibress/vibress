@@ -16,23 +16,25 @@
     "10-api",
     "11-testing",
     "12-infrastructure",
-    "13-roadmap",
     "14-decisions",
     "15-conventions",
     "16-checklists"
   ],
   "decisions": [
+    "2026-10-19-external-extension-host-vnext.md",
     "ADR-011-development-ports.md",
     "ADR-012-transaction-strategy.md",
+    "STEP_E_COLLABORATION_ARCHITECTURE.md",
+    "STEP_F_PLUGIN_RUNTIME_ARCHITECTURE.md",
     "analytics-search-automation-boundary.md",
     "billing-provider-boundary.md",
     "community-boundary.md",
     "email-provider-boundary.md",
     "member-identity-boundary.md",
     "plugin-trust-model.md",
-    "post-v1-hardening-scope.md",
     "settings-system-tools-boundary.md",
     "theme-engine.md"
   ],
-  "document_count_scope": "Historical initial curated documentation catalog; not a live count of all Markdown documents under docs/"
+  "document_count_scope": "Historical initial curated documentation catalog; not a live count of all Markdown documents under docs/",
+  "public_guides_repository": "https://github.com/vibress/docs/tree/main/guides"
 }

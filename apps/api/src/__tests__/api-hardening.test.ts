@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { FastifyInstance } from "fastify";
+import { SITE_AUTH_COOKIE_NAME } from "@vibress/security";
 import { buildApp } from "../main";
 
 const PROD_ENV = {
@@ -156,5 +157,85 @@ describe("API hardening", () => {
 
     const res = await app.inject({ method: "GET", url: "/metrics" });
     expect(res.statusCode).toBe(404);
+  });
+
+  it("emits Cache-Control: private, no-store on sensitive authenticated API prefixes (F-BR-01)", async () => {
+    app = buildApp();
+    const cachePolicyPaths = [
+      "/api/admin/v1/cache-policy-test",
+      "/api/members/v1/cache-policy-test",
+      "/api/machine/v1/cache-policy-test",
+      "/api/platform/v1/cache-policy-test",
+      "/api/setup/v1/cache-policy-test",
+      "/api/operations/v1/cache-policy-test",
+    ];
+    for (const [index, route] of cachePolicyPaths.entries()) {
+      app.get(route, async (_request, reply) =>
+        reply
+          .header(
+            "Cache-Control",
+            index % 2 === 0 ? "no-cache" : "public, max-age=600",
+          )
+          .send({ ok: true }),
+      );
+    }
+    await app.ready();
+
+    for (const url of [
+      "/api/admin/v1/auth/me",
+      "/api/admin/v1/posts",
+      "/api/members/v1/me",
+      "/api/machine/v1/status",
+      "/api/platform/v1/status",
+      "/api/setup/v1/status",
+      ...cachePolicyPaths,
+    ]) {
+      const res = await app.inject({ method: "GET", url });
+      expect(res.headers["cache-control"]).toBe("private, no-store");
+    }
+
+    const unknownPrivateHost = await app.inject({
+      method: "GET",
+      url: "/api/content/v1/posts",
+      headers: {
+        host: "unmapped.example.com",
+        cookie: `${SITE_AUTH_COOKIE_NAME}=invalid`,
+      },
+    });
+    expect(unknownPrivateHost.statusCode).toBe(404);
+    expect(unknownPrivateHost.headers["cache-control"]).toBe("private, no-store");
+  });
+
+  it("rejects arbitrary CORS origin reflection even in non-production (F-BR-02)", async () => {
+    process.env.NODE_ENV = "development";
+    app = buildApp();
+    await app.ready();
+
+    const evilGet = await app.inject({
+      method: "GET",
+      url: "/api/admin/v1/auth/me",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(evilGet.headers["access-control-allow-origin"]).toBeUndefined();
+
+    const evilOptions = await app.inject({
+      method: "OPTIONS",
+      url: "/api/admin/v1/auth/me",
+      headers: {
+        origin: "https://evil.example",
+        "access-control-request-method": "GET",
+      },
+    });
+    expect(evilOptions.headers["access-control-allow-origin"]).toBeUndefined();
+
+    const localAllowed = await app.inject({
+      method: "GET",
+      url: "/api/admin/v1/auth/me",
+      headers: { origin: "http://localhost:7779" },
+    });
+    expect(localAllowed.headers["access-control-allow-origin"]).toBe(
+      "http://localhost:7779",
+    );
+    expect(localAllowed.headers["access-control-allow-credentials"]).toBe("true");
   });
 });

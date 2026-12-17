@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -752,8 +752,16 @@ describe("PRIORITY 0: Cloud Theme Package Atomicity Under Failure Injection", ()
       expect(await isSafeSignedUrl("http://172.16.5.1/secrets")).toBe(false);
       expect(await isSafeSignedUrl("http://192.168.1.100/secrets")).toBe(false);
 
-      // Allow safe public HTTPS URL
-      expect(await isSafeSignedUrl("https://s3.amazonaws.com/my-bucket/theme.json")).toBe(true);
+      // Unit-test the DNS-dependent decision, not public resolver uptime.
+      const lookup = vi.spyOn(dns.promises, "lookup").mockResolvedValue([
+        { address: "93.184.216.34", family: 4 },
+      ] as unknown as Awaited<ReturnType<typeof dns.promises.lookup>>);
+      try {
+        expect(await isSafeSignedUrl("https://s3.amazonaws.com/my-bucket/theme.json")).toBe(true);
+        expect(lookup).toHaveBeenCalledWith("s3.amazonaws.com", { all: true });
+      } finally {
+        lookup.mockRestore();
+      }
 
       // Non HTTP/HTTPS protocol rejected
       expect(await isSafeSignedUrl("ftp://example.com/asset")).toBe(false);

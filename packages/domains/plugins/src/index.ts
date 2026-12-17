@@ -1,9 +1,13 @@
 export * from "./domain/plugin";
 export * from "./application/plugins-service";
+export * from "./application/unified-module-installation";
+export { resolveUnifiedModuleDeployment, VIBRESS_CORE_APPLICATION } from "./application/unified-module-deployment";
 export * from "./application/plugin-storage-migrations";
 export { checkOperatorPluginMigrationPlan } from "./application/operator-migration-plan-preflight";
 export type { OperatorApprovedMigrationRelease } from "./application/operator-migration-plan-preflight";
 export * from "./infrastructure/drizzle-plugin-repositories";
+export { UnifiedModuleReleaseRepository } from "./infrastructure/unified-module-release-repository";
+export type { DurableUnifiedModuleRelease, UnifiedModuleDeploymentConfig } from "./infrastructure/unified-module-release-repository";
 export * from "./infrastructure/drizzle-plugin-storage-migrations";
 export * from "./application/plugin-scoped-storage";
 export { createHostPluginStorageSession } from "./application/plugin-storage-session";
@@ -39,6 +43,13 @@ export type {
 export { listPluginActivity } from "./application/plugin-activity";
 export type { PluginActivityAction, PluginActivityRow, PluginActivityResult } from "./application/plugin-activity";
 export { preparePluginUpgradeStage, PluginUpgradePlanError } from "./application/plugin-upgrade-plan";
+export {
+  reconcileInterruptedPluginLifecycle,
+  type InterruptedLifecyclePhase,
+  type PluginLifecycleReconciliationAction,
+  type PluginLifecycleReconciliationInput,
+  type PluginLifecycleReconciliationReport,
+} from "./application/plugin-lifecycle-reconciliation";
 export type { OperatorUpgradeStageInput, PluginUpgradeStageDetails } from "./application/plugin-upgrade-plan";
 export { DrizzlePluginUpgradePlanRepository } from "./infrastructure/drizzle-plugin-upgrade-plans";
 export {

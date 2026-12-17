@@ -2,14 +2,20 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  CopyObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
   HeadBucketCommand,
+  GetBucketVersioningCommand,
+  GetObjectLockConfigurationCommand,
+  GetObjectRetentionCommand,
+  ListObjectVersionsCommand,
   CreateMultipartUploadCommand,
   UploadPartCommand,
   CompleteMultipartUploadCommand,
   AbortMultipartUploadCommand,
 } from "@aws-sdk/client-s3";
+import { Readable } from "node:stream";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   StorageProvider,
@@ -26,6 +32,10 @@ import {
   CompleteMultipartInput,
   AbortMultipartInput,
   ObjectHeadResult,
+  VerifiedObject,
+  ConditionalObjectRead,
+  VersionedConditionalObjectRead,
+  verifyObjectStream,
   StorageError,
 } from "@vibress/storage-core";
 import { S3StorageConfig } from "./types";
@@ -56,6 +66,8 @@ export class S3StorageProvider implements StorageProvider {
     this.name = config.id || `s3:${config.providerType}:${config.bucket}`;
 
     this.client = new S3Client({
+      maxAttempts: 2,
+      requestHandler: { connectionTimeout: 3_000, requestTimeout: 20_000, throwOnRequestTimeout: true },
       region: this.resolvedConfig.region,
       ...(this.resolvedConfig.endpoint
         ? { endpoint: this.resolvedConfig.endpoint }
@@ -89,9 +101,10 @@ export class S3StorageProvider implements StorageProvider {
         Body: input.body,
         ContentType: input.contentType || "application/octet-stream",
         Metadata: input.metadata,
+        ...(input.ifAbsent ? { IfNoneMatch: "*" } : {}),
       });
 
-      const response = await this.client.send(command);
+      const response = await this.client.send(command, { abortSignal: AbortSignal.timeout(30_000) });
       const url = await this.getUrl(key);
 
       return {
@@ -110,6 +123,163 @@ export class S3StorageProvider implements StorageProvider {
     }
   }
 
+  private async assertRecoveryBucketReady(): Promise<void> {
+    try {
+      const [versioning, lock] = await Promise.all([
+        this.client.send(new GetBucketVersioningCommand({ Bucket: this.resolvedConfig.bucket })),
+        this.client.send(new GetObjectLockConfigurationCommand({ Bucket: this.resolvedConfig.bucket })),
+      ]);
+      const retention = lock.ObjectLockConfiguration?.Rule?.DefaultRetention;
+      const longEnough = (retention?.Days ?? 0) >= 3650 || (retention?.Years ?? 0) >= 10;
+      if (versioning.Status !== "Enabled" || lock.ObjectLockConfiguration?.ObjectLockEnabled !== "Enabled" ||
+          retention?.Mode !== "COMPLIANCE" || !longEnough) {
+        throw new StorageError("Recovery authority bucket requires versioning and at least ten years of default COMPLIANCE retention", "STORAGE_CONFIGURATION_INVALID");
+      }
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority bucket protections could not be verified", "STORAGE_CONFIGURATION_INVALID");
+    }
+  }
+
+  private async assertRecoveryVersionRetention(key: string, versionId: string): Promise<{ retainUntil: Date; retentionMode: "GOVERNANCE" | "COMPLIANCE" }> {
+    try {
+      const result = await this.client.send(new GetObjectRetentionCommand({ Bucket: this.resolvedConfig.bucket, Key: key, VersionId: versionId }));
+      const mode = result.Retention?.Mode;
+      const retainUntil = result.Retention?.RetainUntilDate;
+      if ((mode !== "COMPLIANCE" && mode !== "GOVERNANCE") || !retainUntil || retainUntil.getTime() <= Date.now() + 60_000 || mode !== "COMPLIANCE") {
+        throw new StorageError("Recovery authority object version is not protected by active COMPLIANCE retention", "STORAGE_CONFIGURATION_INVALID");
+      }
+      return { retainUntil, retentionMode: mode };
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority object retention could not be verified", "STORAGE_CONFIGURATION_INVALID");
+    }
+  }
+
+  async readConditionalObject(key: string, maxBytes: number): Promise<ConditionalObjectRead | null> {
+    await this.assertRecoveryBucketReady();
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new StorageError("Invalid authority object size bound", "STORAGE_CONFIGURATION_INVALID");
+    try {
+      const response = await this.client.send(new GetObjectCommand({ Bucket: this.resolvedConfig.bucket, Key: this.normalizeKey(key) }),
+        { abortSignal: AbortSignal.timeout(20_000) });
+      if (!response.Body || !response.ETag || !response.VersionId || typeof response.ContentLength !== "number" || response.ContentLength > maxBytes) {
+        throw new StorageError("Authority object is unavailable or exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+      }
+      const body = Buffer.from(await response.Body.transformToByteArray());
+      if (body.length !== response.ContentLength || body.length > maxBytes) throw new StorageError("Authority object length mismatch", "STORAGE_READ_UNAVAILABLE");
+      await this.assertRecoveryVersionRetention(this.normalizeKey(key), response.VersionId);
+      return { body, etag: response.ETag.replace(/"/g, "") };
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      if (error instanceof Error && ["NoSuchKey", "NotFound"].includes((error as { name?: string }).name ?? "")) return null;
+      throw new StorageError("Authority object could not be read", "STORAGE_READ_UNAVAILABLE");
+    }
+  }
+
+  async listVersionedObjectKeys(prefix: string, maxKeys: number): Promise<string[]> {
+    await this.assertRecoveryBucketReady();
+    if (!Number.isSafeInteger(maxKeys) || maxKeys < 1 || maxKeys > 10_000) {
+      throw new StorageError("Invalid recovery key listing bound", "STORAGE_CONFIGURATION_INVALID");
+    }
+    const normalizedPrefix = this.normalizeKey(prefix);
+    const keys = new Set<string>();
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    try {
+      do {
+        const page = await this.client.send(new ListObjectVersionsCommand({ Bucket: this.resolvedConfig.bucket,
+          Prefix: normalizedPrefix, KeyMarker: keyMarker, VersionIdMarker: versionIdMarker, MaxKeys: 1000 }));
+        if ((page.DeleteMarkers ?? []).some(marker => marker.Key?.startsWith(normalizedPrefix))) {
+          throw new StorageError("Recovery authority prefix contains a delete marker", "STORAGE_READ_UNAVAILABLE");
+        }
+        for (const version of page.Versions ?? []) {
+          if (!version.Key?.startsWith(normalizedPrefix)) continue;
+          keys.add(version.Key);
+          if (keys.size > maxKeys) throw new StorageError("Recovery authority key listing exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+        }
+        if (!page.IsTruncated) break;
+        if (!page.NextKeyMarker) throw new StorageError("Recovery authority key listing pagination is ambiguous", "STORAGE_READ_UNAVAILABLE");
+        keyMarker = page.NextKeyMarker;
+        versionIdMarker = page.NextVersionIdMarker;
+      } while (keys.size <= maxKeys);
+      return [...keys].sort();
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority keys could not be listed", "STORAGE_READ_UNAVAILABLE");
+    }
+  }
+
+  async readVersionedObjectHistory(key: string, maxBytes: number, maxVersions: number): Promise<VersionedConditionalObjectRead[]> {
+    await this.assertRecoveryBucketReady();
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || !Number.isSafeInteger(maxVersions) || maxVersions < 1 || maxVersions > 100_000) {
+      throw new StorageError("Invalid recovery object history bounds", "STORAGE_CONFIGURATION_INVALID");
+    }
+    const normalizedKey = this.normalizeKey(key);
+    const history: VersionedConditionalObjectRead[] = [];
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    try {
+      do {
+        const page = await this.client.send(new ListObjectVersionsCommand({ Bucket: this.resolvedConfig.bucket,
+          Prefix: normalizedKey, KeyMarker: keyMarker, VersionIdMarker: versionIdMarker, MaxKeys: 1000 }));
+        if ((page.DeleteMarkers ?? []).some(marker => marker.Key === normalizedKey)) {
+          throw new StorageError("Recovery authority head has a delete marker", "STORAGE_READ_UNAVAILABLE");
+        }
+        for (const version of page.Versions ?? []) {
+          if (version.Key !== normalizedKey) continue;
+          if (!version.VersionId || history.length >= maxVersions) throw new StorageError("Recovery authority object history exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+          const response = await this.client.send(new GetObjectCommand({ Bucket: this.resolvedConfig.bucket, Key: normalizedKey, VersionId: version.VersionId }),
+            { abortSignal: AbortSignal.timeout(20_000) });
+          if (!response.Body || !response.ETag || !response.VersionId || typeof response.ContentLength !== "number" || response.ContentLength > maxBytes) {
+            throw new StorageError("Recovery authority version is unavailable or exceeds its bound", "STORAGE_READ_UNAVAILABLE");
+          }
+          const body = Buffer.from(await response.Body.transformToByteArray());
+          if (body.length !== response.ContentLength || body.length > maxBytes) throw new StorageError("Recovery authority version length mismatch", "STORAGE_READ_UNAVAILABLE");
+          const retention = await this.assertRecoveryVersionRetention(normalizedKey, version.VersionId);
+          history.push({ body, etag: response.ETag.replace(/"/g, ""), versionId: version.VersionId,
+            isLatest: version.IsLatest === true, ...retention });
+        }
+        if (!page.IsTruncated) break;
+        if (!page.NextKeyMarker) throw new StorageError("Recovery authority history pagination is ambiguous", "STORAGE_READ_UNAVAILABLE");
+        keyMarker = page.NextKeyMarker;
+        versionIdMarker = page.NextVersionIdMarker;
+      } while (history.length <= maxVersions);
+      if (history.length === 0) return history;
+      if (history.length > maxVersions || history.filter(item => item.isLatest).length !== 1) {
+        throw new StorageError("Recovery authority history is incomplete or ambiguous", "STORAGE_READ_UNAVAILABLE");
+      }
+      return history;
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Recovery authority object history could not be verified", "STORAGE_READ_UNAVAILABLE");
+    }
+  }
+
+  async putConditionalObject(input: PutObjectInput, expectedEtag: string | null): Promise<StoredObject> {
+    await this.assertRecoveryBucketReady();
+    const key = this.normalizeKey(input.key);
+    if (expectedEtag !== null && (typeof expectedEtag !== "string" || !expectedEtag || expectedEtag.includes('"'))) {
+      throw new StorageError("Invalid authority CAS ETag", "STORAGE_CONFIGURATION_INVALID");
+    }
+    try {
+      const response = await this.client.send(new PutObjectCommand({
+        Bucket: this.resolvedConfig.bucket, Key: key, Body: input.body,
+        ContentType: input.contentType || "application/octet-stream", Metadata: input.metadata,
+        ...(expectedEtag === null ? { IfNoneMatch: "*" } : { IfMatch: `"${expectedEtag}"` }),
+      }), { abortSignal: AbortSignal.timeout(30_000) });
+      if (!response.ETag || !response.VersionId) throw new StorageError("Authority CAS returned no versioned ETag", "STORAGE_WRITE_UNCONFIRMED");
+      await this.assertRecoveryVersionRetention(key, response.VersionId);
+      return { key: input.key, url: await this.getUrl(key), size: input.contentLength ?? input.body.length,
+        contentType: input.contentType, etag: response.ETag.replace(/"/g, "") };
+    } catch (error) {
+      if (error instanceof StorageError) throw error;
+      if (error instanceof Error && ["PreconditionFailed", "ConditionalRequestConflict"].includes((error as { name?: string }).name ?? "")) {
+        throw new StorageError("Authority CAS precondition failed", "STORAGE_CONFLICT");
+      }
+      throw new StorageError("Authority CAS write outcome is unavailable", "STORAGE_WRITE_UNCONFIRMED");
+    }
+  }
+
   async delete(key: string): Promise<void> {
     const normalizedKey = this.normalizeKey(key);
     try {
@@ -125,6 +295,14 @@ export class S3StorageProvider implements StorageProvider {
         "STORAGE_ERROR",
       );
     }
+  }
+
+  async deleteIfMatch(key: string, etag: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({
+      Bucket: this.resolvedConfig.bucket,
+      Key: this.normalizeKey(key),
+      IfMatch: `"${etag}"`,
+    }), { abortSignal: AbortSignal.timeout(20_000) });
   }
 
   async exists(key: string): Promise<boolean> {
@@ -155,7 +333,29 @@ export class S3StorageProvider implements StorageProvider {
       ) {
         return null;
       }
-      return null;
+      throw new StorageError("Object metadata could not be read", "STORAGE_READ_UNAVAILABLE");
+    }
+  }
+
+  async verifyObject(key: string, maxBytes: number, sampleBytes = 0): Promise<VerifiedObject | null> {
+    const signal = AbortSignal.timeout(60_000);
+    try {
+      const result = await this.client.send(new GetObjectCommand({
+        Bucket: this.resolvedConfig.bucket,
+        Key: this.normalizeKey(key),
+      }), { abortSignal: signal });
+      if (!(result.Body instanceof Readable)) {
+        throw new StorageError("Storage returned no object stream", "STORAGE_READ_UNAVAILABLE");
+      }
+      const verified = await verifyObjectStream(result.Body, maxBytes, sampleBytes, signal);
+      if (result.ContentLength !== verified.size) {
+        throw new StorageError("Object length did not match the received bytes", "STORAGE_READ_UNAVAILABLE");
+      }
+      return { ...verified, contentType: result.ContentType, etag: result.ETag?.replace(/"/g, ""), metadata: result.Metadata };
+    } catch (error) {
+      if (error instanceof Error && (error.name === "NoSuchKey" || error.name === "NotFound")) return null;
+      if (error instanceof StorageError) throw error;
+      throw new StorageError("Object bytes could not be verified", "STORAGE_READ_UNAVAILABLE");
     }
   }
 
@@ -211,6 +411,70 @@ export class S3StorageProvider implements StorageProvider {
     return `https://${this.resolvedConfig.bucket}.s3.${this.resolvedConfig.region}.amazonaws.com/${normalizedKey}`;
   }
 
+  async copyUploadSnapshot(sourceKey: string, destinationKey: string, etag: string): Promise<void> {
+    const bucket = this.resolvedConfig.bucket;
+    const source = this.normalizeKey(sourceKey).split("/").map(encodeURIComponent).join("/");
+    await this.client.send(new CopyObjectCommand({
+      Bucket: bucket,
+      Key: this.normalizeKey(destinationKey),
+      CopySource: `${encodeURIComponent(bucket)}/${source}`,
+      CopySourceIfMatch: `"${etag}"`,
+    }), { abortSignal: AbortSignal.timeout(20_000) });
+  }
+
+  async publishVerifiedUpload(input: {
+    sourceKey: string; key: string; etag: string; sha256: string; size: number;
+    contentType: string; uploadId: string;
+  }): Promise<void> {
+    const signal = AbortSignal.timeout(120_000);
+    const result = await this.client.send(new GetObjectCommand({
+      Bucket: this.resolvedConfig.bucket,
+      Key: this.normalizeKey(input.sourceKey),
+      IfMatch: `"${input.etag}"`,
+    }), { abortSignal: signal });
+    if (!(result.Body instanceof Readable) || result.ContentLength !== input.size) {
+      if (result.Body instanceof Readable) result.Body.destroy();
+      throw new StorageError("Validated source is no longer available", "STORAGE_READ_UNAVAILABLE");
+    }
+    try {
+      await this.client.send(new PutObjectCommand({
+        Bucket: this.resolvedConfig.bucket,
+        Key: this.normalizeKey(input.key),
+        Body: result.Body,
+        ContentLength: input.size,
+        ContentType: input.contentType,
+        ChecksumSHA256: Buffer.from(input.sha256, "hex").toString("base64"),
+        IfNoneMatch: "*",
+        Metadata: { "vibress-upload-id": input.uploadId },
+      }), { abortSignal: signal });
+    } finally {
+      result.Body.destroy();
+    }
+  }
+
+  async getObjectPrefix(key: string, maxBytes: number): Promise<Buffer> {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 4096) {
+      throw new StorageError("Invalid storage prefix read budget", "STORAGE_ERROR");
+    }
+    const result = await this.client.send(new GetObjectCommand({
+      Bucket: this.resolvedConfig.bucket,
+      Key: this.normalizeKey(key),
+      Range: `bytes=0-${maxBytes - 1}`,
+    }), { abortSignal: AbortSignal.timeout(10_000) });
+    const stream = result.Body as AsyncIterable<Uint8Array> | undefined;
+    if (!stream) throw new StorageError("Storage returned no upload bytes", "STORAGE_ERROR");
+    const chunks: Buffer[] = [];
+    let remaining = maxBytes;
+    for await (const chunk of stream) {
+      remaining -= chunk.length;
+      if (remaining < 0) {
+        throw new StorageError("Storage exceeded the prefix read budget", "STORAGE_ERROR");
+      }
+      chunks.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
+  }
+
   async getSignedUrl(
     key: string,
     options: SignedUrlOptions = {},
@@ -256,10 +520,13 @@ export class S3StorageProvider implements StorageProvider {
         Bucket: this.resolvedConfig.bucket,
         Key: key,
         ContentType: input.contentType,
+        ...(input.contentLength === undefined ? {} : { ContentLength: input.contentLength }),
+        ...(input.ifAbsent ? { IfNoneMatch: "*" } : {}),
       });
 
       const uploadUrl = await getSignedUrl(this.client, command, {
         expiresIn: ttl,
+        signableHeaders: new Set(["content-type", "content-length", "if-none-match"]),
       });
       const expiresAt = new Date(Date.now() + ttl * 1000);
 
@@ -268,6 +535,7 @@ export class S3StorageProvider implements StorageProvider {
         key,
         headers: {
           "Content-Type": input.contentType,
+          ...(input.ifAbsent ? { "If-None-Match": "*" } : {}),
         },
         expiresAt,
       };
@@ -324,9 +592,10 @@ export class S3StorageProvider implements StorageProvider {
         Key: key,
         UploadId: input.uploadId,
         PartNumber: input.partNumber,
+        ...(input.contentLength === undefined ? {} : { ContentLength: input.contentLength }),
       });
 
-      const url = await getSignedUrl(this.client, command, { expiresIn: ttl });
+      const url = await getSignedUrl(this.client, command, { expiresIn: ttl, signableHeaders: new Set(["content-length"]) });
       return {
         partNumber: input.partNumber,
         url,
@@ -357,7 +626,7 @@ export class S3StorageProvider implements StorageProvider {
         },
       });
 
-      const res = await this.client.send(command);
+      const res = await this.client.send(command, { abortSignal: AbortSignal.timeout(30_000) });
       const head = await this.headObject(key);
       const url = await this.getUrl(key);
 

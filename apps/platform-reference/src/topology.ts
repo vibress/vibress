@@ -52,30 +52,79 @@ export class UnsupportedAuthenticationModeError extends Error {
 }
 
 const PRODUCTION_ENVIRONMENTS = new Set(["production", "prod"]);
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 
-/**
- * The static bearer-token directory is a reference adapter, not production
- * authentication. It cannot be selected in a production-shaped process, and no
- * other mode is accepted until a production IdP adapter is approved and wired
- * (W1-T07).
- */
+function assertValidProductionOidcEnv(env: Record<string, string | undefined>): void {
+  if (env.PLATFORM_OIDC_PRODUCTION_APPROVED?.trim() !== "true") {
+    throw new UnsupportedAuthenticationModeError(
+      "Platform authentication is not activated in production; owner and production IdP gates remain required",
+    );
+  }
+  if (env.PLATFORM_OIDC_ALLOW_INSECURE_LOOPBACK?.trim() === "true") {
+    throw new UnsupportedAuthenticationModeError(
+      "Insecure loopback OIDC HTTP is prohibited in production",
+    );
+  }
+  const issuer = env.PLATFORM_OIDC_ISSUER?.trim() ?? "";
+  let issuerUrl: URL;
+  try {
+    issuerUrl = new URL(issuer);
+  } catch {
+    throw new UnsupportedAuthenticationModeError(
+      "PLATFORM_OIDC_ISSUER must be a valid HTTPS URL in production",
+    );
+  }
+  if (
+    issuerUrl.protocol !== "https:" ||
+    LOOPBACK_HOSTS.has(issuerUrl.hostname) ||
+    issuerUrl.username ||
+    issuerUrl.password ||
+    issuerUrl.search ||
+    issuerUrl.hash
+  ) {
+    throw new UnsupportedAuthenticationModeError(
+      "PLATFORM_OIDC_ISSUER must be a non-loopback HTTPS URL in production",
+    );
+  }
+  if (
+    !env.PLATFORM_OIDC_AUDIENCE?.trim() ||
+    !env.PLATFORM_OIDC_CLIENT_ID?.trim() ||
+    !env.PLATFORM_OIDC_CLIENT_SECRET?.trim()
+  ) {
+    throw new UnsupportedAuthenticationModeError(
+      "PLATFORM_OIDC_AUDIENCE, PLATFORM_OIDC_CLIENT_ID, and PLATFORM_OIDC_CLIENT_SECRET are required in production",
+    );
+  }
+}
+
+/** Production OIDC requires explicit approved IdP configuration; static reference mode is always prohibited in production. */
+export function assertPlatformAuthenticationMode(
+  env: Record<string, string | undefined>,
+): "reference" | "oidc" {
+  const mode = (env.PLATFORM_AUTH_MODE?.trim() || "reference").toLowerCase();
+  if (mode !== "reference" && mode !== "oidc") {
+    throw new UnsupportedAuthenticationModeError(`PLATFORM_AUTH_MODE '${mode}' is unsupported`);
+  }
+  const environment = env.PLATFORM_ENVIRONMENT?.trim().toLowerCase() ?? "";
+  const isProduction =
+    env.NODE_ENV?.trim().toLowerCase() === "production" ||
+    PRODUCTION_ENVIRONMENTS.has(environment);
+  if (isProduction) {
+    if (mode !== "oidc") {
+      throw new UnsupportedAuthenticationModeError(
+        "Static reference authentication is prohibited in production; approved OIDC is required",
+      );
+    }
+    assertValidProductionOidcEnv(env);
+  }
+  return mode;
+}
+
 export function assertReferenceAuthenticationMode(
   env: Record<string, string | undefined>,
 ): "reference" {
-  const mode = (env.PLATFORM_AUTH_MODE?.trim() || "reference").toLowerCase();
-  if (mode !== "reference") {
-    throw new UnsupportedAuthenticationModeError(
-      `PLATFORM_AUTH_MODE '${mode}' is not available: the production identity-provider adapter is not approved or wired (W1-T07)`,
-    );
+  if (assertPlatformAuthenticationMode(env) !== "reference") {
+    throw new UnsupportedAuthenticationModeError("PLATFORM_AUTH_MODE=oidc requires the configured OIDC adapter");
   }
-  const environment = env.PLATFORM_ENVIRONMENT?.trim().toLowerCase() ?? "";
-  if (
-    env.NODE_ENV?.trim().toLowerCase() === "production" ||
-    PRODUCTION_ENVIRONMENTS.has(environment)
-  ) {
-    throw new UnsupportedAuthenticationModeError(
-      "PLATFORM_AUTH_MODE=reference (static bearer tokens) is refused in a production-shaped environment; a production identity provider must be approved first (W1-T07)",
-    );
-  }
-  return mode;
+  return "reference";
 }

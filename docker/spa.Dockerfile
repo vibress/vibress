@@ -17,9 +17,11 @@ RUN pnpm --filter "@vibress/${APP}" build
 FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 ARG APP
 ENV APP=${APP}
-# Update alpine packages to patched builds (OS-level CVEs: openssl, zlib, etc.)
+# Keep the system upgrade and explicitly enforce the Alpine OpenSSL fix floor
+# for CVE-2026-124709. A stale cached layer cannot satisfy this new constraint.
 USER root
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache && \
+    apk add --no-cache --upgrade 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2'
 USER 101
 COPY docker/nginx.spa.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=builder --chown=101:101 /repo/apps/${APP}/dist /usr/share/nginx/html/${APP}

@@ -1,13 +1,16 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { storageService } from "../services";
 import crypto from "node:crypto";
 import Fastify, { FastifyInstance } from "fastify";
 import { storageRoutes } from "../routes/storage";
 import { DrizzleStorageRepository } from "@vibress/storage-domain";
-import { getDb, users } from "@vibress/database";
+import { getDb, storageConfigurations, users } from "@vibress/database";
 import {
-  defaultStorageRegistry,
   StorageCapabilities,
+  StorageError,
   StorageProvider,
+  VerifiedObject,
+  storageInstallationId,
 } from "@vibress/storage-core";
 import { AssetType } from "@vibress/media";
 
@@ -33,6 +36,19 @@ class ReadableFakeProvider implements StorageProvider {
   multipartSize = 0;
   objectHead: Buffer | null = null;
   deleted: string[] = [];
+  private multipartCompleted = new Set<string>();
+  private multipartMetadata = new Map<string, Record<string, string>>();
+  private published = new Map<string, VerifiedObject>();
+
+  reset() {
+    this.headSize = 0;
+    this.multipartSize = 0;
+    this.objectHead = null;
+    this.deleted = [];
+    this.multipartCompleted.clear();
+    this.multipartMetadata.clear();
+    this.published.clear();
+  }
 
   getCapabilities(): StorageCapabilities {
     return FAKE_CAPABILITIES;
@@ -47,6 +63,9 @@ class ReadableFakeProvider implements StorageProvider {
   async delete(key: string): Promise<void> {
     this.deleted.push(key);
   }
+  async deleteIfMatch(key: string, _etag: string): Promise<void> {
+    this.deleted.push(key);
+  }
   async exists(): Promise<boolean> {
     return true;
   }
@@ -56,9 +75,49 @@ class ReadableFakeProvider implements StorageProvider {
   async headObject() {
     return { size: this.headSize, contentType: "image/png", etag: "etag" };
   }
-  async getObjectBuffer(): Promise<Buffer | null> {
+  async getObjectPrefix(): Promise<Buffer> {
+    if (!this.objectHead) throw new Error("Fixture has no readable bytes");
     return this.objectHead;
   }
+  async verifyObject(key: string, maxBytes: number, sampleBytes = 0): Promise<VerifiedObject | null> {
+    const pub = this.published.get(key);
+    if (pub) return pub;
+    const isStaged = key.startsWith("media/.upload-staging/");
+    if (!isStaged) return null;
+    const isMultipart = this.multipartMetadata.has(key);
+    if (isMultipart && !this.multipartCompleted.has(key)) return null;
+    const size = isMultipart ? this.multipartSize : this.headSize;
+    if (size > maxBytes) {
+      throw new StorageError("Stored object exceeded its bound", "STORAGE_OBJECT_TOO_LARGE");
+    }
+    const bytes = this.objectHead ?? Buffer.alloc(0);
+    const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+    return {
+      size,
+      sha256,
+      sample: bytes.subarray(0, sampleBytes),
+      contentType: "image/png",
+      etag: "etag-staged",
+      metadata: this.multipartMetadata.get(key),
+    };
+  }
+  async publishVerifiedUpload(input: {
+    sourceKey: string; key: string; etag: string; sha256: string; size: number;
+    contentType: string; uploadId: string;
+  }): Promise<void> {
+    if (this.published.has(input.key)) {
+      throw new StorageError("Destination already exists", "STORAGE_UPLOAD_FAILED");
+    }
+    this.published.set(input.key, {
+      size: input.size,
+      sha256: input.sha256,
+      sample: Buffer.alloc(0),
+      contentType: input.contentType,
+      etag: "etag-published",
+      metadata: { "vibress-upload-id": input.uploadId },
+    });
+  }
+  async copyUploadSnapshot(): Promise<void> {}
   async createSignedUploadUrl(input: { key: string }) {
     return {
       uploadUrl: `http://fake/upload/${input.key}`,
@@ -66,13 +125,15 @@ class ReadableFakeProvider implements StorageProvider {
       expiresAt: new Date(Date.now() + 600000),
     };
   }
-  async createMultipartUpload(input: { key: string }) {
+  async createMultipartUpload(input: { key: string; metadata?: Record<string, string> }) {
+    this.multipartMetadata.set(input.key, input.metadata ?? {});
     return { uploadId: "mp-fake", key: input.key };
   }
   async getSignedPartUrl(input: { partNumber: number }) {
     return { partNumber: input.partNumber, url: "http://fake/part" };
   }
   async completeMultipartUpload(input: { key: string }) {
+    this.multipartCompleted.add(input.key);
     return {
       key: input.key,
       url: `http://fake/${input.key}`,
@@ -154,6 +215,13 @@ describe("API Security — Media Uploads & Direct Upload Hardening", () => {
 
   beforeEach(async () => {
     const db = getDb();
+    await db
+      .insert(storageConfigurations)
+      .values([
+        { id: "cfg-test", name: "cfg-test", providerType: "minio" },
+        { id: "fake-readable", name: "fake-readable", providerType: "minio" },
+      ])
+      .onConflictDoNothing();
     await db
       .insert(users)
       .values([
@@ -249,6 +317,7 @@ describe("API Security — Media Uploads & Direct Upload Hardening", () => {
   it("enforces actor ownership on direct upload complete", async () => {
     const session = await repo.createUploadSession({
       actorId: "test-user-2",
+      publicationId: "pub_default",
       storageKey: "media/test-direct-owner/photo.png",
       originalFilename: "photo.png",
       declaredMime: "image/png",
@@ -271,7 +340,11 @@ describe("API Security — Media Uploads & Direct Upload Hardening", () => {
   it("rejects direct upload complete when session is not in pending state", async () => {
     const session = await repo.createUploadSession({
       actorId: "test-user-1",
-      storageKey: "media/test-direct-state/photo.png",
+      publicationId: "pub_default",
+      installationId: storageInstallationId(),
+      storageConfigurationId: "cfg-test",
+      configurationRevision: new Date(),
+      storageKey: "media/.upload-staging/test-direct-state/photo.png",
       originalFilename: "photo.png",
       declaredMime: "image/png",
       expectedSize: 500,
@@ -294,7 +367,11 @@ describe("API Security — Media Uploads & Direct Upload Hardening", () => {
   it("rejects direct upload complete when session is expired", async () => {
     const session = await repo.createUploadSession({
       actorId: "test-user-1",
-      storageKey: "media/test-direct-exp/photo.png",
+      publicationId: "pub_default",
+      installationId: storageInstallationId(),
+      storageConfigurationId: "cfg-test",
+      configurationRevision: new Date(),
+      storageKey: "media/.upload-staging/test-direct-exp/photo.png",
       originalFilename: "photo.png",
       declaredMime: "image/png",
       expectedSize: 500,
@@ -313,9 +390,32 @@ describe("API Security — Media Uploads & Direct Upload Hardening", () => {
     expect(body.errors[0]?.code).toBe("STORAGE_UPLOAD_EXPIRED");
   });
 
+  it("fails closed on legacy unbound upload sessions without destination binding", async () => {
+    const session = await repo.createUploadSession({
+      actorId: "test-user-1",
+      publicationId: "pub_default",
+      storageKey: "media/test-legacy-unbound/photo.png",
+      originalFilename: "photo.png",
+      declaredMime: "image/png",
+      expectedSize: 500,
+      assetType: "image",
+      expiresAt: new Date(Date.now() + 600000),
+    });
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/media/uploads/direct/complete",
+      payload: { uploadSessionId: session.id },
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json().errors[0]?.code).toBe("STORAGE_UPLOAD_DESTINATION_UNAVAILABLE");
+  });
+
   it("enforces actor ownership on multipart upload complete", async () => {
     const session = await repo.createUploadSession({
       actorId: "test-user-2",
+      publicationId: "pub_default",
       storageKey: "media/test-mp-owner/video.mp4",
       originalFilename: "video.mp4",
       declaredMime: "video/mp4",
@@ -342,6 +442,7 @@ describe("API Security — Media Uploads & Direct Upload Hardening", () => {
   it("enforces actor ownership on multipart abort", async () => {
     const session = await repo.createUploadSession({
       actorId: "test-user-2",
+      publicationId: "pub_default",
       storageKey: "media/test-mp-abort/video.mp4",
       originalFilename: "video.mp4",
       declaredMime: "video/mp4",
@@ -396,7 +497,11 @@ describe("API Security — F-009 upload completion bounds and signature verifica
   }) {
     return repo.createUploadSession({
       actorId: currentUserId,
-      storageKey: storageKey(opts.filename ?? "photo.png"),
+      publicationId: "pub_default",
+      installationId: storageInstallationId(),
+      storageConfigurationId: readable.name,
+      configurationRevision: new Date(),
+      storageKey: storageKey(opts.filename ?? "photo.png").replace(/^media\//, "media/.upload-staging/"),
       originalFilename: opts.filename ?? "photo.png",
       declaredMime: opts.declaredMime ?? "image/png",
       expectedSize: opts.expectedSize,
@@ -411,9 +516,17 @@ describe("API Security — F-009 upload completion bounds and signature verifica
     filename?: string;
     declaredMime?: string;
   }) {
+    const id = crypto.randomUUID();
+    const stagedKey = `media/.upload-staging/${id}/${opts.filename ?? "photo.png"}`;
+    await readable.createMultipartUpload({ key: stagedKey, metadata: { "vibress-upload-id": id } });
     return repo.createUploadSession({
+      id,
       actorId: currentUserId,
-      storageKey: storageKey(opts.filename ?? "photo.png"),
+      publicationId: "pub_default",
+      installationId: storageInstallationId(),
+      storageConfigurationId: readable.name,
+      configurationRevision: new Date(),
+      storageKey: stagedKey,
       originalFilename: opts.filename ?? "photo.png",
       declaredMime: opts.declaredMime ?? "image/png",
       expectedSize: opts.expectedSize,
@@ -449,23 +562,17 @@ describe("API Security — F-009 upload completion bounds and signature verifica
     await app.register(storageRoutes);
     await app.ready();
 
-    defaultStorageRegistry.register(readable);
-    defaultStorageRegistry.register(headOnly);
+
   });
 
   beforeEach(() => {
-    readable.headSize = 0;
-    readable.multipartSize = 0;
-    readable.objectHead = null;
-    readable.deleted = [];
+    readable.reset();
     headOnly.deleted = [];
-    defaultStorageRegistry.setActiveProvider(readable.name);
+    vi.spyOn(storageService, "resolveSessionProvider").mockResolvedValue(readable);
   });
 
   afterAll(async () => {
-    defaultStorageRegistry.setActiveProvider("local");
-    defaultStorageRegistry.unregister(readable.name);
-    defaultStorageRegistry.unregister(headOnly.name);
+    vi.restoreAllMocks();
     await app.close();
   });
 
@@ -488,7 +595,8 @@ describe("API Security — F-009 upload completion bounds and signature verifica
     expect((await repo.findUploadSessionById(session.id))?.state).toBe(
       "failed",
     );
-    expect(readable.deleted).toContain(session.storageKey);
+    // ETag is unavailable when streaming aborts on size overflow; never delete unconditionally.
+    expect(readable.deleted).not.toContain(session.storageKey);
   });
 
   it("rejects a direct upload above the per-asset-type ceiling", async () => {
@@ -516,7 +624,7 @@ describe("API Security — F-009 upload completion bounds and signature verifica
     readable.headSize = 500;
     readable.objectHead = Buffer.from("#!/bin/sh\necho pwned\n");
     const session = await createDirectSession({
-      expectedSize: 1000,
+      expectedSize: 500,
       assetType: "image",
       filename: "innocent.png",
       declaredMime: "image/png",
@@ -537,7 +645,7 @@ describe("API Security — F-009 upload completion bounds and signature verifica
   });
 
   it("fails closed when the provider cannot read the object for verification", async () => {
-    defaultStorageRegistry.setActiveProvider(headOnly.name);
+    vi.mocked(storageService.resolveSessionProvider).mockResolvedValue(headOnly);
     const session = await createDirectSession({
       expectedSize: 1000,
       assetType: "image",
@@ -554,14 +662,41 @@ describe("API Security — F-009 upload completion bounds and signature verifica
     expect((await repo.findUploadSessionById(session.id))?.state).toBe(
       "failed",
     );
-    expect(headOnly.deleted).toContain(session.storageKey);
+    // Head-only providers lack ETag/deleteIfMatch verification; never delete unconditionally.
+    expect(headOnly.deleted).not.toContain(session.storageKey);
   });
 
   it("registers a verified direct upload within bounds", async () => {
     readable.headSize = 500;
     readable.objectHead = PNG_HEAD;
     const session = await createDirectSession({
-      expectedSize: 1000,
+      expectedSize: 500,
+      assetType: "image",
+    });
+
+    const complete = () => app.inject({
+      method: "POST",
+      url: "/media/uploads/direct/complete",
+      payload: { uploadSessionId: session.id },
+    });
+    const responses = await Promise.all([complete(), complete()]);
+    expect(responses.map((res) => res.statusCode).sort()).toEqual([200, 201]);
+    const [media, replay] = responses.map((res) => res.json().media);
+    expect(media.sizeBytes).toBe(500);
+    expect(media.checksum).toBe(crypto.createHash("sha256").update(PNG_HEAD).digest("hex"));
+    expect(media.storageKey).not.toContain(".upload-staging/");
+    expect(replay.id).toBe(media.id);
+    expect((await repo.findUploadSessionById(session.id))?.state).toBe(
+      "verified",
+    );
+    expect(readable.deleted).not.toContain(session.storageKey);
+  });
+
+  it("rejects a direct upload smaller than the reserved exact size", async () => {
+    readable.headSize = 200;
+    readable.objectHead = PNG_HEAD;
+    const session = await createDirectSession({
+      expectedSize: 500,
       assetType: "image",
     });
 
@@ -571,12 +706,10 @@ describe("API Security — F-009 upload completion bounds and signature verifica
       payload: { uploadSessionId: session.id },
     });
 
-    expect(res.statusCode).toBe(201);
-    expect(res.json().media.sizeBytes).toBe(500);
-    expect((await repo.findUploadSessionById(session.id))?.state).toBe(
-      "verified",
-    );
-    expect(readable.deleted).not.toContain(session.storageKey);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().errors[0].code).toBe("STORAGE_UPLOAD_INVALID");
+    expect((await repo.findUploadSessionById(session.id))?.state).toBe("failed");
+    expect(readable.deleted).toContain(session.storageKey);
   });
 
   it("rejects a multipart upload larger than the declared size", async () => {
@@ -601,14 +734,15 @@ describe("API Security — F-009 upload completion bounds and signature verifica
     expect((await repo.findUploadSessionById(session.id))?.state).toBe(
       "failed",
     );
-    expect(readable.deleted).toContain(session.storageKey);
+    // ETag is unavailable when streaming aborts on size overflow; never delete unconditionally.
+    expect(readable.deleted).not.toContain(session.storageKey);
   });
 
   it("rejects a multipart upload whose bytes do not match the declared MIME", async () => {
     readable.multipartSize = 500;
     readable.objectHead = Buffer.from("#!/bin/sh\necho pwned\n");
     const session = await createMultipartSession({
-      expectedSize: 1000,
+      expectedSize: 500,
       assetType: "image",
       filename: "innocent.png",
       declaredMime: "image/png",
@@ -634,7 +768,7 @@ describe("API Security — F-009 upload completion bounds and signature verifica
     readable.multipartSize = 500;
     readable.objectHead = PNG_HEAD;
     const session = await createMultipartSession({
-      expectedSize: 1000,
+      expectedSize: 500,
       assetType: "image",
     });
 

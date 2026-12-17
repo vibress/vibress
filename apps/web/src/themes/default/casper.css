@@ -2,8 +2,6 @@
    VIBRESS DEFAULT THEME - Reference Design Match (Vibress Casper Overhaul)
    ========================================================================== */
 
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap");
-
 :root {
   --vb-accent-color: #ff2865;
   --accent-color: var(--vb-accent-color);
@@ -23,7 +21,9 @@
   --border-subtle: #e2e8f0;
 
   --font-sans:
-    "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+    "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Noto Sans Arabic", "Geeza Pro", Tahoma, Arial,
+    sans-serif;
   --radius-full: 9999px;
   --radius-lg: 16px;
   --radius-md: 10px;
@@ -153,8 +153,8 @@ a {
 }
 
 .vb-head-subscribe-btn {
-  background-color: var(--vb-accent-color);
-  color: #ffffff;
+  background-color: var(--vb-subscribe-bg, #4338ca);
+  color: var(--vb-subscribe-text, #fff);
   border: none;
   padding: 0.55rem 1.35rem;
   border-radius: var(--radius-full);
@@ -166,7 +166,6 @@ a {
 }
 
 .vb-head-subscribe-btn:hover {
-  filter: brightness(0.92);
   transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
 }
@@ -201,7 +200,8 @@ a {
   margin: 0 auto;
   background-color: #ffffff;
   border-radius: var(--radius-full);
-  padding: 5px 5px 5px 22px;
+  padding-block: 5px;
+  padding-inline: 22px 5px;
   display: flex;
   align-items: center;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
@@ -218,12 +218,12 @@ a {
 }
 
 .inline-subscribe-pill input::placeholder {
-  color: #94a3b8;
+  color: #475569;
 }
 
 .inline-subscribe-submit {
-  background-color: var(--vb-accent-color);
-  color: #ffffff;
+  background-color: var(--vb-subscribe-bg, #4338ca);
+  color: var(--vb-subscribe-text, #fff);
   border: none;
   padding: 0.7rem 1.6rem;
   border-radius: var(--radius-full);
@@ -236,7 +236,6 @@ a {
 }
 
 .inline-subscribe-submit:hover {
-  filter: brightness(0.92);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
 }
 
@@ -476,7 +475,7 @@ a {
 .subscribe-modal-close {
   position: absolute;
   top: 1.25rem;
-  right: 1.25rem;
+  inset-inline-end: 1.25rem;
   background: none;
   border: none;
   color: #64748b;
@@ -609,20 +608,24 @@ a {
 /* Responsive Rules */
 @media (max-width: 768px) {
   .vb-head-inner {
-    grid-template-columns: auto 1fr;
-    row-gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
   }
   .vb-head-brand {
-    grid-column: 1 / -1;
     grid-row: 1;
+    min-inline-size: 0;
   }
-  .vb-head-menu-left {
-    grid-column: 1;
-    grid-row: 2;
+  .vb-head-logo {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
   }
+  .vb-head-menu-left .nav,
   .vb-head-actions {
-    grid-column: 2;
-    grid-row: 2;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
   .post-card-horizontal {
     flex-direction: column;

@@ -50,6 +50,12 @@ export class CollaborationRoom {
     return this.hydrated;
   }
 
+  /** A root with deletion structs is still an initialized collaborative
+   * document, even when it currently displays no text. */
+  public hasEditorRoot(): boolean {
+    return this.ydoc.share.has("root");
+  }
+
   public getStateVector(): Uint8Array {
     return Y.encodeStateVector(this.ydoc);
   }
@@ -235,37 +241,34 @@ export class CollaborationRoom {
       return;
     }
 
-    const generationChanged =
-      this.epoch !== params.epoch || this.generationId !== params.generationId;
-
+    // Build the complete state off to the side. A failed snapshot or a
+    // truncated tail must not leak partial content into this room or make it
+    // eligible for a successful synchronization handshake.
+    const hydratedDoc = new Y.Doc();
+    try {
+      if (params.snapshot) Y.applyUpdate(hydratedDoc, params.snapshot);
+      for (const update of params.updates) Y.applyUpdate(hydratedDoc, update);
+    } catch (error) {
+      hydratedDoc.destroy();
+      this.hydrated = false;
+      for (const peer of this.peers.values()) {
+        peer.fenced = true;
+        peer.handshakeComplete = false;
+      }
+      throw new CrdtPersistenceError(
+        "CRDT_HYDRATION_FAILED",
+        "The durable collaboration state could not be loaded",
+        error,
+      );
+    }
+    const previousDoc = this.ydoc;
+    this.ydoc = hydratedDoc;
     this.epoch = params.epoch;
     this.generationId = params.generationId;
-    if (params.restoredContent !== undefined) {
-      this.restoredContent = params.restoredContent;
-    }
-    if (generationChanged) {
-      try {
-        this.ydoc.destroy();
-      } catch {
-        // Ignore
-      }
-      this.ydoc = new Y.Doc();
-    }
-    if (params.snapshot) {
-      try {
-        Y.applyUpdate(this.ydoc, params.snapshot);
-      } catch (err) {
-        console.warn(`[Room ${this.postId}] Failed to hydrate snapshot:`, err);
-      }
-    }
-    for (const update of params.updates) {
-      try {
-        Y.applyUpdate(this.ydoc, update);
-      } catch (err) {
-        console.warn(`[Room ${this.postId}] Failed to hydrate update:`, err);
-      }
-    }
+    this.restoredContent = params.restoredContent ?? null;
+    this.updateCountSinceCompact = 0;
     this.hydrated = true;
+    previousDoc.destroy();
   }
 
   public validateIncomingUpdate(
@@ -383,7 +386,14 @@ export class CollaborationRoom {
     },
   ): Promise<void> {
     const persistAndApply = async (): Promise<void> => {
+      if (!this.hydrated) {
+        throw new CrdtPersistenceError(
+          "CRDT_HYDRATION_FAILED",
+          "Collaborative updates require a hydrated room",
+        );
+      }
       const isCurrent = () =>
+        this.hydrated &&
         !this.restorationBarrierActive &&
         !this.requiresRecovery &&
         this.epoch === expectedGeneration.epoch &&
@@ -417,6 +427,15 @@ export class CollaborationRoom {
     // the original error and must not acknowledge or broadcast the update.
     this.pendingWrite = result.then(() => undefined, () => undefined);
     return result;
+  }
+
+  /** Unlike the optional compaction snapshot, an empty catch-up is valid only
+   * when hydration and encoding both completed successfully. */
+  public getHydratedCatchUp(): { update: Uint8Array; stateVector: Uint8Array } {
+    if (!this.hydrated) {
+      throw new CrdtPersistenceError("CRDT_HYDRATION_FAILED", "Collaboration room is not hydrated");
+    }
+    return { update: Y.encodeStateAsUpdate(this.ydoc), stateVector: this.getStateVector() };
   }
 
   getCurrentStateUpdate(): Uint8Array | null {

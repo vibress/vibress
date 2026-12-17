@@ -7,7 +7,7 @@ import {
   syncVisualWithCode,
   type VisualAppIr,
   type VisualTableIr,
-} from "@vibress/studio-core";
+} from "@vibress/api-contracts";
 import { getActivePublicationId } from "../../lib/api/client";
 
 const CRM_TABLE: VisualTableIr = {

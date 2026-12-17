@@ -52,6 +52,7 @@ function setup(
   };
   const host = {
     loadModule: vi.fn(async () => module),
+    verifyExecutionAdmission: vi.fn(async () => undefined),
     requiresPublicationEnablement: vi.fn(() => true),
     readApprovedAdminUiAsset: vi.fn(async (_plugin: Plugin, _viewId: string) =>
       "<main lang=\"ar\" dir=\"rtl\">الدورات</main>"),

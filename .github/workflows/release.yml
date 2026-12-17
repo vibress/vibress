@@ -1,21 +1,21 @@
-name: Release
+# Verification only while production release authorization is pending.
+# A tag is not owner authority. Reintroduce publication only from a protected
+# workflow that verifies detached scoped authority and promotes those exact bytes.
+name: Release candidate verification
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
   verify-and-release:
-    name: Verify, Package & Publish Release
+    name: Verify and package (no publication)
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -60,19 +61,7 @@ jobs:
       - name: Package Theme Starter Distribution
         run: node scripts/pack-starter-theme.js
 
-      - name: Package Theme Designer Distribution
-        run: node scripts/pack-theme-designer-package.js
+      # Theme Designer Package and Morrowe Magazine sources + pack scripts now live in vibress/themes.
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        if: startsWith(github.ref, 'refs/tags/v')
-        with:
-          name: "Vibress ${{ github.ref_name }}"
-          draft: false
-          prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') }}
-          generate_release_notes: true
-          files: |
-            content/vibress-theme-starter.zip
-            VIBRESS_THEME_DESIGNER_PACKAGE.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Report release hold
+        run: echo 'Verification only. PRODUCTION_NO_GO; RELEASE_AUTHORIZATION_PENDING.'

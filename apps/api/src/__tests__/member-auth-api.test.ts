@@ -98,6 +98,64 @@ describe("Batch 8 — Member API Integration & Security", () => {
     expect(JSON.parse(res.body).errors[0].code).toBe("MEMBER_AUTH_REQUIRED");
   });
 
+  it("keeps session probes private and isolated to each member cookie", async () => {
+    const createSession = async (email: string) => {
+      await authService.requestAuthLink(email);
+      const rawToken = new URL(
+        mailer.sent[mailer.sent.length - 1]!.magicLinkUrl,
+      ).searchParams.get("token")!;
+      return authService.verifyAndCreateSession(rawToken);
+    };
+    const first = await createSession(`session-a-${Date.now()}@example.com`);
+    const second = await createSession(`session-b-${Date.now()}@example.com`);
+    const url = "/api/members/v1/session";
+    const firstCookie = `${MEMBER_COOKIE_NAME}=${first.sessionToken}`;
+    const secondCookie = `${MEMBER_COOKIE_NAME}=${second.sessionToken}`;
+
+    const firstResponse = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie: firstCookie },
+    });
+    const secondResponse = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie: secondCookie },
+    });
+    const anonymousResponse = await app.inject({ method: "GET", url });
+    const repeatedFirstResponse = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie: firstCookie },
+    });
+
+    for (const response of [
+      firstResponse,
+      secondResponse,
+      anonymousResponse,
+      repeatedFirstResponse,
+    ]) {
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["cache-control"]).toBe("private, no-store");
+    }
+    expect(firstResponse.json()).toMatchObject({
+      authenticated: true,
+      member: { id: first.member.id },
+    });
+    expect(secondResponse.json()).toMatchObject({
+      authenticated: true,
+      member: { id: second.member.id },
+    });
+    expect(anonymousResponse.json()).toEqual({
+      authenticated: false,
+      member: null,
+    });
+    expect(repeatedFirstResponse.json()).toMatchObject({
+      authenticated: true,
+      member: { id: first.member.id },
+    });
+  });
+
   it("admin member endpoint requires staff session (member cookie rejected)", async () => {
     const res = await app.inject({
       method: "GET",

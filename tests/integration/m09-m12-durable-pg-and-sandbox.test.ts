@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import Fastify from "fastify";
 import { Pool } from "pg";
 import { cleanupOrphanedSandboxContainers, recordCloudUsageEventPg, runInIsolatedOsProcess, runInLinuxContainerSandbox } from "@vibress/platform-kernel";
-import type { VisualAppIr } from "@vibress/studio-core";
+import type { VisualAppIr } from "@vibress/api-contracts";
 import { registerPlatformVisualBuilderRoutes } from "../../apps/api/src/routes/platform-visual-builder";
 
 let pool: Pool;

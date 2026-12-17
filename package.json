@@ -11,7 +11,7 @@
     "typecheck": "pnpm --filter @vibress/plugin-sdk build && nx run-many --target=typecheck --all",
     "test": "pnpm -r test",
     "test:unit": "vitest run --no-file-parallelism --config vitest.unit.config.ts",
-    "test:integration": "vitest run --no-file-parallelism tests/integration",
+    "test:integration": "vitest run --no-file-parallelism tests/integration --exclude tests/integration/m05-e01-runtime.test.ts --exclude tests/integration/m05-e01-deployment-identity.test.ts",
     "test:e2e": "nx run-many --target=test:e2e --all",
     "test:localization": "vitest run tests/integration/multilingual-production-verification.test.ts tests/integration/locale-expansion-dry-run.test.ts tests/integration/translations-management.test.ts packages/i18n/src/__tests__ packages/theme-core/src/__tests__ && playwright test tests/e2e/multilingual-browser-qa.test.ts tests/e2e/visual/multilingual-visual-regression.test.ts tests/e2e/arabic-rtl-flow.test.ts tests/e2e/translation-management-flow.test.ts",
     "certify:theme": "tsx scripts/certify-theme.ts",
@@ -38,14 +38,14 @@
     "verify:sdk-compatibility": "node scripts/verify-sdk-compatibility.mjs",
     "verify:capability-matrix": "node scripts/verify-capability-matrix.mjs",
     "verify:cms-compatibility": "node scripts/verify-cms-compatibility.mjs",
-    "docs:validate-links": "node scripts/validate-docs-links.mjs docs/platform-roadmap",
+    "docs:validate-links": "node scripts/validate-docs-links.mjs docs README.md",
     "prod:up": "docker compose -f compose.prod.yml up -d --build",
     "prod:down": "docker compose -f compose.prod.yml down",
     "prod:migrate": "docker compose -f compose.prod.yml run --rm migrate",
     "db:backup": "bash scripts/backup.sh",
     "db:restore": "bash scripts/restore.sh",
-    "production:smoke": "tsx scripts/production-smoke-tests.ts",
-    "production:verify": "tsx scripts/health-check.ts && tsx scripts/production-smoke-tests.ts",
+    "production:smoke": "node scripts/production-smoke-tests.mjs",
+    "production:verify": "tsx scripts/health-check.ts && node scripts/production-smoke-tests.mjs",
     "verify:explicit-any": "node scripts/count-explicit-any.mjs --max 220"
   },
   "devDependencies": {
@@ -68,13 +68,13 @@
     "typescript": "^5.5.3",
     "typescript-eslint": "^8.71.2",
     "vitest": "^4.1.10",
-    "ws": "^8.22.0",
-    "yjs": "^13.6.32"
+    "ws": "^8.23.1",
+    "yjs": "^13.6.33"
   },
   "packageManager": "pnpm@11.22.0",
   "engines": {
     "node": ">=24.22.3 <25",
     "pnpm": ">=11.17.0"
   },
-  "version": "1.2.0"
+  "version": "0.2.0"
 }

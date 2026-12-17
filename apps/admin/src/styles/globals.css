@@ -742,3 +742,17 @@ html[dir="rtl"] .studio-word-count-dock {
     background: var(--muted);
   }
 }
+
+/* Open Press platform branding follows the admin theme, not OS preference. */
+.vibress-brand-mark {
+  color: #090a0f;
+}
+.vibress-brand-mark-content {
+  fill: #087bf4;
+}
+.dark .vibress-brand-mark {
+  color: #ffffff;
+}
+.dark .vibress-brand-mark-content {
+  fill: #54a9ff;
+}

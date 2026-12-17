@@ -3,14 +3,16 @@ import {
   StorageConfiguration,
   CreateStorageConfigurationData,
   UpdateStorageConfigurationData,
+  UploadSession,
 } from "../domain/storage-config";
 import { encryptSecret, decryptSecret } from "@vibress/security";
 import { AuditRepository } from "@vibress/audit";
 import {
   StorageRegistry,
   defaultStorageRegistry,
-  LocalStorageProvider,
+  StorageProvider,
   StorageError,
+  storageInstallationId,
 } from "@vibress/storage-core";
 import {
   S3StorageProvider,
@@ -20,6 +22,8 @@ import {
 import { runInTransaction } from "@vibress/database";
 
 export class StorageService {
+  private readonly providers = new Map<string, { settings: string; provider: S3StorageProvider }>();
+
   constructor(
     private storageRepo: DrizzleStorageRepository,
     private auditRepo: AuditRepository,
@@ -36,6 +40,33 @@ export class StorageService {
 
   async getActiveConfiguration(): Promise<StorageConfiguration | null> {
     return this.storageRepo.findActiveConfiguration();
+  }
+
+  /** Hold the shared routing fence through the durable asset/session binding. */
+  async withActiveProvider<T>(
+    write: (provider: StorageProvider, configurationId: string | null, revision: Date | null) => Promise<T>,
+  ): Promise<T> {
+    return runInTransaction(async () => {
+      await this.storageRepo.lockRouting("shared");
+      const config = await this.storageRepo.findActiveConfiguration();
+      const provider = config ? this.providerForConfig(config) : this.registry.getProvider("local");
+      return write(provider, config?.id ?? null, config?.updatedAt ?? null);
+    });
+  }
+
+  async resolveAssetProvider(name: string | null | undefined): Promise<StorageProvider | null> {
+    if (!name || name === "local") return this.registry.getProvider("local");
+    if (name === "unsplash") return null;
+    const config = await this.storageRepo.findConfigurationById(name);
+    return config ? this.providerForConfig(config) : null;
+  }
+
+  /** Legacy unbound sessions give no evidence of the intended bucket. */
+  async resolveSessionProvider(session: UploadSession, publicationId: string | undefined): Promise<StorageProvider | null> {
+    if (!session.storageConfigurationId || !session.configurationRevision || !publicationId ||
+        session.installationId !== storageInstallationId() || session.publicationId !== publicationId) return null;
+    const config = await this.storageRepo.findConfigurationById(session.storageConfigurationId);
+    return !config || config.providerType === "local" ? null : this.providerForConfig(config);
   }
 
   async createConfiguration(
@@ -90,11 +121,21 @@ export class StorageService {
     data: UpdateStorageConfigurationData,
     actorId: string,
   ): Promise<StorageConfiguration> {
+    await this.storageRepo.lockRouting("exclusive");
     const existing = await this.storageRepo.findConfigurationById(id);
     if (!existing) {
       throw new StorageError(
         `Storage configuration not found: ${id}`,
         "STORAGE_CONFIGURATION_NOT_FOUND",
+      );
+    }
+
+    const location = ["providerType", "bucket", "endpoint", "region", "forcePathStyle"] as const;
+    const relocated = location.some((field) => data[field] !== undefined && data[field] !== existing[field]);
+    if (relocated && (existing.isActive || await this.storageRepo.configurationInUse(id))) {
+      throw new StorageError(
+        "Create a separate configuration to relocate an active or referenced destination",
+        "STORAGE_PROVIDER_IN_USE",
       );
     }
 
@@ -117,10 +158,7 @@ export class StorageService {
       updatePayload,
     );
 
-    // If updated config was active, re-activate in registry
-    if (updated.isActive) {
-      await this.instantiateAndRegisterProvider(updated);
-    }
+    if (updated.isActive && data.credentials) await this.verifyProvider(updated);
 
     await this.auditRepo.record({
       actorUserId: actorId,
@@ -148,6 +186,7 @@ export class StorageService {
     id: string,
     actorId: string,
   ): Promise<StorageConfiguration> {
+    await this.storageRepo.lockRouting("exclusive");
     const config = await this.storageRepo.findConfigurationById(id);
     if (!config) {
       throw new StorageError(
@@ -156,13 +195,8 @@ export class StorageService {
       );
     }
 
-    // Attempt to instantiate and register provider (will throw if credentials/connection invalid)
-    const provider = await this.instantiateAndRegisterProvider(config);
-
+    const provider = await this.verifyProvider(config);
     const activated = await this.storageRepo.activateConfiguration(id);
-
-    // Set registry active provider name
-    this.registry.setActiveProvider(provider.name);
 
     await this.auditRepo.record({
       actorUserId: actorId,
@@ -173,10 +207,28 @@ export class StorageService {
         name: activated.name,
         providerType: activated.providerType,
         providerName: provider.name,
+        routingRevision: activated.updatedAt.toISOString(),
       },
     });
 
     return activated;
+  }
+
+  /** Restore the built-in local default without relocating any data. */
+  async activateLocal(actorId: string): Promise<void> {
+    await runInTransaction(async () => {
+      await this.storageRepo.lockRouting("exclusive");
+      this.registry.getProvider("local"); // Never commit a rollback to an unavailable backend.
+      const previous = await this.storageRepo.findActiveConfiguration();
+      await this.storageRepo.deactivateConfigurations();
+      await this.auditRepo.record({
+        actorUserId: actorId,
+        action: "storage.provider.activated",
+        targetType: "storage_configuration",
+        targetId: "local",
+        metadata: { providerType: "local", previousConfigurationId: previous?.id ?? null },
+      });
+    });
   }
 
   async deleteConfiguration(id: string, actorId: string): Promise<void> {
@@ -187,6 +239,7 @@ export class StorageService {
     id: string,
     actorId: string,
   ): Promise<void> {
+    await this.storageRepo.lockRouting("exclusive");
     const existing = await this.storageRepo.findConfigurationById(id);
     if (!existing) {
       throw new StorageError(
@@ -194,9 +247,9 @@ export class StorageService {
         "STORAGE_CONFIGURATION_NOT_FOUND",
       );
     }
-    if (existing.isActive) {
+    if (existing.isActive || await this.storageRepo.configurationInUse(id)) {
       throw new StorageError(
-        "Cannot delete active storage configuration. Activate another configuration first.",
+        "Cannot delete a storage configuration that is active or referenced by media or an upload session.",
         "STORAGE_PROVIDER_IN_USE",
       );
     }
@@ -272,14 +325,21 @@ export class StorageService {
     return result;
   }
 
-  async instantiateAndRegisterProvider(
-    config: StorageConfiguration,
-  ): Promise<S3StorageProvider | LocalStorageProvider> {
-    if (config.providerType === "local") {
-      const localProvider = new LocalStorageProvider();
-      this.registry.register(localProvider);
-      return localProvider;
-    }
+  private async verifyProvider(config: StorageConfiguration): Promise<StorageProvider> {
+    const provider = this.providerForConfig(config);
+    if (provider instanceof S3StorageProvider) await provider.testConnection();
+    return provider;
+  }
+
+  private providerForConfig(config: StorageConfiguration): StorageProvider {
+    if (config.providerType === "local") return this.registry.getProvider("local");
+    // Cache clients, never routing decisions. Compare the exact committed settings.
+    const settings = JSON.stringify([
+      config.providerType, config.bucket, config.region, config.endpoint,
+      config.forcePathStyle, config.publicBaseUrl, config.encryptedCredentials,
+    ]);
+    const cached = this.providers.get(config.id);
+    if (cached?.settings === settings) return cached.provider;
 
     const creds = this.decryptConfigCredentials(config);
     const s3Config: S3StorageConfig = {
@@ -296,36 +356,12 @@ export class StorageService {
 
     const provider = new S3StorageProvider(s3Config);
 
-    // Register both by ID and by provider instance name
-    this.registry.register(provider);
-    return provider;
-  }
-
-  /**
-   * Initializes active storage provider at application startup.
-   */
-  async initializeStartupProvider(): Promise<void> {
-    try {
-      const activeConfig = await this.getActiveConfiguration();
-      if (activeConfig) {
-        const provider =
-          await this.instantiateAndRegisterProvider(activeConfig);
-        this.registry.setActiveProvider(provider.name);
-      } else {
-        // Fallback to local provider
-        const localProvider = new LocalStorageProvider();
-        this.registry.register(localProvider);
-        this.registry.setActiveProvider(localProvider.name);
-      }
-    } catch (err: unknown) {
-      console.warn(
-        "Failed to initialize active storage provider on startup. Falling back to local provider.",
-        err,
-      );
-      const localProvider = new LocalStorageProvider();
-      this.registry.register(localProvider);
-      this.registry.setActiveProvider(localProvider.name);
+    if (this.providers.size >= 32) {
+      const first = this.providers.keys().next().value;
+      if (first !== undefined) this.providers.delete(first);
     }
+    this.providers.set(config.id, { settings, provider });
+    return provider;
   }
 
   private decryptConfigCredentials(

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability Report
-    url: https://github.com/AbdullahZaher/vibress/security/advisories/new
+    url: https://github.com/vibress/vibress/security/advisories/new
     about: Please report security vulnerabilities privately according to SECURITY.md. Do NOT open public issues.
   - name: Community Discussions & Questions
-    url: https://github.com/AbdullahZaher/vibress/discussions
+    url: https://github.com/vibress/vibress/discussions
     about: Ask questions, share ideas, or get help from the Vibress community.

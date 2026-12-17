@@ -31,7 +31,7 @@ import {
   buildIsolatedPreviewConfig,
   syncVisualWithCode,
   type VisualAppIr,
-} from "@vibress/studio-core";
+} from "@vibress/api-contracts";
 
 const s3Provider = new S3StorageProvider({
   providerType: "minio",
@@ -120,6 +120,8 @@ describe("Phase C/D closure: Live MinIO S3 offboarding, M04/M05/M09/M11 runtime 
       installationId: fixture.installationId,
       scope: scopeFor(),
       legalHold: false,
+      executeDestructive: true,
+      destructiveAuthorization: { approvedBy: "m09-m11-test-harness", reason: "integration test execution" },
       reason: "s3 + pg offboarding",
       surfaces: ["POSTGRES", "OBJECT_STORAGE", "QUEUE"],
       exportSqlRows: async () => ({ objects: 1 }),

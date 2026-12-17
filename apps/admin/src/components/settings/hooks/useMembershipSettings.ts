@@ -17,7 +17,7 @@ const DEFAULT_STATE: MembershipSettingsState = {
   defaultNewsletterOptIn: false,
   memberSessionTtlHours: 720,
   currency: "USD",
-  stripeConnected: true,
+  stripeConnected: false,
 };
 
 export function useMembershipSettings() {
@@ -61,6 +61,8 @@ export function useMembershipSettings() {
         }
       }
 
+      loaded.stripeConnected = Boolean(res.capabilities?.billing?.enabled);
+
       setInitial(loaded);
       setDraft(loaded);
     } catch (err: unknown) {
@@ -91,6 +93,7 @@ export function useMembershipSettings() {
   const dirtyKeys = useMemo(() => {
     const keys: (keyof MembershipSettingsState)[] = [];
     for (const k of Object.keys(draft) as (keyof MembershipSettingsState)[]) {
+      if (k === "stripeConnected") continue;
       if (draft[k] !== initial[k]) {
         keys.push(k);
       }

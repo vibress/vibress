@@ -3,6 +3,7 @@ import { memberApi, MemberApiError } from "../lib/member-api";
 import { navigate } from "../router";
 import { Shell } from "../components/Shell";
 import { consumeReturnTo } from "../lib/return-to";
+import { usePortalLocale } from "../lib/i18n";
 
 type VerifyState = "verifying" | "success" | "error";
 
@@ -12,6 +13,7 @@ const inFlightVerifications = new Map<string, Promise<unknown>>();
 const verifiedTokens = new Set<string>();
 
 export function VerifyPage({ token }: { token: string }) {
+  const { tp } = usePortalLocale();
   const [state, setState] = useState<VerifyState>(() =>
     token && verifiedTokens.has(token) ? "success" : "verifying",
   );
@@ -105,12 +107,12 @@ export function VerifyPage({ token }: { token: string }) {
             </div>
           )}
           <h1 className="ap-title ap-title-sm">
-            {state === "verifying" ? "Verifying…" : "You're signed in"}
+            {state === "verifying" ? tp("Verifying…") : tp("You're signed in")}
           </h1>
           <p className="ap-sub">
             {state === "verifying"
-              ? "Checking your sign-in link."
-              : "Taking you back now."}
+              ? tp("Checking your sign-in link.")
+              : tp("Taking you back now.")}
           </p>
         </div>
       </Shell>
@@ -123,20 +125,20 @@ export function VerifyPage({ token }: { token: string }) {
         <div className="ap-icon ap-icon-bad" aria-hidden="true">
           !
         </div>
-        <h1 className="ap-title ap-title-sm">Link invalid or expired</h1>
+        <h1 className="ap-title ap-title-sm">{tp("Link invalid or expired")}</h1>
         <p className="ap-sub">
           {errorCode === "AUTH_TOKEN_USED"
-            ? "This sign-in link has already been used."
+            ? tp("This sign-in link has already been used.")
             : errorCode === "AUTH_TOKEN_EXPIRED"
-              ? "This sign-in link has expired."
-              : "This sign-in link is no longer valid."}
+              ? tp("This sign-in link has expired.")
+              : tp("This sign-in link is no longer valid.")}
         </p>
         <button
           onClick={() => navigate("/sign-in")}
           className="ap-btn ap-btn-block"
           style={{ marginTop: 28 }}
         >
-          Request a new link
+          {tp("Request a new link")}
         </button>
       </div>
     </Shell>

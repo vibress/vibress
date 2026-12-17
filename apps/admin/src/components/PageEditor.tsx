@@ -313,6 +313,16 @@ export const PageEditor: React.FC<PageEditorProps> = ({
     return () => { canceled = true; };
   }, [pageId, beginDocumentRequest]);
 
+  const finishWrite = useCallback((canAutosave: boolean) => {
+    saveInFlightRef.current = false;
+    setSaving(false);
+    if (canAutosave && !conflictRef.current && pendingLocalEditsRef.current && saveQueuedRef.current) {
+      saveQueuedRef.current = false;
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = setTimeout(() => { void savePageRef.current(true); }, 1200);
+    }
+  }, []);
+
   const savePage = useCallback(
     async (isAutosave = false) => {
       const isCurrent = beginDocumentRequest(pageId);
@@ -409,20 +419,10 @@ export const PageEditor: React.FC<PageEditorProps> = ({
           setErrorMsg(errorObj.message || "Save failed. Your draft remains in the editor.");
         }
       } finally {
-        if (isCurrent()) {
-          saveInFlightRef.current = false;
-          setSaving(false);
-          if (!conflictRef.current &&
-              pendingLocalEditsRef.current && saveQueuedRef.current &&
-              (submittedPageId || createdPageRef.current?.id)) {
-            saveQueuedRef.current = false;
-            if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-            autosaveTimerRef.current = setTimeout(() => { void savePageRef.current(true); }, 1200);
-          }
-        }
+        if (isCurrent()) finishWrite(Boolean(submittedPageId || createdPageRef.current?.id));
       }
     },
-    [pageId, currentUserId, onNavigate, beginDocumentRequest],
+    [pageId, currentUserId, onNavigate, beginDocumentRequest, finishWrite],
   );
 
   savePageRef.current = savePage;
@@ -456,7 +456,17 @@ export const PageEditor: React.FC<PageEditorProps> = ({
 
   const handlePublishToggle = async () => {
     const isCurrent = beginDocumentRequest(pageId);
-    if (!pageId || !canPublish) return;
+    if (!pageId || !canPublish || conflictRef.current || saveInFlightRef.current) return;
+    if (pendingLocalEditsRef.current) {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+      await savePage(false);
+      if (!isCurrent() || pendingLocalEditsRef.current) return;
+    }
+
+    // Publishing advances the revision too. Queue autosaves until it returns.
+    saveInFlightRef.current = true;
+    setSaving(true);
+    setErrorMsg(null);
     try {
       const endpoint =
         status === "published"
@@ -473,6 +483,8 @@ export const PageEditor: React.FC<PageEditorProps> = ({
       if (!isCurrent()) return;
       const errorObj = err as { message?: string };
       setErrorMsg(errorObj.message || "Publish toggle failed");
+    } finally {
+      if (isCurrent()) finishWrite(true);
     }
   };
 
@@ -541,7 +553,7 @@ export const PageEditor: React.FC<PageEditorProps> = ({
               variant="ghost"
               size="sm"
               onClick={handlePublishToggle}
-              disabled={autosaveState === "conflict"}
+              disabled={autosaveState === "conflict" || saveInFlightRef.current}
               loading={saving}
               loadingLabel={tr("Publishing...")}
               className="h-8 px-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 hover:bg-emerald-500/10 transition"

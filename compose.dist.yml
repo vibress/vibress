@@ -1,0 +1,220 @@
+# Production distribution Compose using immutable digest-pinned prebuilt images.
+# Source-based self-hosting remains supported via compose.prod.yml.
+#
+# All six application/gateway images are pinned by exact SHA-256 digest written
+# from the Cosign-verified vibress-release-descriptor.json during installation.
+
+name: vibress-prod
+
+networks:
+  frontend:
+  backend:
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_data:
+  vibress_content:
+  postgres_wal:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command:
+      - sh
+      - -ec
+      - |
+        archive=/var/lib/postgresql/wal_archive
+        install -d -m 0700 -o postgres -g postgres "$$archive"
+        exec docker-entrypoint.sh postgres \
+          -c wal_level=replica -c archive_mode=on -c archive_timeout=900 \
+          -c 'archive_command=if test -f /var/lib/postgresql/wal_archive/%f; then cmp -s %p /var/lib/postgresql/wal_archive/%f; else cp %p /var/lib/postgresql/wal_archive/%f.tmp && mv -f /var/lib/postgresql/wal_archive/%f.tmp /var/lib/postgresql/wal_archive/%f; fi'
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vibress}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-vibress}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - postgres_wal:/var/lib/postgresql/wal_archive
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vibress} -d ${POSTGRES_DB:-vibress}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: ${VIBRESS_REGISTRY:-ghcr.io/vibress}/api@${VIBRESS_API_DIGEST:?set VIBRESS_API_DIGEST in .env}
+    environment: &app-environment
+      NODE_ENV: production
+      VIBRESS_VERSION: ${VIBRESS_VERSION:?set VIBRESS_VERSION in .env}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      TRACING_ENABLED: ${TRACING_ENABLED:-true}
+      API_PORT: "7780"
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-vibress_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}
+      POSTGRES_WORKER_USER: ${POSTGRES_WORKER_USER:-vibress_worker}
+      POSTGRES_WORKER_PASSWORD: ${POSTGRES_WORKER_PASSWORD:?set POSTGRES_WORKER_PASSWORD in .env}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-vibress}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-vibress}
+      REDIS_URL: redis://redis:6379
+      SITE_URL: ${SITE_URL:?set SITE_URL}
+      PORTAL_URL: ${PORTAL_URL:-}
+      API_URL: ${API_URL:-}
+      SITE_NAME: ${SITE_NAME:-Vibress}
+      SITE_DESCRIPTION: ${SITE_DESCRIPTION:-Publishing Platform}
+      SITE_LOCALE: ${SITE_LOCALE:-en}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:?set ADMIN_ORIGIN}
+      PORTAL_ORIGIN: ${PORTAL_ORIGIN:?set PORTAL_ORIGIN}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-vibress_session}
+      MEMBER_SESSION_COOKIE_NAME: ${MEMBER_SESSION_COOKIE_NAME:-vibress_member_session}
+      SMTP_HOST: ${SMTP_HOST:-127.0.0.1}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-vibress@localhost.local}
+      EMAIL_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-}
+      MEMBERS_SIGNUP_ENABLED: ${MEMBERS_SIGNUP_ENABLED:-true}
+      NEWSLETTER_UNSUBSCRIBE_SECRET: ${NEWSLETTER_UNSUBSCRIBE_SECRET:?set NEWSLETTER_UNSUBSCRIBE_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      VIBRESS_ENCRYPTION_KEY: ${VIBRESS_ENCRYPTION_KEY:?set VIBRESS_ENCRYPTION_KEY}
+      VIBRESS_SETUP_TOKEN: ${VIBRESS_SETUP_TOKEN:-}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      STORAGE_LOCAL_ROOT: ${STORAGE_LOCAL_ROOT:-/repo/content/media}
+      VIBRESS_INSTALLATION_ID: ${VIBRESS_INSTALLATION_ID:-standalone}
+      EVENT_DELIVERY_MODE: ${EVENT_DELIVERY_MODE:-outbox}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      API_BODY_LIMIT_BYTES: ${API_BODY_LIMIT_BYTES:-1048576}
+    command: ["node", "dist/migrate.js"]
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ${VIBRESS_REGISTRY:-ghcr.io/vibress}/api@${VIBRESS_API_DIGEST:?set VIBRESS_API_DIGEST in .env}
+    restart: unless-stopped
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-vibress_app}:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-vibress}
+    volumes:
+      - vibress_content:/repo/content
+      - vibress_content:/repo/apps/api/content
+    networks: [frontend, backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7780/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    image: ${VIBRESS_REGISTRY:-ghcr.io/vibress}/worker@${VIBRESS_WORKER_DIGEST:?set VIBRESS_WORKER_DIGEST in .env}
+    restart: unless-stopped
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql://${POSTGRES_WORKER_USER:-vibress_worker}:${POSTGRES_WORKER_PASSWORD:?set POSTGRES_WORKER_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-vibress}
+    volumes:
+      - vibress_content:/repo/content
+      - vibress_content:/repo/apps/api/content
+    networks: [frontend, backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7782/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  web:
+    image: ${VIBRESS_REGISTRY:-ghcr.io/vibress}/web@${VIBRESS_WEB_DIGEST:?set VIBRESS_WEB_DIGEST in .env}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "7778"
+      HOSTNAME: 0.0.0.0
+      API_URL: "http://api:7780"
+      THEME_STORAGE_ROOT: "/repo/content/themes"
+      VIBRESS_ENCRYPTION_KEY: ${VIBRESS_ENCRYPTION_KEY:?set VIBRESS_ENCRYPTION_KEY}
+    volumes:
+      - vibress_content:/repo/content
+      - vibress_content:/repo/apps/api/content
+    networks: [frontend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7778/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  admin:
+    image: ${VIBRESS_REGISTRY:-ghcr.io/vibress}/admin@${VIBRESS_ADMIN_DIGEST:?set VIBRESS_ADMIN_DIGEST in .env}
+    restart: unless-stopped
+    networks: [frontend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/admin/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  portal:
+    image: ${VIBRESS_REGISTRY:-ghcr.io/vibress}/portal@${VIBRESS_PORTAL_DIGEST:?set VIBRESS_PORTAL_DIGEST in .env}
+    restart: unless-stopped
+    networks: [frontend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/portal/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  gateway:
+    image: ${VIBRESS_REGISTRY:-ghcr.io/vibress}/gateway@${VIBRESS_GATEWAY_DIGEST:?set VIBRESS_GATEWAY_DIGEST in .env}
+    restart: unless-stopped
+    ports:
+      - "${VIBRESS_PORT:-7777}:8080"
+    networks: [frontend]
+    depends_on:
+      - api
+      - worker
+      - web
+      - admin
+      - portal
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

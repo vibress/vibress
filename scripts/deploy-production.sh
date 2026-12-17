@@ -212,7 +212,12 @@ fi
 
 APP_PASSWORD="${POSTGRES_APP_PASSWORD:-$(grep -E '^[[:space:]]*POSTGRES_APP_PASSWORD=' "${ENV_FILE}" 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" || true)}"
 if [ -z "${APP_PASSWORD}" ] || [ "${APP_PASSWORD}" = "change-me-strong-app-password" ] || [ "${#APP_PASSWORD}" -lt 16 ]; then
-  echo "Error: POSTGRES_APP_PASSWORD must be a non-placeholder value of at least 16 characters in '${ENV_FILE}' (least-privilege api/worker database role)." >&2
+  echo "Error: POSTGRES_APP_PASSWORD must be a non-placeholder value of at least 16 characters in '${ENV_FILE}' (API database role)." >&2
+  exit 1
+fi
+WORKER_PASSWORD="${POSTGRES_WORKER_PASSWORD:-$(grep -E '^[[:space:]]*POSTGRES_WORKER_PASSWORD=' "${ENV_FILE}" 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" || true)}"
+if [ -z "${WORKER_PASSWORD}" ] || [ "${WORKER_PASSWORD}" = "change-me-strong-worker-password" ] || [ "${#WORKER_PASSWORD}" -lt 16 ] || [ "${WORKER_PASSWORD}" = "${APP_PASSWORD}" ]; then
+  echo "Error: POSTGRES_WORKER_PASSWORD must be a distinct non-placeholder value of at least 16 characters in '${ENV_FILE}'." >&2
   exit 1
 fi
 

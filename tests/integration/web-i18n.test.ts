@@ -4,7 +4,7 @@ import {
   webDictionary,
   createWebTranslator,
 } from "../../apps/web/src/lib/i18n";
-import { withMockEnv } from "@vibress/testing";
+import { withMockEnv } from "../helpers/testing";
 
 describe("Web i18n dictionary (H13)", () => {
   it("covers every user-facing key with a non-empty English value", () => {

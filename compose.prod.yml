@@ -10,8 +10,8 @@
 #     attach to it, but it has NO external routes, so databases are never
 #     reachable from outside the compose project.
 #
-# All containers run as non-root ("node" user for Node images, uid 101 for
-# the unprivileged nginx images, built-in non-root users for postgres/redis).
+# Runtime services run as non-root. The PostgreSQL bootstrap sets ownership
+# of the named WAL volume before the upstream entrypoint drops privileges.
 
 name: vibress-prod
 
@@ -31,15 +31,14 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     command:
-      - "postgres"
-      - "-c"
-      - "wal_level=replica"
-      - "-c"
-      - "archive_mode=on"
-      - "-c"
-      - "archive_command=test ! -f /var/lib/postgresql/wal_archive/%f && cp %p /var/lib/postgresql/wal_archive/%f"
-      - "-c"
-      - "archive_timeout=900"
+      - sh
+      - -ec
+      - |
+        archive=/var/lib/postgresql/wal_archive
+        install -d -m 0700 -o postgres -g postgres "$$archive"
+        exec docker-entrypoint.sh postgres \
+          -c wal_level=replica -c archive_mode=on -c archive_timeout=900 \
+          -c 'archive_command=if test -f /var/lib/postgresql/wal_archive/%f; then cmp -s %p /var/lib/postgresql/wal_archive/%f; else cp %p /var/lib/postgresql/wal_archive/%f.tmp && mv -f /var/lib/postgresql/wal_archive/%f.tmp /var/lib/postgresql/wal_archive/%f; fi'
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-vibress}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -78,16 +77,13 @@ services:
     restart: unless-stopped
     environment: &app-environment
       NODE_ENV: production
-      VIBRESS_VERSION: ${VIBRESS_VERSION:-1.0.0}
+      VIBRESS_VERSION: ${VIBRESS_VERSION:-0.2.0}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       METRICS_ENABLED: ${METRICS_ENABLED:-true}
       TRACING_ENABLED: ${TRACING_ENABLED:-true}
       API_PORT: "7780"
-      # api/worker connect as the least-privilege runtime role; the migrate
-      # service provisions it and keeps using POSTGRES_USER (owner).
+      # The request server receives only its own runtime credential.
       DATABASE_URL: postgresql://${POSTGRES_APP_USER:-vibress_app}:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-vibress}
-      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-vibress_app}
-      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}
       REDIS_URL: redis://redis:6379
       SITE_URL: ${SITE_URL:?set SITE_URL (public origin, e.g. https://example.com)}
       PORTAL_URL: ${PORTAL_URL:-}
@@ -109,12 +105,16 @@ services:
       EMAIL_WEBHOOK_SECRET: ${EMAIL_WEBHOOK_SECRET:-}
       MEMBERS_SIGNUP_ENABLED: ${MEMBERS_SIGNUP_ENABLED:-true}
       NEWSLETTER_UNSUBSCRIBE_SECRET: ${NEWSLETTER_UNSUBSCRIBE_SECRET:?set NEWSLETTER_UNSUBSCRIBE_SECRET}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:?set STRIPE_WEBHOOK_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       VIBRESS_ENCRYPTION_KEY: ${VIBRESS_ENCRYPTION_KEY:?set VIBRESS_ENCRYPTION_KEY}
       VIBRESS_SETUP_TOKEN: ${VIBRESS_SETUP_TOKEN:-}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_ROOT: ${STORAGE_LOCAL_ROOT:-/repo/content/media}
+      VIBRESS_INSTALLATION_ID: ${VIBRESS_INSTALLATION_ID:-standalone}
+      PLATFORM_ENVIRONMENT: ${PLATFORM_ENVIRONMENT:-}
+      PLATFORM_ARTIFACT_DIGEST: ${PLATFORM_ARTIFACT_DIGEST:-}
+      PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL: ${PLATFORM_DEPLOYMENT_VERIFIER_DATABASE_URL:-}
       EVENT_DELIVERY_MODE: ${EVENT_DELIVERY_MODE:-outbox}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       API_BODY_LIMIT_BYTES: ${API_BODY_LIMIT_BYTES:-1048576}
@@ -141,7 +141,9 @@ services:
       context: .
       dockerfile: docker/worker.Dockerfile
     restart: unless-stopped
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      DATABASE_URL: postgresql://${POSTGRES_WORKER_USER:-vibress_worker}:${POSTGRES_WORKER_PASSWORD:?set POSTGRES_WORKER_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-vibress}
     volumes:
       - vibress_content:/repo/content
       - vibress_content:/repo/apps/api/content
@@ -167,7 +169,13 @@ services:
       dockerfile: docker/api.Dockerfile
     environment:
       <<: *app-environment
-      # Migrations keep the owner role; api/worker use the runtime role.
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-vibress_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}
+      POSTGRES_WORKER_USER: ${POSTGRES_WORKER_USER:-vibress_worker}
+      POSTGRES_WORKER_PASSWORD: ${POSTGRES_WORKER_PASSWORD:?set POSTGRES_WORKER_PASSWORD in .env}
+      POSTGRES_PLATFORM_VERIFIER_USER: ${POSTGRES_PLATFORM_VERIFIER_USER:-vibress_platform_verifier}
+      POSTGRES_PLATFORM_VERIFIER_PASSWORD: ${POSTGRES_PLATFORM_VERIFIER_PASSWORD:-}
+      # Migrations retain schema ownership; neither runtime login does.
       DATABASE_URL: postgresql://${POSTGRES_USER:-vibress}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-vibress}
     command: ["node", "dist/migrate.js"]
     networks: [backend]

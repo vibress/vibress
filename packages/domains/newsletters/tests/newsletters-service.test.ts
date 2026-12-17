@@ -196,7 +196,12 @@ describe("NewslettersService", () => {
 
   it("setSubscription honors explicit subscribe/unsubscribe", async () => {
     const service = makeService();
-    const pref = await service.setSubscription("m1", "nl-1", false);
+    const pref = await service.setSubscription(
+      "m1",
+      "nl-1",
+      false,
+      "pub_default",
+    );
     expect(pref.subscribed).toBe(false);
   });
 
@@ -207,8 +212,14 @@ describe("NewslettersService", () => {
     };
     const service = makeService({ newsletterRepo: archivedRepo });
     await expect(
-      service.setSubscription("m1", "nl-1", true),
+      service.setSubscription("m1", "nl-1", true, "pub_default"),
     ).rejects.toMatchObject({ code: "NEWSLETTER_NOT_FOUND" });
+  });
+
+  it("lists preferences using the member's publication scope", async () => {
+    const service = makeService();
+    await service.listPreferencesForMember("m1", "pub-a");
+    expect(prefRepo.listForMember).toHaveBeenCalledWith("m1", "pub-a");
   });
 
   it("computes audience: excludes unsubscribed, suppressed, and unverified members", async () => {

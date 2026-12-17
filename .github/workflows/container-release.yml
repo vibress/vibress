@@ -1,0 +1,31 @@
+name: Container release admission
+
+# Read-only entry point. Do not add publisher permissions or environment
+# references until actual protections and the owner-approved release policy exist.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vibress-container-release
+  cancel-in-progress: false
+
+jobs:
+  source-admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7, observed in Core CI
+        with:
+          node-version: '24.22.3'
+      - name: Check exact Node version
+        shell: bash
+        run: test "$(node -v)" = v24.22.3
+      - name: Verify protected tag context and canonical release authorization
+        run: python3 -B scripts/check-container-release-admission.py

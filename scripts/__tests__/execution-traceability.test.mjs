@@ -29,17 +29,20 @@ function epicById(registry, id) {
 }
 
 describe("Epic execution traceability ledger (M00-E06)", () => {
-  it("parses all 140 Epics from the five Wave checklists", () => {
-    expect(parsedWave.issues).toEqual([]);
-    expect(parsedWave.epics).toHaveLength(TOTAL_EPICS);
-    expect(parsedWave.waveCounts).toEqual({
+  it("tracks all 140 Epics across the five Waves in the committed ledger", () => {
+    expect(committed.epics).toHaveLength(TOTAL_EPICS);
+    const waveCounts = {};
+    for (const epic of committed.epics) {
+      waveCounts[epic.wave] = (waveCounts[epic.wave] ?? 0) + 1;
+    }
+    expect(waveCounts).toEqual({
       "WAVE-01-M00-M02.md": 37,
       "WAVE-02-M03-M06.md": 42,
       "WAVE-03-M07-M08.md": 23,
       "WAVE-04-M09-M10.md": 18,
       "WAVE-05-M11-M12.md": 20,
     });
-    expect(new Set(parsedWave.epics.map((epic) => epic.id)).size).toBe(TOTAL_EPICS);
+    expect(new Set(committed.epics.map((epic) => epic.id)).size).toBe(TOTAL_EPICS);
   });
 
   it("matches the normative milestone specification Epic set exactly", () => {
@@ -64,7 +67,13 @@ describe("Epic execution traceability ledger (M00-E06)", () => {
 
   it("regeneration preserves human evidence instead of resetting it", () => {
     const originalM03 = epicById(committed, "M03-E01");
-    const rebuilt = buildRegistry(parsedWave, parsedMilestones, committed);
+    const syntheticWave = { epics: clone(committed.epics), issues: [], retiredMarkdownDocs: false };
+    const syntheticMilestones = {
+      epics: new Map(committed.epics.map((e) => [e.id, { id: e.id, title: e.milestoneSpecTitle ?? e.title }])),
+      issues: [],
+      retiredMarkdownDocs: false,
+    };
+    const rebuilt = buildRegistry(syntheticWave, syntheticMilestones, committed);
     const m03 = epicById(rebuilt, "M03-E01");
     expect(m03.implementation.pullRequest).toBe(213);
     expect(m03.evidence.testNames.length).toBeGreaterThan(0);
@@ -123,11 +132,17 @@ describe("Epic execution traceability ledger (M00-E06)", () => {
 
   it("rejects assessment drift from the checklist source", () => {
     const registry = clone(committed);
+    const syntheticWave = { epics: clone(committed.epics), issues: [], retiredMarkdownDocs: false };
+    const syntheticMilestones = {
+      epics: new Map(committed.epics.map((e) => [e.id, { id: e.id, title: e.milestoneSpecTitle ?? e.title }])),
+      issues: [],
+      retiredMarkdownDocs: false,
+    };
     const target = epicById(registry, "M02-E01");
     const checklistAssessment = target.assessment;
     const mutated = checklistAssessment === "CERTIFIED_RESTRICTED" ? "NOT_ACCEPTED" : "CERTIFIED_RESTRICTED";
     target.assessment = mutated;
-    const { errors } = validateLedger(registry, parsedWave, parsedMilestones);
+    const { errors } = validateLedger(registry, syntheticWave, syntheticMilestones);
     expect(errors).toEqual(
       expect.arrayContaining([
         `M02-E01: assessment drift (ledger ${mutated}, checklist ${checklistAssessment}); run --write`,
@@ -151,7 +166,8 @@ describe("Epic execution traceability ledger (M00-E06)", () => {
   it("renders a ledger with exact counts and no percentages", () => {
     const markdown = renderMarkdownLedger(committed);
     expect(markdown).toContain("Formally closed: 0/140");
-    expect(markdown).toContain("| M12-E09 |");
+    expect(markdown).toContain("| [M12-E09](./WAVE-05-M11-M12.md) | M12 |");
+    expect(markdown).toContain("Integration ancestry records inclusion");
     expect(markdown).not.toMatch(/\d+\s*%/);
   });
 });

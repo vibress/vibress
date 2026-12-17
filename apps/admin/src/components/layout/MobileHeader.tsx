@@ -1,7 +1,7 @@
 import React from "react";
 import { useAdminLocale } from "../../lib/admin-locale";
 import { Menu, Sun, Moon, Search, Plus } from "lucide-react";
-import vibressLogo from "../../assets/images/vibress-logo.png";
+import { VibressBrandMark } from "../common/VibressBrandMark";
 import { Button } from "../ui/button";
 import { IconButton } from "../ui/icon-button";
 
@@ -76,12 +76,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
         </IconButton>
 
         <div className="flex min-w-0 items-center gap-2">
-          <img
-            src={vibressLogo}
-            alt=""
-            aria-hidden="true"
-            className="hidden min-[400px]:block h-5 w-auto object-contain"
-          />
+          <VibressBrandMark className="hidden size-5 min-[400px]:block" />
           <span className="min-w-0 max-w-[100px] truncate text-sm font-semibold tracking-tight text-foreground min-[400px]:max-w-[170px]">
             {tr(getPageTitle())}
           </span>

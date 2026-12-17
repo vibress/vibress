@@ -1,12 +1,18 @@
 # Vibress
 
+<img src="assets/brand/open-press-adaptive.svg" alt="Vibress Open Press" width="64" height="64" />
+
+[Brand guidelines](docs/design/VIBRESS_BRAND_GUIDELINES.md)
+
 [![CI](https://github.com/vibress/vibress/actions/workflows/ci.yml/badge.svg)](https://github.com/vibress/vibress/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/vibress/vibress?color=blue)](https://github.com/vibress/vibress/releases)
+[![Development version: 0.2.0](https://img.shields.io/badge/version-0.2.0-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node: >=24.22.3](https://img.shields.io/badge/Node-%3E%3D24.22.3-brightgreen.svg)](package.json)
 [![pnpm: >=11.17.0](https://img.shields.io/badge/pnpm-%3E%3D11.17.0-orange.svg)](package.json)
 
-**Vibress** is a modern, high-performance, open-source Content Management System (CMS) and publication platform designed as a self-hostable, full-stack alternative to existing CMS engines.
+**Vibress** is an open-source, self-hostable content management system (CMS) and publishing platform designed for modern content creation and publishing.
+
+Vibress is currently in development, with `0.2.0` planned as its first public release.
 
 The name **Vibress** represents:
 - **Vibe**: Modern, AI-assisted development and creator workflows.
@@ -149,15 +155,15 @@ pnpm production:smoke
 
 ## Documentation & Operations
 
-Documentation is available in the [`docs/`](docs/) directory:
+Public user, operator, theme, and developer guides live in [`vibress/docs`](https://github.com/vibress/docs/tree/main/guides). Core internal architecture, security, database, and governance documentation remains in [`docs/`](docs/):
 
-- [**Self-Hosting Guide**](docs/deployment/SELF_HOSTING.md) — Step-by-step production deployment on VPS/bare-metal.
-- [**Production Runbook**](docs/deployment/PRODUCTION.md) — Security hardening, environment configuration, and operational guidance.
-- [**Docker Deployment**](docs/deployment/DOCKER.md) — Container topology, volumes, and health checks.
-- [**Backup & Disaster Recovery**](docs/deployment/SELF_HOSTING.md#10-backup--disaster-recovery) — Transactional backup and restore procedures.
-- [**Troubleshooting Runbooks**](docs/deployment/TROUBLESHOOTING.md) — Diagnostic guides and common remediation playbooks.
-- [**Social Icons & Profiles**](docs/administration/SOCIAL_LINKS_GUIDE.md) ([الدليل العربي](docs/administration/SOCIAL_LINKS_GUIDE.ar.md)) — Configure accounts, icon appearance, and theme integration.
-- [**Theme Developer Guide**](docs/themes/developer-guide.md) — Use publication social icons in third-party themes.
+- [**Self-Hosting Guide**](https://github.com/vibress/docs/blob/main/guides/deployment/SELF_HOSTING.md) — Step-by-step production deployment on VPS/bare-metal.
+- [**Production Runbook**](https://github.com/vibress/docs/blob/main/guides/deployment/PRODUCTION.md) — Security hardening, environment configuration, and operational guidance.
+- [**Docker Deployment**](https://github.com/vibress/docs/blob/main/guides/deployment/DOCKER.md) — Container topology, volumes, and health checks.
+- [**Backup & Disaster Recovery**](https://github.com/vibress/docs/blob/main/guides/deployment/SELF_HOSTING.md#5-maintenance-backups--upgrades) — Transactional backup and restore procedures.
+- [**Troubleshooting Runbooks**](https://github.com/vibress/docs/blob/main/guides/deployment/TROUBLESHOOTING.md) — Diagnostic guides and common remediation playbooks.
+- [**Social Icons & Profiles**](https://github.com/vibress/docs/blob/main/guides/administration/SOCIAL_LINKS_GUIDE.md) ([الدليل العربي](https://github.com/vibress/docs/blob/main/guides/administration/SOCIAL_LINKS_GUIDE.ar.md)) — Configure accounts, icon appearance, and theme integration.
+- [**Theme Developer Guide**](https://github.com/vibress/docs/blob/main/guides/themes/developer-guide.md) — Use publication social icons in third-party themes.
 - [**Changelog & Release Notes**](CHANGELOG.md) — Release history and notes.
 
 ---
@@ -170,7 +176,7 @@ For security vulnerability reporting and policies, please review [SECURITY.md](S
 
 ## Contributing
 
-We welcome community contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for contribution workflows, code quality guidelines, and testing requirements.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflows, code quality guidelines, and testing requirements.
 
 ---
 

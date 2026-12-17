@@ -7,7 +7,12 @@ export type ModuleSolveErrorCode =
   | "DUPLICATE_MODULE"
   | "CYCLE"
   | "ABI_MISMATCH"
+  | "HOST_MISMATCH"
+  | "SDK_MISMATCH"
+  | "SCHEMA_MISMATCH"
+  | "MISSING_COMPATIBILITY"
   | "MISSING_CAPABILITY"
+  | "MISSING_EVENT"
   | "CONFLICT";
 
 export class ModuleSolveError extends Error {
@@ -29,7 +34,31 @@ const MODULE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function parseSemver(v: string): [number, number, number] | null {
   const m = SEMVER_RE.exec(v);
   if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  const patch = Number(m[3]);
+  return [major, minor, patch].every(Number.isSafeInteger)
+    ? [major, minor, patch]
+    : null;
+}
+
+const SemverVersionSchema = z.string().regex(SEMVER_RE).refine(
+  (version) => parseSemver(version) !== null,
+  "invalid or unsafe semver version",
+);
+const SemverRangeSchema = z.string().regex(RANGE_RE).refine((range) => {
+  const match = RANGE_RE.exec(range);
+  return match !== null && parseSemver(`${match[2]}.${match[3]}.${match[4]}`) !== null;
+}, "invalid or unsafe semver range");
+
+function compareSemver(
+  left: readonly [number, number, number],
+  right: readonly [number, number, number],
+): number {
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return left[index]! < right[index]! ? -1 : 1;
+  }
+  return 0;
 }
 
 export function satisfiesSemverRange(version: string, range: string): boolean {
@@ -37,19 +66,18 @@ export function satisfiesSemverRange(version: string, range: string): boolean {
   const m = RANGE_RE.exec(range);
   if (!v || !m) return false;
   const [, op, rMajS, rMinS, rPatS] = m;
-  const rMaj = Number(rMajS);
-  const rMin = Number(rMinS);
-  const rPat = Number(rPatS);
+  const r = parseSemver(`${rMajS}.${rMinS}.${rPatS}`);
+  if (!r) return false;
+  const [rMaj, rMin, rPat] = r;
   const [vMaj, vMin, vPat] = v;
+  const cmp = compareSemver(v, r);
 
-  const cmp =
-    vMaj !== rMaj ? vMaj - rMaj : vMin !== rMin ? vMin - rMin : vPat - rPat;
   if (cmp < 0) return false;
   if (!op) return cmp === 0;
   if (op === "~") return vMaj === rMaj && vMin === rMin;
-  // Caret `^`: compatible within major version (or minor if major === 0).
-  if (rMaj === 0) return vMaj === 0 && vMin === rMin;
-  return vMaj === rMaj;
+  if (rMaj !== 0) return vMaj === rMaj;
+  if (rMin !== 0) return vMaj === 0 && vMin === rMin;
+  return vMaj === 0 && vMin === 0 && vPat === rPat;
 }
 
 function isSafeRelativeEntrypoint(p: string): boolean {
@@ -67,7 +95,7 @@ function hasUniqueItems(items: readonly string[]): boolean {
 const DependencySchema = z
   .object({
     id: z.string().regex(MODULE_ID_RE, "invalid dependency id"),
-    version: z.string().regex(RANGE_RE, "invalid dependency version range"),
+    version: SemverRangeSchema,
     optional: z.boolean().optional(),
   })
   .strict();
@@ -88,13 +116,12 @@ const RequiresSchema = z
   })
   .strict();
 
-const UnifiedModuleManifestSchema = z
+const UnifiedModuleManifestFields = z
   .object({
-    manifestVersion: z.literal(1),
     id: z.string().regex(MODULE_ID_RE, "invalid module id"),
     name: z.string().min(1),
-    version: z.string().regex(SEMVER_RE, "invalid semver"),
-    apiVersion: z.string().regex(RANGE_RE, "invalid apiVersion range"),
+    version: SemverVersionSchema,
+    apiVersion: SemverRangeSchema,
     entrypoint: z.string().min(1).refine(isSafeRelativeEntrypoint, "unsafe entrypoint path"),
     dependencies: z
       .array(DependencySchema)
@@ -112,6 +139,27 @@ const UnifiedModuleManifestSchema = z
     trustTier: z.enum(["core", "trusted", "sandboxed"]),
   })
   .strict();
+
+const ModuleCompatibilitySchema = z.object({
+  host: SemverRangeSchema,
+  sdk: SemverRangeSchema,
+  schema: z.object({
+    minimum: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    maximum: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  }).strict().refine((range) => range.minimum <= range.maximum, "invalid schema version range"),
+}).strict();
+
+const UnifiedModuleManifestV1Schema = UnifiedModuleManifestFields.extend({
+  manifestVersion: z.literal(1),
+});
+const UnifiedModuleManifestV2Schema = UnifiedModuleManifestFields.extend({
+  manifestVersion: z.literal(2),
+  compatibility: ModuleCompatibilitySchema,
+});
+const UnifiedModuleManifestSchema = z.discriminatedUnion("manifestVersion", [
+  UnifiedModuleManifestV1Schema,
+  UnifiedModuleManifestV2Schema,
+]);
 
 export type UnifiedModuleManifest = z.infer<typeof UnifiedModuleManifestSchema>;
 
@@ -135,9 +183,19 @@ export function parseUnifiedModuleManifest(input: unknown): UnifiedModuleManifes
   return deepFreeze(structuredClone(parsed.data));
 }
 
-export interface SolveModuleGraphInput {
+export interface ModuleRuntimeCompatibility {
+  readonly hostVersion: string;
+  readonly sdkVersion: string;
   readonly platformAbi: string;
+  readonly schemaVersion: number;
+}
+
+export interface SolveModuleGraphInput {
+  /** Legacy v1 solver input. Trusted callers should use runtimeCompatibility. */
+  readonly platformAbi?: string;
+  readonly runtimeCompatibility?: ModuleRuntimeCompatibility;
   readonly platformCapabilities?: readonly string[];
+  readonly platformEvents?: readonly string[];
   readonly modules: readonly unknown[];
 }
 
@@ -148,8 +206,8 @@ export interface SolvedModuleGraph {
 }
 
 export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGraph {
-  if (!input || !parseSemver(input.platformAbi) || !Array.isArray(input.modules) || input.modules.length === 0) {
-    throw new ModuleSolveError("INVALID_MANIFEST", "valid platformAbi and non-empty modules array are required");
+  if (!input || !Array.isArray(input.modules) || input.modules.length === 0) {
+    throw new ModuleSolveError("INVALID_MANIFEST", "non-empty modules array is required");
   }
 
   const byId = new Map<string, UnifiedModuleManifest>();
@@ -161,13 +219,38 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
     byId.set(mod.id, mod);
   }
 
+  const hasV2Manifest = [...byId.values()].some((mod) => mod.manifestVersion === 2);
+  const runtime = input.runtimeCompatibility;
+  if (hasV2Manifest && (!runtime ||
+      !parseSemver(runtime.hostVersion) || !parseSemver(runtime.sdkVersion) ||
+      !parseSemver(runtime.platformAbi) || !Number.isSafeInteger(runtime.schemaVersion) ||
+      runtime.schemaVersion < 1)) {
+    throw new ModuleSolveError("MISSING_COMPATIBILITY", "trusted host, SDK, ABI and schema compatibility evidence is required");
+  }
+  const platformAbi = runtime?.platformAbi ?? input.platformAbi;
+  if (typeof platformAbi !== "string" || !parseSemver(platformAbi)) {
+    throw new ModuleSolveError("INVALID_MANIFEST", "valid platformAbi is required");
+  }
+
   for (const mod of byId.values()) {
-    if (!satisfiesSemverRange(input.platformAbi, mod.apiVersion)) {
+    if (!satisfiesSemverRange(platformAbi, mod.apiVersion)) {
       throw new ModuleSolveError(
         "ABI_MISMATCH",
-        `module ${mod.id} requires ABI ${mod.apiVersion}, platform is ${input.platformAbi}`,
+        `module ${mod.id} requires ABI ${mod.apiVersion}, platform is ${platformAbi}`,
         mod.id,
       );
+    }
+    if (mod.manifestVersion === 2 && runtime) {
+      if (!satisfiesSemverRange(runtime.hostVersion, mod.compatibility.host)) {
+        throw new ModuleSolveError("HOST_MISMATCH", `module ${mod.id} is incompatible with host ${runtime.hostVersion}`, mod.id);
+      }
+      if (!satisfiesSemverRange(runtime.sdkVersion, mod.compatibility.sdk)) {
+        throw new ModuleSolveError("SDK_MISMATCH", `module ${mod.id} is incompatible with SDK ${runtime.sdkVersion}`, mod.id);
+      }
+      if (runtime.schemaVersion < mod.compatibility.schema.minimum ||
+          runtime.schemaVersion > mod.compatibility.schema.maximum) {
+        throw new ModuleSolveError("SCHEMA_MISMATCH", `module ${mod.id} is incompatible with schema ${runtime.schemaVersion}`, mod.id);
+      }
     }
     for (const conflictId of mod.conflictsWith ?? []) {
       if (byId.has(conflictId)) {
@@ -178,12 +261,44 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
 
   const providedCapabilities = new Set<string>(input.platformCapabilities ?? []);
   const capabilityProviders = new Map<string, string[]>();
+  const providedEvents = new Set<string>(input.platformEvents ?? []);
+  const eventProviders = new Map<string, string[]>();
+  const resourceOwners = new Map<string, string>();
+  const apiOwners = new Map<string, string>();
   for (const mod of byId.values()) {
+    for (const resource of mod.provides.resources) {
+      const prior = resourceOwners.get(resource);
+      if (prior && prior !== mod.id) {
+        throw new ModuleSolveError(
+          "CONFLICT",
+          `resource ${resource} is provided by both ${prior} and ${mod.id}`,
+          mod.id,
+        );
+      }
+      resourceOwners.set(resource, mod.id);
+    }
+    for (const api of mod.provides.apis) {
+      const prior = apiOwners.get(api);
+      if (prior && prior !== mod.id) {
+        throw new ModuleSolveError(
+          "CONFLICT",
+          `api ${api} is provided by both ${prior} and ${mod.id}`,
+          mod.id,
+        );
+      }
+      apiOwners.set(api, mod.id);
+    }
     for (const cap of mod.provides.capabilities) {
       providedCapabilities.add(cap);
       const list = capabilityProviders.get(cap) ?? [];
       list.push(mod.id);
       capabilityProviders.set(cap, list);
+    }
+    for (const evt of mod.provides.events) {
+      providedEvents.add(evt);
+      const list = eventProviders.get(evt) ?? [];
+      list.push(mod.id);
+      eventProviders.set(evt, list);
     }
   }
   for (const mod of byId.values()) {
@@ -192,6 +307,15 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
         throw new ModuleSolveError(
           "MISSING_CAPABILITY",
           `module ${mod.id} requires missing capability ${reqCap}`,
+          mod.id,
+        );
+      }
+    }
+    for (const reqEvent of mod.requires.events) {
+      if (!providedEvents.has(reqEvent)) {
+        throw new ModuleSolveError(
+          "MISSING_EVENT",
+          `module ${mod.id} requires missing event ${reqEvent}`,
           mod.id,
         );
       }
@@ -239,6 +363,11 @@ export function solveModuleGraph(input: SolveModuleGraphInput): SolvedModuleGrap
     }
     for (const reqCap of mod.requires.capabilities) {
       for (const providerId of capabilityProviders.get(reqCap) ?? []) {
+        if (providerId !== mod.id) addEdge(providerId, mod.id);
+      }
+    }
+    for (const reqEvent of mod.requires.events) {
+      for (const providerId of eventProviders.get(reqEvent) ?? []) {
         if (providerId !== mod.id) addEdge(providerId, mod.id);
       }
     }

@@ -15,6 +15,8 @@ import {
   TrustedExternalPluginHost, verifyTrustedPluginRelease, verifyOperatorReleaseAdmission,
   pluginEventLedger, pluginEventJobId, readPluginReceiptDiagnostics,
   type Plugin, type PluginHost, type ClaimedPluginEvent,
+  type UnifiedModuleDeploymentConfig,
+  resolveUnifiedModuleDeployment,
 } from "@vibress/plugins";
 import { tracedProcessor } from "./trace-helper";
 import { metrics } from "@vibress/observability";
@@ -112,11 +114,14 @@ export async function processAdmittedPluginEvent(
  * service detects it. Keep this adapter explicitly unit-testable.
  */
 export function createTrustedWorkerPluginHost(
-  operatorHost: Pick<TrustedExternalPluginHost, "loadModule" | "listTrustedFingerprints">,
+  operatorHost: Pick<TrustedExternalPluginHost,
+    "loadModule" | "listTrustedFingerprints" | "verifyExecutionAdmission">,
 ): PluginHost {
   return {
     loadModule: (plugin, expectedReleaseKey) =>
       operatorHost.loadModule(plugin, expectedReleaseKey),
+    verifyExecutionAdmission: (plugin, module) =>
+      operatorHost.verifyExecutionAdmission(plugin, module),
     requiresPublicationEnablement: () => true,
     getOperatorAdminFingerprints: () => operatorHost.listTrustedFingerprints(),
   };
@@ -162,15 +167,34 @@ export class PluginEventWorker {
       ? this.ready
       : process.env.VIBRESS_TRUSTED_PLUGIN_REQUIRE_SIGNATURE !== "1";
   }
-  private readonly operatorHost = new TrustedExternalPluginHost();
-  private readonly repository = new DrizzlePluginRepository();
-  private readonly service = new PluginsService(
-    this.repository,
-    new DrizzlePluginSettingRepository(),
-    createTrustedWorkerPluginHost(this.operatorHost),
-    new DrizzlePluginPublicationStateRepository(),
-    new DrizzlePluginPublicationSettingRepository(),
-  );
+  private operatorHost: TrustedExternalPluginHost;
+  private readonly repository: DrizzlePluginRepository;
+  private service: PluginsService;
+  private readonly deploymentInjectedForTest: boolean;
+
+  constructor(
+    unifiedModuleDeployment?: UnifiedModuleDeploymentConfig,
+    private readonly recoveryFence?: { assertWritable(): Promise<void> },
+  ) {
+    if (unifiedModuleDeployment &&
+        (process.env.NODE_ENV !== "test" || process.env.VIBRESS_DISPOSABLE_ONLY !== "true")) {
+      throw new Error("Direct plugin deployment injection is test-only");
+    }
+    this.deploymentInjectedForTest = unifiedModuleDeployment !== undefined;
+    this.repository = new DrizzlePluginRepository();
+    this.operatorHost = new TrustedExternalPluginHost(undefined, unifiedModuleDeployment);
+    this.service = this.createService();
+  }
+
+  private createService(): PluginsService {
+    return new PluginsService(
+      this.repository,
+      new DrizzlePluginSettingRepository(),
+      createTrustedWorkerPluginHost(this.operatorHost),
+      new DrizzlePluginPublicationStateRepository(),
+      new DrizzlePluginPublicationSettingRepository(),
+    );
+  }
 
   async start(): Promise<void> {
     // Only replicas with an explicit operator-approved release mount may
@@ -193,6 +217,14 @@ export class PluginEventWorker {
     } else {
       await verifyTrustedPluginRelease(process.env.VIBRESS_TRUSTED_PLUGIN_LOCKFILE);
     }
+    if (!this.deploymentInjectedForTest) {
+      const deployment = await resolveUnifiedModuleDeployment();
+      if (deployment) {
+        await this.service.shutdown();
+        this.operatorHost = new TrustedExternalPluginHost(undefined, deployment);
+        this.service = this.createService();
+      }
+    }
     // Reject an unmigrated database before opening the BullMQ consumer:
     // otherwise unadmitted pre-migration jobs could be silently consumed.
     await pluginEventLedger.assertReady();
@@ -203,6 +235,9 @@ export class PluginEventWorker {
     this.worker = new Worker<PluginWorkerEventJob>(
       QUEUE_NAMES.PLUGIN_EVENTS,
       tracedProcessor("worker.job.plugin-event", async (job) => {
+        if (this.recoveryFence) {
+          await this.recoveryFence.assertWritable();
+        }
         const outcome = await processAdmittedPluginEvent(job.data, job.id, pluginEventLedger, {
           getPlugin: (id) => this.repository.findById(id),
           approvedDigests: () => this.operatorHost.listTrustedFingerprints(),

@@ -22,6 +22,7 @@ import {
   planSchemaChanges,
 } from "../../packages/schema-engine/src";
 import { executeApprovedAdditiveColumn } from "../fixtures/m03-s03-legacy-operator-diagnostic";
+import { m03LogicalArchive, m03PhysicalCommand as physical } from "../fixtures/m03-recovery-fixture";
 import { executeApprovedAdditiveColumn as executeP06Raw,reconcileApprovedAdditiveColumn as reconcileP06Raw,collectDisposableRecoveryReadiness,collectDisposableRollbackEvidence,type SchemaOperatorRequest } from "../../packages/database/src/platform-schema-migration-operator";
 import { ExperimentalD1Budget } from "../../packages/database/src/schema-operator-experimental-deadline";
 import { FileExperimentalRecoveryAnchor, type ExperimentalRecoveryAnchor } from "../../packages/database/src/schema-operator-experimental-anchor";
@@ -103,6 +104,20 @@ async function connect(database: string, role?: string): Promise<Client> {
   return client;
 }
 
+async function awaitNoDatabaseSessions(cluster: Client, database: string): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const result = await cluster.query<{ remaining: string }>(
+      "SELECT count(*)::text AS remaining FROM pg_stat_activity a " +
+      "JOIN pg_database d ON d.oid = a.datid " +
+      "WHERE d.datname = $1 AND a.pid <> pg_backend_pid()",
+      [database],
+    );
+    if (result.rows[0]?.remaining === "0") return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error("disposable database still has sessions after bounded close wait: " + database);
+}
+
 /**
  * The supervisor closes its dedicated PostgreSQL client without awaiting the
  * socket close (see schema-operator-experimental-supervisor.ts `void close()`).
@@ -132,6 +147,21 @@ async function awaitQuiescentLab(cluster: Client, observer: Client, database: st
     "WHERE datname = $1 AND pid <> $2",
     [database, self],
   );
+  // pg_terminate_backend sends SIGTERM asynchronously; wait briefly for the backend to exit.
+  for (let i = 0; i < 40 && await count() !== 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  // The recovery fence also requires zero prepared transactions; a supervisor
+  // two-phase commit can outlive its backend, so drain prepared state too.
+  const preparedCount = async () => Number((await cluster.query<{ prepared: string }>(
+    "SELECT count(*)::text AS prepared FROM pg_prepared_xacts WHERE database = $1",
+    [database],
+  )).rows[0]?.prepared ?? -1);
+  for (let i = 0; i < 40 && await preparedCount() !== 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  const prepared = await preparedCount();
+  if (prepared !== 0) throw Error("disposable lab " + database + " is not quiescent: " + prepared + " prepared transaction(s) remain");
   const others = await count();
   if (others !== 0) throw Error("disposable lab " + database + " is not quiescent: " + others + " backend(s) remain");
 }
@@ -294,8 +324,9 @@ async function contentChecksum(lab: Lab): Promise<string> {
 
 beforeAll(async () => {
   const url = new URL(BASE_URL);
+  const allowedPorts = process.env.GITHUB_ACTIONS === "true" ? ["5433"] : ["5433", "5434"];
   if (!["127.0.0.1", "localhost"].includes(url.hostname) ||
-    url.port !== "5433" || url.pathname !== "/vibress" ||
+    !allowedPorts.includes(url.port) || url.pathname !== "/vibress" ||
     url.username !== "vibress" || url.password !== "vibress" || url.search !== "") {
     throw new Error("Refusing migration integration tests outside disposable loopback fixture");
   }
@@ -3387,10 +3418,8 @@ describe("P06 isolated same-name backup and external recovery epoch", () => {
     const checksum = await contentChecksum(lab);
     const key = lab.installationId+":"+lab.name;
     const oldEpoch = labEpochs.get(key)!;
-    const archive = spawnSync("docker", ["compose","-f","compose.dev.yml","exec","-T","postgres",
-      "pg_dump","-U","vibress","--format=custom","--dbname",lab.name],
-      { timeout: 20000, maxBuffer: 16*1024*1024 });
-    expect(archive.status).toBe(0);
+    const archive = m03LogicalArchive("dump", lab.name);
+    expect(archive.status, archive.stderr?.toString()).toBe(0);
     expect(archive.stdout.length).toBeGreaterThan(0);
     const approver = await connect(lab.name, lab.approver);
     try { await approver.query("SELECT public.s03_p06_revoke($1::uuid)", [revoked.approvalId]); }
@@ -3431,10 +3460,8 @@ describe("P06 isolated same-name backup and external recovery epoch", () => {
       await cluster.query("REVOKE CONNECT ON DATABASE "+escaped(lab.name)+" FROM PUBLIC");
       for (const role of [lab.author,lab.approver,lab.operatorRole,lab.runtimeRole])
         await cluster.query("GRANT CONNECT ON DATABASE "+escaped(lab.name)+" TO "+escaped(role));
-      const restore = spawnSync("docker", ["compose","-f","compose.dev.yml","exec","-T","postgres",
-        "pg_restore","-U","vibress","--exit-on-error","--single-transaction","--dbname",lab.name],
-        { input: archive.stdout, timeout: 20000, maxBuffer: 16*1024*1024 });
-      expect(restore.status).toBe(0);
+      const restore = m03LogicalArchive("load", lab.name, archive.stdout);
+      expect(restore.status, restore.stderr?.toString()).toBe(0);
       restored = {...lab,dbAdmin:await connect(lab.name),operator:await connect(lab.name,lab.operatorRole),
         runtime:await connect(lab.name,lab.runtimeRole)};
       labs[labs.indexOf(lab)] = restored;
@@ -4221,7 +4248,7 @@ it.each([["P06-E2E-47","cq",false],["P06-E2E-50","cu",true]] as const)("%s: actu
     }
     const rows=(await lab.dbAdmin.query<{value:string}>('SELECT to_jsonb(t)::text AS value FROM "public".'+esc(lab.table)+' t ORDER BY value')).rows;
     const dataDigests={[lab.table]:createHash("sha256").update(JSON.stringify(rows.map(row=>row.value))).digest("hex")};
-    const archive=spawnSync("docker",["compose","-f","compose.dev.yml","exec","-T","postgres","pg_dump","-U","vibress","--format=custom","--dbname",lab.name],{timeout:20000,maxBuffer:16*1024*1024});
+    const archive=m03LogicalArchive("dump",lab.name);
     expect(archive.status).toBe(0);expect(archive.stdout.length).toBeGreaterThan(0);
     if(lostAck){
       // Observe the original, unrewound database while new sessions are
@@ -4247,6 +4274,7 @@ it.each([["P06-E2E-47","cq",false],["P06-E2E-50","cu",true]] as const)("%s: actu
     }
     await cluster.query("ALTER DATABASE "+esc(lab.name)+" RENAME TO "+esc(retained));retainedExists=true;
     await cluster.query("ALTER DATABASE "+esc(retained)+" ALLOW_CONNECTIONS false");
+    await awaitNoDatabaseSessions(cluster,retained);
     const q=(await cluster.query<{oid:number;datallowconn:boolean;sessions:number;prepared:number}>(
       "SELECT d.oid,d.datallowconn,(SELECT count(*)::int FROM pg_stat_activity a WHERE a.datid=d.oid) AS sessions,(SELECT count(*)::int FROM pg_prepared_xacts p WHERE p.database=d.datname) AS prepared FROM pg_database d WHERE d.datname=$1",[retained])).rows[0]!;
     expect(q).toMatchObject({datallowconn:false,sessions:0,prepared:0});
@@ -4256,7 +4284,7 @@ it.each([["P06-E2E-47","cq",false],["P06-E2E-50","cu",true]] as const)("%s: actu
     await cluster.query("REVOKE CONNECT ON DATABASE "+esc(lab.name)+" FROM PUBLIC");
     for(const role of [lab.author,lab.approver,lab.operatorRole,lab.runtimeRole])
       await cluster.query("GRANT CONNECT ON DATABASE "+esc(lab.name)+" TO "+esc(role));
-    const recover=spawnSync("docker",["compose","-f","compose.dev.yml","exec","-T","postgres","pg_restore","-U","vibress","--exit-on-error","--single-transaction","--dbname",lab.name],{input:archive.stdout,timeout:20000,maxBuffer:16*1024*1024});
+    const recover=m03LogicalArchive("load",lab.name,archive.stdout);
     expect(recover.status).toBe(0);
     restored={...lab,current:lab.plan.proposedManifest,dbAdmin:await connect(lab.name),operator:await connect(lab.name,lab.operatorRole),runtime:await connect(lab.name,lab.runtimeRole)};
     labs[labs.indexOf(lab)]=restored;
@@ -4597,13 +4625,7 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
     ["PHY-M03-03", "cz", "lost-ack"],
     ["PHY-M03-07", "da", "corrupt-input"],
   ] as const)("%s: actual component physical WAL recovery (%s, %s)", async (scenario, key, mode) => {
-    const container=process.env.M03_PHYSICAL_CONTAINER;
-    if(container!=="vibress-m03-physical-ci" || process.env.GITHUB_ACTIONS!=="true") throw Error("dedicated CI container required");
-    const physical=(...args:string[])=>{
-      const x=spawnSync("bash",["tests/fixtures/m03-actual-physical-cluster.sh",...args],{encoding:"utf8",timeout:120000});
-      if(x.status!==0)throw Error("physical helper failed ["+args[0]+"]: "+x.stdout+" "+x.stderr);
-      console.info(x.stdout.trim());
-    };
+    physical("assert-owned");
     const start=performance.now();
     const lab=await createLab(key);labs.push(lab);await p06Install(lab);
     const request=await freshP06(lab),stale=await freshP06(lab);
@@ -4807,6 +4829,34 @@ describe.skipIf(process.env.M03_PHYSICAL_COMPONENT !== "1")("PHY-M03 actual comp
       const online={...restored,operator:await connect(lab.name,lab.operatorRole),runtime:await connect(lab.name,lab.runtimeRole),current:mode==="rewound"?lab.current:lab.plan.proposedManifest};
       labs[labs.indexOf(restored)]=online;
       if(mode!=="rewound"){
+        await installAdmissionObservationV1(online);
+        const target=a.snapshot().readyTarget!;
+        const physicalIdentity=(await online.dbAdmin.query<{databaseOid:string;systemIdentifier:string;timeline:number}>("SELECT oid::text AS \"databaseOid\",(pg_control_system()).system_identifier::text AS \"systemIdentifier\",(pg_control_checkpoint()).timeline_id AS timeline FROM pg_database WHERE datname=current_database()")).rows[0]!;
+        expect(physicalIdentity).toEqual({databaseOid:target.databaseOid,systemIdentifier:target.systemIdentifier,timeline:target.timeline});
+        const admissionTenant=asTenantId("tenant-a"),admissionPrincipal=asPrincipalId("v2-staff");
+        const admissionScope=verifyTenantScope({applicationId,tenantId:admissionTenant,principal:{id:admissionPrincipal,kind:"staff",applicationId,tenantIds:[admissionTenant],roles:["staff"],permissions:[]},
+          membership:{applicationId,tenantId:admissionTenant,principalId:admissionPrincipal,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"m03-ready-v2-test"}});
+        const admissionPool=new Pool({connectionString:urlFor(lab.name,lab.runtimeRole),max:1});
+        try{
+          const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid:target.databaseOid,systemIdentifier:target.systemIdentifier,
+            timeline:target.timeline,manifestDigest:target.manifestDigest,runtimeRole:lab.runtimeRole,epoch:a.snapshot().epoch,tenantId:String(admissionTenant),principalId:String(admissionPrincipal),confirm:"DISPOSABLE_ONLY" as const};
+          const initialSequence=a.snapshot().sequence;
+          const runner=new TenantUnitOfWork(admissionPool);
+          const observed=await runExperimentalRecoveryUnit(a,runner,expected,admissionScope,async tx=>(await tx.query<{application_id:string;tenant_id:string;principal_id:string}>(
+            "SELECT current_setting('vibress.application_id') AS application_id,current_setting('vibress.tenant_id') AS tenant_id,current_setting('vibress.principal_id') AS principal_id")).rows);
+          expect(observed).toEqual([{application_id:String(applicationId),tenant_id:String(admissionTenant),principal_id:String(admissionPrincipal)}]);
+          await expect(runExperimentalRecoveryUnit(a,runner,{...expected,tenantId:"tenant-b"},admissionScope,async()=>[])).rejects.toThrow();
+          await expect(runExperimentalRecoveryUnit(a,runner,{...expected,principalId:"other-staff"},admissionScope,async()=>[])).rejects.toThrow();
+          await expect(runExperimentalRecoveryUnit(a,runner,{...expected,installationId:asInstallationId("other-installation")},admissionScope,async()=>[])).rejects.toThrow();
+          expect(a.snapshot()).toMatchObject({readyTarget:target});
+          expect(a.snapshot().sequence).toBe(initialSequence+2);
+          expect(a.snapshot().businessScope).toBeUndefined();
+          console.info("M03_READY_V2_SCOPED_ADMISSION=PASS");
+        }finally{await admissionPool.end();}
+        // The experimental admission observer is SECURITY DEFINER and is never
+        // allowlisted by the production operator's effective-authority check.
+        // Revoke its temporary disposable grant before ordinary P06 execution.
+        await online.dbAdmin.query("REVOKE EXECUTE ON FUNCTION public.s03_p06_admission_observation_v1() FROM "+online.dbAdmin.escapeIdentifier(online.runtimeRole));
         await expect(executeP06Raw(online.operator,stale,new ExperimentalD1Budget(),a.proofAuthority(epochKeys.publicKey))).rejects.toMatchObject({code:"UNAUTHORIZED"});
         const scope={applicationId,installationId:lab.installationId};
         const next=compileResourceSchema([{...scope,id:"catalog",ownership:"application",fields:[
@@ -4910,12 +4960,21 @@ it("M03-ADMISSION-01: authority-local transaction fence through actual TenantUni
   const uow=new TenantUnitOfWork(pool),tenantId=asTenantId("disposable-tenant"),principalId=asPrincipalId("disposable-principal");
   const scope=verifyTenantScope({applicationId,tenantId,principal:{id:principalId,kind:"staff",applicationId,tenantIds:[tenantId],roles:["staff"],permissions:[]},
     membership:{applicationId,tenantId,principalId,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"disposable"}});
-  const databaseOid=(await lab.dbAdmin.query<{oid:string}>("SELECT oid::text AS oid FROM pg_database WHERE datname=current_database()")).rows[0]!.oid;
-  const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid,runtimeRole:lab.runtimeRole,epoch,confirm:"DISPOSABLE_ONLY" as const};
+  const actual=(await lab.dbAdmin.query<{databaseOid:string;systemIdentifier:string;timeline:number}>("SELECT oid::text AS \"databaseOid\",(pg_control_system()).system_identifier::text AS \"systemIdentifier\",(pg_control_checkpoint()).timeline_id AS timeline FROM pg_database WHERE datname=current_database()")).rows[0]!;
+  const databaseOid=actual.databaseOid;
+  const expected={applicationId,installationId:lab.installationId,databaseName:lab.name,databaseOid,systemIdentifier:actual.systemIdentifier,timeline:actual.timeline,manifestDigest:lab.current.digest,runtimeRole:lab.runtimeRole,epoch,tenantId:String(tenantId),principalId:String(principalId),confirm:"DISPOSABLE_ONLY" as const};
   const run=<T>(work:(tx:import("@vibress/tenancy").ScopedTransaction)=>Promise<T>)=>runExperimentalRecoveryUnit(auth,uow,expected,scope,work);
   const q='"public".'+lab.dbAdmin.escapeIdentifier(lab.table);
   try{
     expect(await run(async tx=>(await tx.query("SELECT name FROM "+q+" ORDER BY name")).rows)).toEqual([{name:"Alice"},{name:"Bob"}]);
+    const otherTenant=asTenantId("disposable-other-tenant"),otherPrincipal=asPrincipalId("disposable-other-principal");
+    const otherScope=verifyTenantScope({applicationId,tenantId:otherTenant,principal:{id:otherPrincipal,kind:"staff",applicationId,tenantIds:[otherTenant],roles:["staff"],permissions:[]},
+      membership:{applicationId,tenantId:otherTenant,principalId:otherPrincipal,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"disposable"}});
+    const beforeRejectedScopes=auth.authenticatedSnapshot();
+    await expect(runExperimentalRecoveryUnit(auth,uow,expected,otherScope,async()=>{throw Error("cross-tenant/principal admission reached work");})).rejects.toThrow();
+    await expect(runExperimentalRecoveryUnit(auth,uow,{...expected,installationId:asInstallationId("other-installation")},scope,async()=>{throw Error("cross-installation admission reached work");})).rejects.toThrow();
+    await expect(runExperimentalRecoveryUnit(auth,uow,{...expected,applicationId:asApplicationId("other-application")},scope,async()=>{throw Error("cross-application admission reached work");})).rejects.toThrow();
+    expect(auth.authenticatedSnapshot()).toEqual(beforeRejectedScopes);
     await expect(runExperimentalRecoveryUnit(auth,uow,{...expected,epoch:randomUUID()},scope,async()=>{throw Error("should not admit stale epoch");})).rejects.toThrow();
     let entered!:()=>void,release!:()=>void;
     const started=new Promise<void>(r=>{entered=r;}),hold=new Promise<void>(r=>{release=r;});
@@ -4957,8 +5016,10 @@ it("M03-REGISTRY-01: signed committed registry provenance, pure physical plannin
     dataDigests:{[lab.table]:createHash("sha256").update(JSON.stringify(data.map(x=>x.value))).digest("hex")}};
   const attest=(value:typeof evidence)=>sign(null,registryAcceptanceMessage(value),recoveryAdminKeys.privateKey).toString("base64url");
   await Promise.all([lab.operator.end(),lab.runtime.end()]);
-  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
+  // Fence before draining so no pool can reconnect in the window before the
+  // recovery observer asserts quiescence.
   await cluster.query("ALTER DATABASE "+cluster.escapeIdentifier(lab.name)+" ALLOW_CONNECTIONS false");
+  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
   try{
     const good=await verifyExperimentalRegistry(lab.dbAdmin,evidence,attest(evidence),recoveryAdminKeys.publicKey,authority);
     expect(good).toMatchObject({lifecycle:"VERIFIED_COMMITTED",revisionDigest:target.digest,operationId:req.operationId});
@@ -5048,8 +5109,9 @@ async function intAdmissionLab(key:Key,installOverride?:ReturnType<typeof asInst
   const uow=new TenantUnitOfWork(pool),tenantId=asTenantId("disposable-tenant"),principalId=asPrincipalId("disposable-principal");
   const scope=verifyTenantScope({applicationId,tenantId,principal:{id:principalId,kind:"staff",applicationId,tenantIds:[tenantId],roles:["staff"],permissions:[]},
     membership:{applicationId,tenantId,principalId,active:true,roles:["staff"],permissions:[]},authorization:{allowed:true,permissions:[],policyVersion:"disposable"}});
-  const databaseOid=(await lab.dbAdmin.query<{oid:string}>("SELECT oid::text AS oid FROM pg_database WHERE datname=current_database()")).rows[0]!.oid;
-  const expected={applicationId,installationId,databaseName:lab.name,databaseOid,runtimeRole:lab.runtimeRole,epoch,confirm:"DISPOSABLE_ONLY" as const};
+  const actual=(await lab.dbAdmin.query<{databaseOid:string;systemIdentifier:string;timeline:number}>("SELECT oid::text AS \"databaseOid\",(pg_control_system()).system_identifier::text AS \"systemIdentifier\",(pg_control_checkpoint()).timeline_id AS timeline FROM pg_database WHERE datname=current_database()")).rows[0]!;
+  const databaseOid=actual.databaseOid;
+  const expected={applicationId,installationId,databaseName:lab.name,databaseOid,systemIdentifier:actual.systemIdentifier,timeline:actual.timeline,manifestDigest:lab.current.digest,runtimeRole:lab.runtimeRole,epoch,tenantId:String(tenantId),principalId:String(principalId),confirm:"DISPOSABLE_ONLY" as const};
   const run=<T>(work:(tx:import("@vibress/tenancy").ScopedTransaction)=>Promise<T>)=>runExperimentalRecoveryUnit(authority,uow,expected,scope,work);
   return {lab,authority,pool,uow,scope,expected,run,root,anchor,q:'"public".'+lab.dbAdmin.escapeIdentifier(lab.table),cleanup:async()=>{authority.close();await pool.end();rmSync(root,{recursive:true,force:true});}};
 }
@@ -5121,8 +5183,10 @@ it("M03-INT-04: signed wrong previous digest must not become valid during real q
     dataDigests:{[lab.table]:createHash("sha256").update(JSON.stringify(data.map(x=>x.value))).digest("hex")}};
   const attest=(value:typeof evidence)=>sign(null,registryAcceptanceMessage(value),recoveryAdminKeys.privateKey).toString("base64url");
   await Promise.all([lab.operator.end(),lab.runtime.end()]);
-  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
+  // Fence before draining so no pool can reconnect in the window before the
+  // recovery observer asserts quiescence.
   await cluster.query("ALTER DATABASE "+cluster.escapeIdentifier(lab.name)+" ALLOW_CONNECTIONS false");
+  await awaitQuiescentLab(cluster,lab.dbAdmin,lab.name);
   try{
     const good=await verifyExperimentalRegistry(lab.dbAdmin,evidence,attest(evidence),recoveryAdminKeys.publicKey,authority);
     expect(good).toMatchObject({lifecycle:"VERIFIED_COMMITTED",revisionDigest:target.digest,operationId:req.operationId});
@@ -5237,7 +5301,22 @@ it.each(["wrong-app","wrong-installation","missing-epoch","missing-capability","
     }else if(mode==="ambiguous"){
       await admin.query("INSERT INTO public.platform_installations VALUES('other-installation',$1,'test')",[applicationId]);
     }else if(mode==="multiple-results"){
-      await admin.query("CREATE OR REPLACE FUNCTION public.s03_p06_admission_observation_v1() RETURNS TABLE(version integer,application_id text,installation_id text,epoch_id text,database_name text,database_oid text) LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $test$ SELECT 1,r.application_id,r.installation_id,e.epoch_id::text,current_database()::text,d.oid::text FROM public.platform_schema_registry r JOIN public.s03_p06_recovery_epochs e USING(installation_id) JOIN pg_catalog.pg_database d ON d.datname=current_database() CROSS JOIN generate_series(1,2) $test$");
+      await admin.query(`CREATE OR REPLACE FUNCTION public.s03_p06_admission_observation_v1()
+        RETURNS TABLE(version integer,application_id text,installation_id text,epoch_id text,database_name text,database_oid text,system_identifier text,timeline integer,manifest_digest text)
+        LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $test$
+        SELECT 1,r.application_id,r.installation_id,e.epoch_id::text,current_database()::text,d.oid::text,
+          (pg_control_system()).system_identifier::text,(pg_control_checkpoint()).timeline_id,r.manifest_digest
+        FROM public.platform_schema_registry r
+        JOIN public.platform_installations i ON i.id=r.installation_id AND i.application_id=r.application_id AND i.environment=r.environment
+        JOIN public.s03_p06_recovery_epochs e ON e.installation_id=r.installation_id
+        JOIN pg_catalog.pg_database d ON d.datname=current_database()
+        CROSS JOIN generate_series(1,2)
+        WHERE r.database_name=current_database() AND r.runtime_role=session_user
+          AND r.environment IN ('test','development')
+          AND (SELECT count(*) FROM public.platform_schema_registry)=1
+          AND (SELECT count(*) FROM public.platform_installations)=1
+          AND (SELECT count(*) FROM public.s03_p06_recovery_epochs)=1
+        $test$`);
     }else if(mode==="missing-epoch")await admin.query("DELETE FROM public.s03_p06_recovery_epochs");
     else if(mode==="missing-capability")await admin.query("REVOKE EXECUTE ON FUNCTION public.s03_p06_admission_observation_v1() FROM "+admin.escapeIdentifier(f.lab.runtimeRole));
     const invoke=mode==="wrong-pool"?runExperimentalRecoveryUnit(f.authority,f.uow,{...f.expected,databaseOid:"99999"},f.scope,async()=>{entered=true;}):f.run(async()=>{entered=true;});

@@ -39,7 +39,7 @@ export async function getSystemDiagnostics(): Promise<Record<string, unknown>> {
     searchIndexDocuments: searchCount,
     storageProvider: config.system.storageProvider,
     emailProvider: config.smtp.host ? "smtp" : "disabled",
-    billingProvider: config.billing.stripeSecretKey ? "stripe" : "unconfigured",
+    billingProvider: config.billing.enabled ? "stripe" : "unconfigured",
     uptimeSeconds: Math.round(process.uptime()),
     buildMetadata: {
       nodeEnv: config.env,
@@ -216,7 +216,7 @@ export async function runMaintenanceOperation(
       return { operation, accepted: true };
     }
     case "webhooks.retry-failed": {
-      // Re-enqueue failed webhook deliveries (bounded: status=failed)
+      // Re-enqueue failed and stranded pending webhook deliveries (bounded scan)
       await webhooksService.retryFailedDeliveries();
       return { operation, accepted: true };
     }

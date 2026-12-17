@@ -51,12 +51,16 @@ export function isSafeMediaAssetUrl(value: unknown): value is string {
     !value.split("/").some((segment) => segment === "..");
 }
 
+import type { MediaStorageRouting, MediaUploadJournal } from "./media-upload-journal";
+
 export class MediaService {
   constructor(
     private mediaRepo: MediaRepository,
     private storageRegistry: StorageRegistry,
     private auditRepo?: AuditRepository,
     private limitsConfig?: MediaLimitsConfig,
+    private routing?: MediaStorageRouting,
+    private writeJournal?: MediaUploadJournal,
   ) {}
 
   resolveProviderForAsset(
@@ -74,8 +78,12 @@ export class MediaService {
     return null;
   }
 
+  private async providerForStoredAsset(name: string | null | undefined): Promise<StorageProvider | null> {
+    return this.routing ? this.routing.resolveAssetProvider(name) : this.resolveProviderForAsset(name);
+  }
+
   async getMediaUrl(asset: MediaAsset): Promise<string | null> {
-    const provider = this.resolveProviderForAsset(asset.storageProvider);
+    const provider = await this.providerForStoredAsset(asset.storageProvider);
     if (provider) {
       const url = await provider.getUrl(asset.storageKey);
       return isSafeMediaAssetUrl(url) ? url : null;
@@ -118,9 +126,25 @@ export class MediaService {
     publicationId?: string,
   ): Promise<MediaAsset> {
     const validated = validateAndDetectFile(input, this.limitsConfig);
+    if (this.writeJournal) {
+      return this.writeJournal.upload({
+        validated, bytes: input.buffer, publicationId: input.publicationId || publicationId || "pub_default",
+        actorId: actorId || input.uploadedBy || null, idempotencyKey: input.idempotencyKey,
+      });
+    }
+    const write = (provider: StorageProvider) =>
+      this.uploadToProvider(provider, validated, input, actorId, publicationId);
+    return this.routing ? this.routing.withActiveProvider(write) : write(this.storageRegistry.getActiveProvider());
+  }
 
+  private async uploadToProvider(
+    storageProvider: StorageProvider,
+    validated: ReturnType<typeof validateAndDetectFile>,
+    input: UploadMediaInput,
+    actorId?: string,
+    publicationId?: string,
+  ): Promise<MediaAsset> {
     const assetId = crypto.randomUUID();
-    const storageProvider = this.storageRegistry.getActiveProvider();
     const storageKey = `media/${assetId}/${validated.originalFilename}`;
 
     let storedObject;
@@ -194,6 +218,8 @@ export class MediaService {
   async canStreamLocalMedia(storageKey: string, publicationId: string): Promise<boolean> {
     const asset = await this.mediaRepo.findByStorageKey(storageKey, undefined, { includeDeleted: true });
     if (!asset) {
+      // An unpublished or expired reservation is not a legacy file.
+      if (await this.writeJournal?.isManagedKey(storageKey)) return false;
       // Files that predate the media catalog belong to the original site.
       return publicationId === "pub_default";
     }
@@ -276,10 +302,10 @@ export class MediaService {
       throw new MediaInUseError(id, refCount);
     }
 
+    const provider = await this.providerForStoredAsset(asset.storageProvider);
     await this.mediaRepo.delete(id, publicationId);
 
-    // Invoke asset's owner storage provider to purge or soft-delete object if required
-    const provider = this.resolveProviderForAsset(asset.storageProvider);
+    // Never use the current write destination to delete an older asset.
     if (provider) {
       try {
         await provider.delete(asset.storageKey);

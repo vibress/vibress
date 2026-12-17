@@ -7,23 +7,69 @@ interface InlineSubscribeFormProps {
   buttonText?: string;
   placeholder?: string;
   variant?: "hero" | "footer";
+  locale?: string | undefined;
 }
 
 export function InlineSubscribeForm({
-  buttonText = t("subscribe.button"),
-  placeholder = t("modal.emailPlaceholder"),
+  buttonText,
+  placeholder,
   variant = "hero",
+  locale,
 }: InlineSubscribeFormProps) {
+  const resolvedButtonText = buttonText ?? t("subscribe.button", undefined, locale);
+  const resolvedPlaceholder = placeholder ?? t("modal.emailPlaceholder", undefined, locale);
   const [email, setEmail] = useState("");
-  const [status, setStatus] = useState<"idle" | "success">("idle");
+  const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || status === "submitting") return;
+
+    setStatus("submitting");
+    setFeedbackMessage(null);
+
+    try {
+      const res = await fetch("/api/members/v1/auth/request", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+
+      if (!res.ok) {
+        let errorMessage = t("subscribe.error", undefined, locale);
+        try {
+          const data = (await res.json()) as {
+            errors?: Array<{ message?: string }>;
+          };
+          if (data?.errors?.[0]?.message) {
+            errorMessage = data.errors[0].message;
+          }
+        } catch {
+          // Non-JSON error body
+        }
+        setStatus("error");
+        setFeedbackMessage(errorMessage);
+        return;
+      }
+
+      setEmail("");
       setStatus("success");
-      setTimeout(() => setStatus("idle"), 3000);
+      setFeedbackMessage(t("subscribe.checkEmail", undefined, locale));
+    } catch {
+      setStatus("error");
+      setFeedbackMessage(t("subscribe.error", undefined, locale));
     }
   };
+
+  const buttonLabel =
+    status === "submitting"
+      ? t("subscribe.submitting", undefined, locale)
+      : status === "success"
+        ? t("subscribe.buttonSuccess", undefined, locale)
+        : resolvedButtonText;
 
   return (
     <form
@@ -34,15 +80,44 @@ export function InlineSubscribeForm({
         <input
           type="email"
           required
-          placeholder={placeholder}
+          disabled={status === "submitting"}
+          placeholder={resolvedPlaceholder}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          aria-label={t("subscribe.emailLabel")}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (status !== "idle") {
+              setStatus("idle");
+              setFeedbackMessage(null);
+            }
+          }}
+          aria-label={t("subscribe.emailLabel", undefined, locale)}
         />
-        <button type="submit" className="inline-subscribe-submit">
-          {status === "success" ? t("subscribe.buttonSuccess") : buttonText}
+        <button
+          type="submit"
+          className="inline-subscribe-submit"
+          disabled={status === "submitting"}
+        >
+          {buttonLabel}
         </button>
       </div>
+      {feedbackMessage && (
+        <p
+          role={status === "error" ? "alert" : "status"}
+          aria-live="polite"
+          className={
+            status === "error"
+              ? "inline-subscribe-feedback is-error"
+              : "inline-subscribe-feedback is-success"
+          }
+          style={{
+            marginTop: "0.5rem",
+            fontSize: "0.875rem",
+            color: status === "error" ? "#dc2626" : "inherit",
+          }}
+        >
+          {feedbackMessage}
+        </p>
+      )}
     </form>
   );
 }

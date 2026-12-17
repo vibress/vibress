@@ -440,7 +440,6 @@ export async function authRoutes(fastify: FastifyInstance) {
       return reply.status(200).send({
         success: true,
         message: "If that email address is registered, password reset instructions have been sent.",
-        ...(config.isProduction ? {} : { token: rawToken, resetUrl }),
       });
     },
   });

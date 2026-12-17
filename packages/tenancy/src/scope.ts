@@ -36,6 +36,7 @@ export interface MembershipRecord {
   readonly active: boolean;
   readonly roles: readonly string[];
   readonly permissions: readonly string[];
+  readonly membershipVersion?: number;
 }
 
 export interface ScopeResolver {

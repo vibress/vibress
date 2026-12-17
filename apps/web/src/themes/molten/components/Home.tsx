@@ -7,6 +7,8 @@ import { t } from "../../../lib/i18n";
 
 export async function Home(props: ThemeHomeProps) {
   const posts = props.posts || [];
+  const locale = props.site.locale || "en";
+  const isRtl = locale.toLowerCase().startsWith("ar");
   const hasExplicitFeatured = posts.some((post) => post.featured);
 
   return (
@@ -19,7 +21,7 @@ export async function Home(props: ThemeHomeProps) {
         <main className="site-main vb-inner">
           <div className="post-feed vb-feed">
             {posts.map((post, index) => (
-              <PostCard key={post.id} post={post} isFeatured={index === 0 && !hasExplicitFeatured} />
+              <PostCard key={post.id} post={post} isFeatured={index === 0 && !hasExplicitFeatured} locale={locale} />
             ))}
           </div>
 
@@ -38,7 +40,7 @@ export async function Home(props: ThemeHomeProps) {
                   href={`/?page=${props.pagination.page - 1}`}
                   className="newer-posts"
                 >
-                  &larr; {t("home.newer")}
+                  {isRtl ? "\u2192" : "\u2190"} {t("home.newer", undefined, locale)}
                 </PreviewAnchor>
               ) : (
                 <span />
@@ -47,14 +49,14 @@ export async function Home(props: ThemeHomeProps) {
                 {t("home.pageInfo", {
                   page: props.pagination.page,
                   pages: props.pagination.pages,
-                })}
+                }, locale)}
               </span>
               {props.pagination.page < props.pagination.pages ? (
                 <PreviewAnchor
                   href={`/?page=${props.pagination.page + 1}`}
                   className="older-posts"
                 >
-                  {t("home.older")} &rarr;
+                  {t("home.older", undefined, locale)} {isRtl ? "\u2190" : "\u2192"}
                 </PreviewAnchor>
               ) : (
                 <span />

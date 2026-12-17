@@ -12,7 +12,7 @@ import {
 import { SettingRepository } from "@vibress/settings";
 
 export const DEFAULT_WHATS_NEW_FEED_URL =
-  "https://raw.githubusercontent.com/AbdullahZaher/vibress/main/.github/whats-new.json";
+  "https://raw.githubusercontent.com/vibress/vibress/main/.github/whats-new.json";
 
 export const WHATS_NEW_CACHE_TTL_MS = 60 * 60 * 1000; // 3600 seconds (1 hour)
 

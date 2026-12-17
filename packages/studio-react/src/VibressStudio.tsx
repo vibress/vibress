@@ -8,6 +8,7 @@ import {
   ErrorInfo,
   ReactNode,
 } from "react";
+import type { LexicalEditor } from "lexical";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -39,10 +40,10 @@ import {
   type DocumentResourceLimits,
 } from "@vibress/studio-core";
 import { serializeStudioDocument } from "@vibress/studio-serializer";
-import { logForensicEvent, extractDocStats } from "@vibress/studio-utils";
 import { StudioUploadContext, StudioUploadApi } from "./upload-context";
 import { StudioMediaContext, StudioMediaRequest } from "./media-context";
 import { CollaborationConfig } from "./collaboration/types";
+import { WebSocketCollaborationProvider } from "./collaboration/websocket-collaboration-provider";
 
 // @lexical/yjs 0.13.1 uses this update tag for remote collaboration.
 // lexical 0.13.1 does not export the newer COLLABORATION_TAG constant.
@@ -147,11 +148,13 @@ function InitialStatePlugin({
   const [editor] = useLexicalComposerContext();
   const lastIncoming = useRef<string | null>(null);
   const lastReplacement = useRef(replacementId);
+  const lastSyncedRoot = useRef(false);
   const metadataSequence = useRef(-1);
   const orderedMetadata = useRef(false);
   useEffect(() => {
     if (!document) return; // Invalid input must not consume authorization.
     const first = lastIncoming.current === null;
+    const enteringLocalSync = syncRoot && !lastSyncedRoot.current;
     const replacement =
       replacementId !== undefined && replacementId !== lastReplacement.current;
     const ordered =
@@ -160,6 +163,7 @@ function InitialStatePlugin({
       metadataRevision >= 0;
     if (
       !first &&
+      !enteringLocalSync &&
       !replacement &&
       (metadataRevision !== undefined || orderedMetadata.current)
     ) {
@@ -171,13 +175,13 @@ function InitialStatePlugin({
       return;
     }
     const incoming = JSON.stringify(document.root);
-    if (!first && !replacement && incoming === lastIncoming.current) return;
+    if (!first && !enteringLocalSync && !replacement && incoming === lastIncoming.current) return;
     try {
       const current = JSON.stringify(
         serializeStudioDocument(editor.getEditorState().toJSON().root).root,
       );
       if (syncRoot && current !== incoming) {
-        if (!replacement && hasLocalEdits()) return;
+        if (!replacement && !enteringLocalSync && hasLocalEdits()) return;
         const root = document.root.children.length
           ? document.root
           : {
@@ -193,6 +197,7 @@ function InitialStatePlugin({
       }
       lastIncoming.current = incoming;
       lastReplacement.current = replacementId;
+      lastSyncedRoot.current = syncRoot;
       metadataSequence.current = ordered ? metadataRevision : -1;
       orderedMetadata.current = metadataRevision !== undefined;
       onApplied(document, syncRoot);
@@ -285,18 +290,65 @@ export function VibressStudio({
   useEffect(() => {
     if (parsedDoc) setHasLoadedDocument(true);
   }, [parsedDoc]);
-  const editingPaused = readOnly || Boolean(migrationError);
+  const activeCollaborationProvider = useRef<ReturnType<CollaborationConfig["providerFactory"]>>();
+  const [bootstrapError, setBootstrapError] = useState<Error | null>(null);
+  const [failedCollaboration, setFailedCollaboration] = useState<CollaborationConfig | undefined>(undefined);
+  const effectiveCollaboration =
+    collaboration && failedCollaboration !== collaboration ? collaboration : undefined;
+  const [roomBinding, setRoomBinding] = useState<{
+    factory: CollaborationConfig["providerFactory"];
+    provider: ReturnType<CollaborationConfig["providerFactory"]>;
+    ready: boolean;
+  }>();
+  const collaborativeProvider = useMemo(() => {
+    if (!effectiveCollaboration) return undefined;
+    const makeProvider: CollaborationConfig["providerFactory"] = (id, docMap) => {
+      const provider = effectiveCollaboration.providerFactory(id, docMap);
+      activeCollaborationProvider.current = provider;
+      setBootstrapError(null);
+      setRoomBinding({ factory: makeProvider, provider, ready: false });
+      const setReady = (ready: boolean) => {
+        setRoomBinding((current) => current?.provider === provider && current.factory === makeProvider
+          ? { ...current, ready }
+          : current);
+      };
+      const markInitialSync = (synced: boolean) => {
+        if (!synced) return;
+        provider.off("sync", markInitialSync);
+        setReady(true);
+      };
+      provider.on("sync", markInitialSync);
+      if (provider instanceof WebSocketCollaborationProvider) {
+        const markFenced = () => {
+          provider.off("sync", markInitialSync);
+          setReady(false);
+        };
+        const markConnectionFailed = () => {
+          provider.off("sync", markInitialSync);
+          provider.off("connection-failed", markConnectionFailed);
+          setFailedCollaboration(effectiveCollaboration);
+        };
+        provider.on("restore", markFenced);
+        provider.on("epoch-conflict", markFenced);
+        provider.on("connection-failed", markConnectionFailed);
+      }
+      return provider;
+    };
+    return makeProvider;
+  }, [effectiveCollaboration]);
+  const collaborationPending = Boolean(effectiveCollaboration && collaborativeProvider &&
+    (roomBinding?.factory !== collaborativeProvider || !roomBinding.ready));
+  const collaborationPendingRef = useRef(collaborationPending);
+  collaborationPendingRef.current = collaborationPending;
+  // Do not accept edits in a room whose editable root can still be replaced
+  // by initial Yjs state. Subsequent disconnects retain the initialized draft.
+  const editingPaused = readOnly || Boolean(bootstrapError) || (!effectiveCollaboration && Boolean(migrationError)) || collaborationPending;
   const initialDocRef = useRef<StudioDocument>(
     parsedDoc ?? createEmptyStudioDocument(),
   );
 
   const initialEditorState = useMemo<string | null>(() => {
     const initialDoc = initialDocRef.current;
-    logForensicEvent("INITIAL_CONFIG_EDITOR_STATE", {
-      hasInitialDoc: !!initialDoc,
-      childCount: initialDoc?.root?.children?.length ?? 0,
-      stats: initialDoc ? extractDocStats(initialDoc) : null,
-    });
     if (
       initialDoc &&
       initialDoc.root &&
@@ -309,6 +361,30 @@ export function VibressStudio({
     }
     return null;
   }, []);
+
+  const bootstrapOptions = useRef({ resourceLimits, onError });
+  useEffect(() => { bootstrapOptions.current = { resourceLimits, onError }; }, [resourceLimits, onError]);
+  const bootstrapCollaboration = useCallback((editor: LexicalEditor) => {
+    const provider = activeCollaborationProvider.current;
+    if (!(provider instanceof WebSocketCollaborationProvider)) {
+      if (initialEditorState) editor.setEditorState(editor.parseEditorState(initialEditorState));
+      return;
+    }
+    const seed = provider.takeBootstrapDocument();
+    // Never replay a stale HTTP value into an initialized or unreadable room.
+    if (seed === undefined) return;
+    try {
+      const seedDocument = seed === null ? createEmptyStudioDocument() : migrateDocument(seed, bootstrapOptions.current.resourceLimits);
+      assertStudioDocumentEditable(seedDocument, seed);
+      acceptedDocument.current = seedDocument;
+      const state = editor.parseEditorState(JSON.stringify({ root: { ...seedDocument.root, version: 1 } }));
+      if (!state.isEmpty()) editor.setEditorState(state, { tag: "history-merge" });
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error("Unable to load authoritative room");
+      setBootstrapError(failure);
+      bootstrapOptions.current.onError?.(failure);
+    }
+  }, [initialEditorState]);
 
   const initialConfig = useMemo(
     () => ({
@@ -332,7 +408,7 @@ export function VibressStudio({
           },
         },
       ],
-      editable: !readOnly,
+      editable: !readOnly && !collaboration,
       onError: (error: Error) => {
         if (onError) onError(error);
       },
@@ -368,7 +444,7 @@ export function VibressStudio({
         },
       },
     }),
-    [readOnly, onError],
+    [readOnly, collaboration, initialEditorState, onError],
   );
 
   const recoveryCopy =
@@ -405,7 +481,7 @@ export function VibressStudio({
       </details>
     </div>
   ) : null;
-  if (!parsedDoc && !hasLoadedDocument) return recoveryNotice;
+  if (!effectiveCollaboration && !parsedDoc && !hasLoadedDocument) return recoveryNotice;
 
   return (
     <StudioErrorBoundary onError={onError}>
@@ -415,6 +491,7 @@ export function VibressStudio({
         >
           <div className={`vibress-studio-editor ${className}`}>
             {recoveryNotice}
+            {bootstrapError && <p role="alert">Unable to load the authoritative collaboration document. Editing is paused.</p>}
             {snapshotError && (
               <div role="alert" aria-live="polite">
                 <strong>Draft not saved:</strong> {snapshotError.message} Your
@@ -438,7 +515,8 @@ export function VibressStudio({
                     contentEditable={
                       <ContentEditable
                         className="vibress-studio-content focus:outline-none"
-                        aria-label="Editor content"
+                        ariaLabel="Editor content"
+                        ariaMultiline={true}
                         style={{
                           outline: "none",
                           minHeight: "40vh",
@@ -456,7 +534,6 @@ export function VibressStudio({
                           maxWidth: "740px",
                           marginInline: "auto",
                           color: "var(--muted-foreground)",
-                          opacity: 0.55,
                           pointerEvents: "none",
                           fontSize: "1.125rem",
                           lineHeight: "1.8",
@@ -467,16 +544,16 @@ export function VibressStudio({
                     }
                     ErrorBoundary={LexicalErrorBoundary}
                   />
-                  {collaboration ? (
+                  {effectiveCollaboration && collaborativeProvider ? (
                     <CollaborationPlugin
-                      id={collaboration.id}
-                      providerFactory={collaboration.providerFactory}
+                      id={effectiveCollaboration.id}
+                      providerFactory={collaborativeProvider}
                       shouldBootstrap={true}
-                      username={collaboration.user.name}
+                      username={effectiveCollaboration.user.name}
                       cursorColor={
-                        collaboration.cursorColor || collaboration.user.color
+                        effectiveCollaboration.cursorColor || effectiveCollaboration.user.color
                       }
-                      initialEditorState={initialEditorState}
+                      initialEditorState={bootstrapCollaboration}
                     />
                   ) : (
                     <HistoryPlugin />
@@ -510,7 +587,7 @@ export function VibressStudio({
                     document={parsedDoc}
                     replacementId={replacementId}
                     metadataRevision={metadataRevision}
-                    syncRoot={!collaboration}
+                    syncRoot={!effectiveCollaboration}
                     hasLocalEdits={hasLocalEdits}
                     onApplied={onApplied}
                     onError={onError}
@@ -524,7 +601,10 @@ export function VibressStudio({
                         lastEditorRoot.current = rootJson;
                         return;
                       }
-                      if (migrationError) {
+                      if (collaborationPendingRef.current) {
+                        return;
+                      }
+                      if (bootstrapError || (!effectiveCollaboration && migrationError)) {
                         dirty.current = true;
                         return;
                       }
@@ -536,12 +616,6 @@ export function VibressStudio({
                           resourceLimits,
                           acceptedDocument.current,
                         );
-                        const stats = extractDocStats(studioDoc);
-                        logForensicEvent("AFTER_SERIALIZE", {
-                          childCount: stats.childCount,
-                          wordCount: stats.wordCount,
-                          hash: stats.hash,
-                        });
                         lastEditorRoot.current = rootJson;
                         dirty.current = true;
                         setSnapshotError(null);
@@ -549,7 +623,7 @@ export function VibressStudio({
                         // competing HTTP autosaves from every connected peer.
                         onChange?.(
                           studioDoc,
-                          collaboration && tags.has(LEGACY_COLLABORATION_TAG) ? "remote" : "local",
+                          effectiveCollaboration && tags.has(LEGACY_COLLABORATION_TAG) ? "remote" : "local",
                         );
                       } catch (error) {
                         const recoverable =

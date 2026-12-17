@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import crypto from "node:crypto";
 import { buildApp } from "../main";
+import { staffAuthMailer } from "../mailer/staff-auth-mailer";
 import { FastifyInstance } from "fastify";
 import {
   getDb,
@@ -407,21 +408,79 @@ describe("AUTH-01 & AUTH-02: Staff Identity Lifecycle & Password Recovery Suite"
 
       expect(res.statusCode).toBe(200);
       const body = JSON.parse(res.body);
-      expect(body.message).toContain("If that email address is registered");
+      expect(body).toEqual({
+        success: true,
+        message: "If that email address is registered, password reset instructions have been sent.",
+      });
     });
 
-    it("generates secure reset token for active staff member", async () => {
-      const res = await app.inject({
-        method: "POST",
-        url: "/api/admin/v1/auth/forgot-password",
-        headers: { origin: "http://localhost:7779" },
-        payload: { email: staffEmail },
-      });
+    it("never exposes raw reset token or resetUrl in HTTP responses (F-BR-03, enumeration-safe across non-prod)", async () => {
+      const sentResetUrls: string[] = [];
+      const spy = vi
+        .spyOn(staffAuthMailer, "sendPasswordReset")
+        .mockImplementation(async (input) => {
+          sentResetUrls.push(input.resetUrl);
+        });
+      const prevEnv = process.env.NODE_ENV;
+      try {
+        // Verify in both test and development (staging-like) modes
+        for (const mode of ["test", "development"] as const) {
+          process.env.NODE_ENV = mode;
+          const unknownRes = await app.inject({
+            method: "POST",
+            url: "/api/admin/v1/auth/forgot-password",
+            headers: { origin: "http://localhost:7779" },
+            payload: { email: `nobody-${mode}-${Date.now()}@example.com` },
+          });
+          const knownRes = await app.inject({
+            method: "POST",
+            url: "/api/admin/v1/auth/forgot-password",
+            headers: { origin: "http://localhost:7779" },
+            payload: { email: staffEmail },
+          });
+          expect(unknownRes.statusCode).toBe(200);
+          expect(knownRes.statusCode).toBe(200);
+          expect(knownRes.body).toBe(unknownRes.body);
+          const knownBody = JSON.parse(knownRes.body);
+          expect(knownBody.token).toBeUndefined();
+          expect(knownBody.resetUrl).toBeUndefined();
+        }
+      } finally {
+        process.env.NODE_ENV = prevEnv;
+        spy.mockRestore();
+      }
 
-      expect(res.statusCode).toBe(200);
-      const body = JSON.parse(res.body);
-      expect(body.token).toBeDefined();
-      resetToken = body.token;
+      expect(sentResetUrls).toHaveLength(2);
+      const capturedToken = new URL(sentResetUrls[1]!).searchParams.get("token");
+      expect(capturedToken).toBeTruthy();
+      resetToken = capturedToken!;
+    });
+
+    it("does not expose raw invitation tokens in non-test development mode", async () => {
+      const mailSpy = vi
+        .spyOn(staffAuthMailer, "sendStaffInvitation")
+        .mockResolvedValue(undefined);
+      const prevEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = "development";
+      try {
+        const res = await app.inject({
+          method: "POST",
+          url: "/api/admin/v1/users/invite",
+          headers: { cookie: ownerCookie, origin: "http://localhost:7779" },
+          payload: {
+            email: `dev-no-leak-${Date.now()}@example.com`,
+            name: "Dev Invite",
+            roleKey: "editor",
+          },
+        });
+        expect(res.statusCode).toBe(201);
+        const body = JSON.parse(res.body);
+        expect(body.invitation.token).toBeUndefined();
+        expect(body.invitation.invitationUrl).toBeUndefined();
+      } finally {
+        process.env.NODE_ENV = prevEnv;
+        mailSpy.mockRestore();
+      }
     });
 
     it("successfully resets password and revokes all active prior sessions", async () => {
@@ -469,23 +528,33 @@ describe("AUTH-01 & AUTH-02: Staff Identity Lifecycle & Password Recovery Suite"
     });
 
     it("invalidates all other outstanding tokens for the same account", async () => {
+      const sentResetUrls: string[] = [];
+      const spy = vi
+        .spyOn(staffAuthMailer, "sendPasswordReset")
+        .mockImplementation(async (input) => {
+          sentResetUrls.push(input.resetUrl);
+        });
       const headers = { origin: "http://localhost:7779" };
-      const first = await app.inject({
-        method: "POST",
-        url: "/api/admin/v1/auth/forgot-password",
-        headers,
-        payload: { email: staffEmail },
-      });
-      const second = await app.inject({
-        method: "POST",
-        url: "/api/admin/v1/auth/forgot-password",
-        headers,
-        payload: { email: staffEmail },
-      });
-      expect(first.statusCode).toBe(200);
-      expect(second.statusCode).toBe(200);
-      const firstToken: string = first.json().token;
-      const secondToken: string = second.json().token;
+      try {
+        const first = await app.inject({
+          method: "POST",
+          url: "/api/admin/v1/auth/forgot-password",
+          headers,
+          payload: { email: staffEmail },
+        });
+        const second = await app.inject({
+          method: "POST",
+          url: "/api/admin/v1/auth/forgot-password",
+          headers,
+          payload: { email: staffEmail },
+        });
+        expect(first.statusCode).toBe(200);
+        expect(second.statusCode).toBe(200);
+      } finally {
+        spy.mockRestore();
+      }
+      const firstToken = new URL(sentResetUrls[0]!).searchParams.get("token")!;
+      const secondToken = new URL(sentResetUrls[1]!).searchParams.get("token")!;
 
       const redeemed = await app.inject({
         method: "POST",
@@ -506,6 +575,12 @@ describe("AUTH-01 & AUTH-02: Staff Identity Lifecycle & Password Recovery Suite"
     });
 
     it("serializes simultaneous resets using two different tokens", async () => {
+      const sentResetUrls: string[] = [];
+      const spy = vi
+        .spyOn(staffAuthMailer, "sendPasswordReset")
+        .mockImplementation(async (input) => {
+          sentResetUrls.push(input.resetUrl);
+        });
       const headers = { origin: "http://localhost:7779" };
       const issue = () => app.inject({
         method: "POST",
@@ -513,21 +588,27 @@ describe("AUTH-01 & AUTH-02: Staff Identity Lifecycle & Password Recovery Suite"
         headers,
         payload: { email: staffEmail },
       });
-      const [first, second] = await Promise.all([issue(), issue()]);
-      expect(first.statusCode).toBe(200);
-      expect(second.statusCode).toBe(200);
+      try {
+        const [first, second] = await Promise.all([issue(), issue()]);
+        expect(first.statusCode).toBe(200);
+        expect(second.statusCode).toBe(200);
+      } finally {
+        spy.mockRestore();
+      }
+      const tokenA = new URL(sentResetUrls[0]!).searchParams.get("token")!;
+      const tokenB = new URL(sentResetUrls[1]!).searchParams.get("token")!;
       const [a, b] = await Promise.all([
         app.inject({
           method: "POST",
           url: "/api/admin/v1/auth/reset-password",
           headers,
-          payload: { token: first.json().token, password: "ConcurrentA123!" },
+          payload: { token: tokenA, password: "ConcurrentA123!" },
         }),
         app.inject({
           method: "POST",
           url: "/api/admin/v1/auth/reset-password",
           headers,
-          payload: { token: second.json().token, password: "ConcurrentB123!" },
+          payload: { token: tokenB, password: "ConcurrentB123!" },
         }),
       ]);
       expect([a.statusCode, b.statusCode].sort()).toEqual([200, 400]);

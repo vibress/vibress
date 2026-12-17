@@ -7,16 +7,20 @@ interface SubscribeModalProps {
   isOpen: boolean;
   onClose: () => void;
   siteTitle: string;
+  locale?: string | undefined;
 }
 
 export function SubscribeModal({
   isOpen,
   onClose,
   siteTitle,
+  locale,
 }: SubscribeModalProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -40,14 +44,43 @@ export function SubscribeModal({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || submitting) return;
+
+    setSubmitting(true);
+    setErrorMessage(null);
+
+    try {
+      const res = await fetch("/api/members/v1/auth/request", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+
+      if (!res.ok) {
+        let message = t("subscribe.error", undefined, locale);
+        try {
+          const data = (await res.json()) as {
+            errors?: Array<{ message?: string }>;
+          };
+          if (data?.errors?.[0]?.message) {
+            message = data.errors[0].message;
+          }
+        } catch {
+          // Non-JSON error body
+        }
+        setErrorMessage(message);
+        return;
+      }
+
       setSubmitted(true);
-      setTimeout(() => {
-        setSubmitted(false);
-        onClose();
-      }, 2000);
+    } catch {
+      setErrorMessage(t("subscribe.error", undefined, locale));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -57,7 +90,7 @@ export function SubscribeModal({
         type="button"
         className="subscribe-modal-backdrop-hit"
         onClick={onClose}
-        aria-label={t("modal.close")}
+        aria-label={t("modal.close", undefined, locale)}
         tabIndex={-1}
       />
       <div
@@ -70,7 +103,7 @@ export function SubscribeModal({
         <button
           className="subscribe-modal-close"
           onClick={onClose}
-          aria-label={t("modal.close")}
+          aria-label={t("modal.close", undefined, locale)}
           autoFocus
         >
           <svg
@@ -94,41 +127,60 @@ export function SubscribeModal({
 
         {submitted ? (
           <div className="subscribe-modal-success">
-            <h3>{t("modal.successTitle")}</h3>
-            <p>{t("modal.successBody")}</p>
+            <h3>{t("modal.successTitle", undefined, locale)}</h3>
+            <p>{t("modal.successBody", undefined, locale)}</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="subscribe-modal-form">
             <div className="subscribe-modal-field">
-              <label htmlFor="modal-name-input">{t("modal.nameLabel")}</label>
+              <label htmlFor="modal-name-input">{t("modal.nameLabel", undefined, locale)}</label>
               <input
                 id="modal-name-input"
                 type="text"
-                placeholder={t("modal.namePlaceholder")}
+                placeholder={t("modal.namePlaceholder", undefined, locale)}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
 
             <div className="subscribe-modal-field">
-              <label htmlFor="modal-email-input">{t("modal.emailLabel")}</label>
+              <label htmlFor="modal-email-input">{t("modal.emailLabel", undefined, locale)}</label>
               <input
                 id="modal-email-input"
                 type="email"
                 required
-                placeholder={t("modal.emailPlaceholder")}
+                placeholder={t("modal.emailPlaceholder", undefined, locale)}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
 
-            <button type="submit" className="subscribe-modal-submit">
-              {t("modal.submit")}
+            {errorMessage && (
+              <p
+                role="alert"
+                style={{
+                  color: "#dc2626",
+                  fontSize: "0.875rem",
+                  margin: "0 0 0.75rem",
+                }}
+              >
+                {errorMessage}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="subscribe-modal-submit"
+              disabled={submitting}
+            >
+              {submitting
+                ? t("subscribe.submitting", undefined, locale)
+                : t("modal.submit", undefined, locale)}
             </button>
 
             <p className="subscribe-modal-footer-text">
-              {t("modal.alreadyMember")}{" "}
-              <a href="/portal/#/sign-in">{t("nav.signin")}</a>
+              {t("modal.alreadyMember", undefined, locale)}{" "}
+              <a href="/portal/#/sign-in">{t("nav.signin", undefined, locale)}</a>
             </p>
           </form>
         )}

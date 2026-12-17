@@ -9,7 +9,7 @@
     {
       "directory": "apps/admin",
       "packageName": "@vibress/admin",
-      "version": "1.2.0",
+      "version": "0.2.0",
       "scripts": [
         "build",
         "dev",
@@ -17,7 +17,8 @@
         "preview",
         "typecheck"
       ],
-      "sourceFileCount": 1047,
+      "sourceFileCount": 191,
+      "sourceImportCount": 1054,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -32,13 +33,14 @@
         "@vibress/studio-serializer",
         "@vibress/studio-transforms",
         "@vibress/studio-utils",
-        "@vibress/theme-core"
+        "@vibress/theme-core",
+        "@vibress/utils"
       ]
     },
     {
       "directory": "apps/api",
       "packageName": "@vibress/api",
-      "version": "1.2.0",
+      "version": "0.2.0",
       "scripts": [
         "build",
         "dev",
@@ -47,7 +49,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 600,
+      "sourceFileCount": 97,
+      "sourceImportCount": 642,
       "dependencies": [
         "@vibress/ai",
         "@vibress/analytics",
@@ -98,6 +101,7 @@
         "@vibress/studio-renderer",
         "@vibress/subscriptions",
         "@vibress/tags",
+        "@vibress/tenancy",
         "@vibress/theme-core",
         "@vibress/themes",
         "@vibress/themes-registry",
@@ -119,7 +123,8 @@
         "start",
         "typecheck"
       ],
-      "sourceFileCount": 51,
+      "sourceFileCount": 11,
+      "sourceImportCount": 46,
       "dependencies": [
         "@vibress/database",
         "@vibress/platform-kernel",
@@ -129,20 +134,21 @@
     {
       "directory": "apps/portal",
       "packageName": "@vibress/portal",
-      "version": "1.2.0",
+      "version": "0.2.0",
       "scripts": [
         "build",
         "dev",
         "lint",
         "preview"
       ],
-      "sourceFileCount": 51,
+      "sourceFileCount": 18,
+      "sourceImportCount": 63,
       "dependencies": []
     },
     {
       "directory": "apps/web",
       "packageName": "@vibress/web",
-      "version": "1.2.0",
+      "version": "0.2.0",
       "scripts": [
         "build",
         "dev",
@@ -150,7 +156,8 @@
         "start",
         "typecheck"
       ],
-      "sourceFileCount": 351,
+      "sourceFileCount": 83,
+      "sourceImportCount": 346,
       "dependencies": [
         "@vibress/api-contracts",
         "@vibress/i18n",
@@ -163,7 +170,7 @@
     {
       "directory": "apps/worker",
       "packageName": "@vibress/worker",
-      "version": "1.2.0",
+      "version": "0.2.0",
       "scripts": [
         "build",
         "dev",
@@ -172,7 +179,8 @@
         "start:prod",
         "typecheck"
       ],
-      "sourceFileCount": 77,
+      "sourceFileCount": 18,
+      "sourceImportCount": 93,
       "dependencies": [
         "@vibress/analytics",
         "@vibress/api-contracts",
@@ -183,10 +191,12 @@
         "@vibress/database",
         "@vibress/email",
         "@vibress/events",
+        "@vibress/media",
         "@vibress/members",
         "@vibress/newsletters",
         "@vibress/observability",
         "@vibress/pages",
+        "@vibress/platform-kernel",
         "@vibress/plugins",
         "@vibress/posts",
         "@vibress/queue",
@@ -194,6 +204,8 @@
         "@vibress/search",
         "@vibress/security",
         "@vibress/settings",
+        "@vibress/storage-core",
+        "@vibress/storage-domain",
         "@vibress/studio-renderer",
         "@vibress/subscriptions",
         "@vibress/tags",
@@ -210,7 +222,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 22,
+      "exportCount": 23,
       "nxTags": [
         "type:platform"
       ],
@@ -274,7 +286,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 17,
+      "exportCount": 25,
       "nxTags": [
         "type:platform"
       ],
@@ -438,9 +450,9 @@
       "packageName": "@vibress/platform-kernel",
       "version": "1.2.0",
       "private": true,
-      "hasBuildScript": false,
+      "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 12,
+      "exportCount": 13,
       "nxTags": [
         "type:platform"
       ],
@@ -450,8 +462,10 @@
         "@vibress/database",
         "@vibress/m04-consumer-tests",
         "@vibress/platform-reference",
+        "@vibress/plugins",
         "@vibress/schema-engine",
-        "@vibress/tenancy"
+        "@vibress/tenancy",
+        "@vibress/worker"
       ]
     },
     {
@@ -467,14 +481,15 @@
       ],
       "dependencies": [],
       "dependents": [
-        "@vibress/api"
+        "@vibress/api",
+        "@vibress/plugins"
       ]
     },
     {
       "directory": "packages/plugin-sdk",
       "packageName": "@vibress/plugin-sdk",
-      "version": "1.2.0",
-      "private": true,
+      "version": "1.2.0-rc.2",
+      "private": false,
       "hasBuildScript": true,
       "entryKind": "declared-entry",
       "exportCount": 42,
@@ -524,7 +539,8 @@
       "dependents": [
         "@vibress/api",
         "@vibress/database",
-        "@vibress/m04-consumer-tests"
+        "@vibress/m04-consumer-tests",
+        "@vibress/plugins"
       ]
     },
     {
@@ -534,7 +550,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 6,
+      "exportCount": 12,
       "nxTags": [
         "type:platform"
       ],
@@ -567,18 +583,18 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 4,
+      "exportCount": 6,
       "nxTags": [
         "type:platform"
       ],
       "dependencies": [],
       "dependents": [
         "@vibress/api",
-        "@vibress/files",
         "@vibress/media",
         "@vibress/storage-domain",
         "@vibress/storage-s3",
-        "@vibress/themes"
+        "@vibress/themes",
+        "@vibress/worker"
       ]
     },
     {
@@ -633,7 +649,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "declared-entry",
-      "exportCount": 17,
+      "exportCount": 16,
       "nxTags": [
         "type:platform"
       ],
@@ -871,7 +887,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "declared-entry",
-      "exportCount": 8,
+      "exportCount": 7,
       "nxTags": [
         "type:platform"
       ],
@@ -895,7 +911,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 10,
+      "exportCount": 12,
       "nxTags": [
         "type:platform"
       ],
@@ -903,24 +919,11 @@
         "@vibress/platform-kernel"
       ],
       "dependents": [
+        "@vibress/api",
         "@vibress/database",
         "@vibress/platform-reference",
         "@vibress/worker"
       ]
-    },
-    {
-      "directory": "packages/testing",
-      "packageName": "@vibress/testing",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": false,
-      "entryKind": "typescript-source",
-      "exportCount": 7,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [],
-      "dependents": []
     },
     {
       "directory": "packages/theme-core",
@@ -964,20 +967,6 @@
       ]
     },
     {
-      "directory": "packages/ui",
-      "packageName": "@vibress/ui",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": false,
-      "entryKind": "typescript-source",
-      "exportCount": 2,
-      "nxTags": [
-        "type:platform"
-      ],
-      "dependencies": [],
-      "dependents": []
-    },
-    {
       "directory": "packages/utils",
       "packageName": "@vibress/utils",
       "version": "1.2.0",
@@ -990,6 +979,7 @@
       ],
       "dependencies": [],
       "dependents": [
+        "@vibress/admin",
         "@vibress/api",
         "@vibress/authors",
         "@vibress/pages",
@@ -1118,7 +1108,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 7,
+      "exportCount": 8,
       "nxTags": [
         "type:domain"
       ],
@@ -1194,23 +1184,6 @@
       ]
     },
     {
-      "directory": "packages/domains/files",
-      "packageName": "@vibress/files",
-      "version": "1.2.0",
-      "private": true,
-      "hasBuildScript": false,
-      "entryKind": "typescript-source",
-      "exportCount": 3,
-      "nxTags": [
-        "type:domain"
-      ],
-      "dependencies": [
-        "@vibress/media",
-        "@vibress/storage-core"
-      ],
-      "dependents": []
-    },
-    {
       "directory": "packages/domains/import-export",
       "packageName": "@vibress/import-export",
       "version": "1.2.0",
@@ -1256,7 +1229,7 @@
       "private": true,
       "hasBuildScript": false,
       "entryKind": "typescript-source",
-      "exportCount": 8,
+      "exportCount": 9,
       "nxTags": [
         "type:domain"
       ],
@@ -1267,9 +1240,9 @@
       ],
       "dependents": [
         "@vibress/api",
-        "@vibress/files",
         "@vibress/pages",
-        "@vibress/posts"
+        "@vibress/posts",
+        "@vibress/worker"
       ]
     },
     {
@@ -1430,7 +1403,7 @@
       "private": true,
       "hasBuildScript": true,
       "entryKind": "typescript-source",
-      "exportCount": 43,
+      "exportCount": 48,
       "nxTags": [
         "type:domain"
       ],
@@ -1438,7 +1411,10 @@
         "@vibress/api-contracts",
         "@vibress/database",
         "@vibress/events",
+        "@vibress/platform-kernel",
+        "@vibress/plugin-core",
         "@vibress/plugin-sdk",
+        "@vibress/schema-engine",
         "@vibress/security"
       ],
       "dependents": [
@@ -1659,7 +1635,8 @@
         "@vibress/storage-s3"
       ],
       "dependents": [
-        "@vibress/api"
+        "@vibress/api",
+        "@vibress/worker"
       ]
     },
     {
@@ -1791,10 +1768,10 @@
   ],
   "summary": {
     "applications": 6,
-    "packages": 71,
-    "privatePackages": 71,
-    "publicPackages": 0,
-    "builtPackages": 40
+    "packages": 68,
+    "privatePackages": 67,
+    "publicPackages": 1,
+    "builtPackages": 41
   },
   "dependencyBoundaries": {
     "violations": [],
@@ -1807,11 +1784,11 @@
     ]
   },
   "migrations": {
-    "count": 66,
-    "journalEntries": 66,
-    "latestTag": "0066_platform_visual_cloud_installation_scope",
-    "journalLatestTag": "0066_platform_visual_cloud_installation_scope",
-    "digest": "d65717bfe92bbc0e1183e07815f3a171cc328c5d4839a48b000f435b255ddcca",
+    "count": 79,
+    "journalEntries": 79,
+    "latestTag": "0081_tenant_offboarding_journal",
+    "journalLatestTag": "0081_tenant_offboarding_journal",
+    "digest": "7c5f8340aafb5b2cb1c667cffa280ac052c906e1f3736802585a005f81a14580",
     "journalFileMissingTags": [],
     "journalFileExtraTags": [],
     "files": [
@@ -2144,6 +2121,71 @@
         "name": "0066_platform_visual_cloud_installation_scope.sql",
         "bytes": 1515,
         "sha256": "f6015a4d53c9ad907c01f3d560b535c8e210b173fe438cbc60f1276881b8686b"
+      },
+      {
+        "name": "0067_storage_active_configuration.sql",
+        "bytes": 557,
+        "sha256": "101148dde3c56312bb574026cb80c575bef392d70dcc83f6b3a685eeb49502da"
+      },
+      {
+        "name": "0068_media_upload_intents.sql",
+        "bytes": 1625,
+        "sha256": "1ffa12cd1ac75cab64f59331d25dd9d9619e34bf8f98df423be6c4ebad2c6976"
+      },
+      {
+        "name": "0069_platform_schema_backfill_recovery.sql",
+        "bytes": 6754,
+        "sha256": "989bfeefb6e67fc3557f6a47dec83c02d6c2463e4e7ee74e024ddc5f2833b2d0"
+      },
+      {
+        "name": "0070_backfill_recovery_protocol_state.sql",
+        "bytes": 6757,
+        "sha256": "d615e6c0747bf3f3aefb81cf7e6b9bbb3e25b2e1da2684edc2fdc317659f2288"
+      },
+      {
+        "name": "0071_platform_schema_backfill_operator_privileges.sql",
+        "bytes": 17334,
+        "sha256": "d0a222cef94d1f483b06a1a03f6db3dd21eff6fea01c8ba07faf7ca473ccdf81"
+      },
+      {
+        "name": "0072_platform_oidc_principal_links.sql",
+        "bytes": 5013,
+        "sha256": "f1dc89b561c39d6cb1758145358c7d545077ef8d0c806614460dd5a7066370b7"
+      },
+      {
+        "name": "0073_platform_installation_tenant_bindings.sql",
+        "bytes": 4910,
+        "sha256": "579601c8303e7266b627124e7487235ce622a2f90b0616d641f0e8472f004084"
+      },
+      {
+        "name": "0074_plugin_unified_module_release_ownership.sql",
+        "bytes": 7904,
+        "sha256": "f683608e1fcaef47844cb11cb06569debf56b578755beb3cee9a0074476e9e1a"
+      },
+      {
+        "name": "0077_platform_non_rewindable_iam_authority.sql",
+        "bytes": 7942,
+        "sha256": "6e6d266739007e72bf1084b8a17b7d416b8beeea0b48bffbd6cdd5cdcc7f3489"
+      },
+      {
+        "name": "0078_platform_worker_effect_receipts_retention_rls.sql",
+        "bytes": 1276,
+        "sha256": "b921aba660707fd2e7e304f65f5c49b92726fa9de8a3e37aacf377e23956ec5e"
+      },
+      {
+        "name": "0079_m04_m06_runtime_durability.sql",
+        "bytes": 9811,
+        "sha256": "3faa862503649e115cae32f9e7f5372d8bc6ac1b88feed4ff53b479d5fac3685"
+      },
+      {
+        "name": "0080_plugin_deployment_rollout_windows.sql",
+        "bytes": 2850,
+        "sha256": "0f8c8b38d796489f6b6669ea2b04d3efee27c28208017e83c7aa954a745964a2"
+      },
+      {
+        "name": "0081_tenant_offboarding_journal.sql",
+        "bytes": 521,
+        "sha256": "a0f52bfecc1e08db0fdf4527df2082d738667e6d404b2095de82a6112466c4f2"
       }
     ]
   },
@@ -2169,10 +2211,12 @@
       "apps/worker/src/processors/analytics-retention.ts",
       "apps/worker/src/processors/analytics-worker.ts",
       "apps/worker/src/processors/email-delivery-worker.ts",
+      "apps/worker/src/processors/media-upload-recovery.ts",
       "apps/worker/src/processors/outbox-dispatcher.ts",
       "apps/worker/src/processors/platform-action-worker.ts",
       "apps/worker/src/processors/plugin-event-worker.ts",
       "apps/worker/src/processors/plugin-receipt-metrics.ts",
+      "apps/worker/src/processors/rolling-upgrade-guard.ts",
       "apps/worker/src/processors/search-content-source.ts",
       "apps/worker/src/processors/search-indexer-worker.ts",
       "apps/worker/src/processors/trace-helper.ts",
@@ -2186,7 +2230,7 @@
     {
       "packageName": "@vibress/api-contracts",
       "entryKind": "typescript-source",
-      "exportCount": 22
+      "exportCount": 23
     },
     {
       "packageName": "@vibress/cache",
@@ -2201,7 +2245,7 @@
     {
       "packageName": "@vibress/database",
       "entryKind": "typescript-source",
-      "exportCount": 17
+      "exportCount": 25
     },
     {
       "packageName": "@vibress/events",
@@ -2221,7 +2265,7 @@
     {
       "packageName": "@vibress/platform-kernel",
       "entryKind": "typescript-source",
-      "exportCount": 12
+      "exportCount": 13
     },
     {
       "packageName": "@vibress/plugin-core",
@@ -2246,12 +2290,12 @@
     {
       "packageName": "@vibress/security",
       "entryKind": "typescript-source",
-      "exportCount": 6
+      "exportCount": 12
     },
     {
       "packageName": "@vibress/storage-core",
       "entryKind": "typescript-source",
-      "exportCount": 4
+      "exportCount": 6
     },
     {
       "packageName": "@vibress/storage-s3",
@@ -2266,7 +2310,7 @@
     {
       "packageName": "@vibress/studio-core",
       "entryKind": "declared-entry",
-      "exportCount": 17
+      "exportCount": 16
     },
     {
       "packageName": "@vibress/studio-html",
@@ -2316,17 +2360,12 @@
     {
       "packageName": "@vibress/studio-utils",
       "entryKind": "declared-entry",
-      "exportCount": 8
+      "exportCount": 7
     },
     {
       "packageName": "@vibress/tenancy",
       "entryKind": "typescript-source",
-      "exportCount": 10
-    },
-    {
-      "packageName": "@vibress/testing",
-      "entryKind": "typescript-source",
-      "exportCount": 7
+      "exportCount": 12
     },
     {
       "packageName": "@vibress/theme-core",
@@ -2337,11 +2376,6 @@
       "packageName": "@vibress/themes-registry",
       "entryKind": "typescript-source",
       "exportCount": 14
-    },
-    {
-      "packageName": "@vibress/ui",
-      "entryKind": "typescript-source",
-      "exportCount": 2
     },
     {
       "packageName": "@vibress/utils",
@@ -2376,7 +2410,7 @@
     {
       "packageName": "@vibress/billing",
       "entryKind": "typescript-source",
-      "exportCount": 7
+      "exportCount": 8
     },
     {
       "packageName": "@vibress/comments",
@@ -2394,11 +2428,6 @@
       "exportCount": 6
     },
     {
-      "packageName": "@vibress/files",
-      "entryKind": "typescript-source",
-      "exportCount": 3
-    },
-    {
       "packageName": "@vibress/import-export",
       "entryKind": "typescript-source",
       "exportCount": 3
@@ -2411,7 +2440,7 @@
     {
       "packageName": "@vibress/media",
       "entryKind": "typescript-source",
-      "exportCount": 8
+      "exportCount": 9
     },
     {
       "packageName": "@vibress/members",
@@ -2451,7 +2480,7 @@
     {
       "packageName": "@vibress/plugins",
       "entryKind": "typescript-source",
-      "exportCount": 43
+      "exportCount": 48
     },
     {
       "packageName": "@vibress/posts",
@@ -2548,6 +2577,10 @@
       "httpRoutes": [
         "/crm/customers",
         "/crm/customers",
+        "/crm/customers/:id",
+        "/crm/customers/:id",
+        "/crm/customers/:id",
+        "/crm/customers/:id/archive",
         "/health"
       ]
     }

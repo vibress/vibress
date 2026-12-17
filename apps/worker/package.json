@@ -1,6 +1,6 @@
 {
   "name": "@vibress/worker",
-  "version": "1.2.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -17,6 +17,9 @@
     "@vibress/cache": "workspace:*",
     "@vibress/config": "workspace:*",
     "@vibress/database": "workspace:*",
+    "@vibress/media": "workspace:*",
+    "@vibress/storage-core": "workspace:*",
+    "@vibress/storage-domain": "workspace:*",
     "@vibress/events": "workspace:*",
     "@vibress/observability": "workspace:*",
     "@vibress/pages": "workspace:*",
@@ -37,6 +40,7 @@
     "@vibress/settings": "workspace:*",
     "@vibress/studio-renderer": "workspace:*",
     "@vibress/plugins": "workspace:*",
+    "@vibress/platform-kernel": "workspace:*",
     "@vibress/api-contracts": "workspace:*",
     "@vibress/tenancy": "workspace:*"
   },

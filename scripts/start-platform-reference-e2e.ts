@@ -22,7 +22,13 @@ import {
 } from "./lib/platform-reference-e2e";
 
 const DATABASE_URL = process.env.DATABASE_URL?.trim();
-const HOST = "127.0.0.1";
+const bridgedFixture = process.env.PLATFORM_E2E_BRIDGE;
+if (bridgedFixture !== undefined && bridgedFixture !== "isolated-compose-network") {
+  throw new Error("Unsupported reference-app E2E network mode");
+}
+// Use the bridge only in a disposable container with no published service
+// port. A loopback TLS gateway is then the only ingress for both CMS and CRM.
+const HOST = bridgedFixture ? "0.0.0.0" : "127.0.0.1";
 const PORT = Number(process.env.PLATFORM_E2E_PORT ?? "7791");
 
 if (!DATABASE_URL) {

@@ -3,6 +3,7 @@ import {
   asTenantId,
   InMemoryApplicationRegistry,
   type ApplicationDefinition,
+  type ApplicationId,
   type HttpMethod,
   type InstallationId,
   type TenantId,
@@ -10,20 +11,32 @@ import {
 import {
   RouteExecutor,
   type PolicyEngine,
+  type ReadyV2AuthorityFence,
   type TenantUnitOfWorkRunner,
 } from "@vibress/tenancy";
 import type { PlatformMembershipResolver } from "@vibress/database";
 import type { ReferenceTokenDirectory } from "./token-directory";
+import { IdentityDeniedError, type ProductionOidcAuthenticationAdapter } from "./production-oidc-authentication-adapter";
+import { isReferenceActionHttpErrorBody } from "./application";
 
 export interface ReferenceServerOptions {
   readonly application: ApplicationDefinition;
   readonly membershipResolver: PlatformMembershipResolver;
   readonly unitOfWork: TenantUnitOfWorkRunner;
-  readonly tokens: ReferenceTokenDirectory;
+  readonly tokens?: ReferenceTokenDirectory;
+  readonly oidc?: ProductionOidcAuthenticationAdapter;
   readonly installationId: InstallationId;
   readonly policy: PolicyEngine;
   readonly policyVersion: string;
   readonly kernelVersion?: string;
+  readonly installationTenantAuthority?: {
+    isTenantBound(
+      installationId: InstallationId,
+      applicationId: ApplicationId,
+      tenantId: TenantId,
+    ): Promise<boolean>;
+  };
+  readonly readyV2Fence?: ReadyV2AuthorityFence;
   readonly onUnexpectedError?: (error: unknown) => void;
 }
 
@@ -51,6 +64,7 @@ function bearerToken(header: string | undefined): string | null {
 export async function createReferenceServer(
   options: ReferenceServerOptions,
 ): Promise<ReferenceServer> {
+  if (Boolean(options.tokens) === Boolean(options.oidc)) throw new Error("Exactly one platform authentication adapter is required");
   const registry = new InMemoryApplicationRegistry(
     [options.application],
     options.kernelVersion ?? "1.2.0",
@@ -61,6 +75,10 @@ export async function createReferenceServer(
     unitOfWork: options.unitOfWork,
     scopeResolver: options.membershipResolver,
     policyVersion: options.policyVersion,
+    ...(options.installationTenantAuthority
+      ? { installationTenantAuthority: options.installationTenantAuthority }
+      : {}),
+    ...(options.readyV2Fence ? { readyV2Fence: options.readyV2Fence } : {}),
     ...(options.onUnexpectedError
       ? { onUnexpectedError: options.onUnexpectedError }
       : {}),
@@ -86,15 +104,35 @@ export async function createReferenceServer(
     }
 
     const token = bearerToken(request.headers.authorization);
+    let principal = null;
+    if (token) {
+      try {
+        principal = options.oidc
+          ? await options.oidc.authenticate({ token, tenantId: tenantId ?? "", applicationId: options.application.id, installationId: options.installationId })
+          : options.tokens?.resolve(token) ?? null;
+      } catch (error) {
+        const unavailable = error instanceof IdentityDeniedError &&
+          ["revocation_unavailable", "membership_unavailable", "identity_unavailable", "scope_unavailable", "jwks_unavailable"].includes(error.code);
+        const deniedScope = error instanceof IdentityDeniedError &&
+          ["tenant_denied", "installation_tenant_denied"].includes(error.code);
+        return reply.status(unavailable ? 503 : deniedScope ? 403 : 401).send({ error: {
+          code: unavailable ? "identity_unavailable" : deniedScope ? "tenant_denied" : "authentication_required",
+          message: unavailable ? "Identity authorization is unavailable" : deniedScope ? "Tenant or installation scope is not authorized" : "Authentication required",
+        } });
+      }
+    }
     const result = await executor.execute({
       method: request.method as HttpMethod,
       path: request.url,
-      principal: token ? options.tokens.resolve(token) : null,
+      principal,
       tenantId,
       installationId: options.installationId,
       requestId: request.id,
       body: request.body,
     });
+    if (result.status === 200 && isReferenceActionHttpErrorBody(result.body)) {
+      return reply.status(result.body.status).send({ error: result.body.error });
+    }
     return reply.status(result.status).send(result.body);
   });
 

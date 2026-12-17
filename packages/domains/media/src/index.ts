@@ -6,3 +6,4 @@ export * from "./domain/repository";
 export * from "./domain/reference-extractor";
 export * from "./infrastructure/drizzle-media-repository";
 export * from "./application/media-service";
+export * from "./application/media-upload-journal";

@@ -62,14 +62,19 @@ export function sanitizeHtml(html: string): string {
   return sanitizeStudioHtml(html);
 }
 
+const NON_SLUG_CHARS_RE = new RegExp("[^\\p{L}\\p{N}\\s_-]+", "gu");
+
 export function slugify(text: string): string {
   return text
     .toString()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
     .toLowerCase()
     .trim()
-    .replace(/\s+/g, "-")
-    .replace(/[^\w\-]+/g, "")
-    .replace(/\-\-+/g, "-")
+    .replace(NON_SLUG_CHARS_RE, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
     .replace(/^-+/, "")
     .replace(/-+$/, "");
 }
@@ -78,4 +83,3 @@ import { sanitizeStudioHtml } from "./sanitize";
 
 export * from "./markdown";
 export * from "./sanitize";
-export * from "./forensic-logger";

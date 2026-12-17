@@ -74,6 +74,21 @@ export async function billingWebhookRoutes(fastify: FastifyInstance) {
             rawBody,
             signatureHeader,
           );
+          if (result.status >= 400) {
+            return reply.status(result.status).send({
+              errors: [
+                {
+                  code:
+                    result.errorCode ??
+                    (result.status === 404
+                      ? "PROVIDER_NOT_FOUND"
+                      : "WEBHOOK_REJECTED"),
+                  message: result.errorMessage ?? "Webhook rejected",
+                  requestId: req.id,
+                },
+              ],
+            });
+          }
           // Safe acknowledgement: processing is synchronous and durable before ACK
           return reply.status(result.status).send({ received: true });
         } catch (err) {

@@ -91,7 +91,9 @@ describe("CommentsService", () => {
     findById: vi.fn(async () => null),
     findByClientId: vi.fn(async () => null),
     update: vi.fn(async (_pub, id, d) => makeComment({ id, body: d.body })),
-    updateStatus: vi.fn(async (_pub, id, status) => makeComment({ id, status })),
+    updateStatus: vi.fn(async (_pub, id, status) =>
+      makeComment({ id, status }),
+    ),
     incrementLikeCount: vi.fn(async () => undefined),
     incrementReplyCount: vi.fn(async () => undefined),
     list: vi.fn(async () => ({ comments: [], total: 0 })),
@@ -151,7 +153,10 @@ describe("CommentsService", () => {
   });
 
   it("returns existing comment idempotently when clientCommentId matches", async () => {
-    const existing = makeComment({ id: "c-existing", clientCommentId: "client-uuid-1" });
+    const existing = makeComment({
+      id: "c-existing",
+      clientCommentId: "client-uuid-1",
+    });
     const repoWith: CommentRepository = {
       ...commentRepo,
       findByClientId: vi.fn(async () => existing),
@@ -184,7 +189,12 @@ describe("CommentsService", () => {
     const repoWith: CommentRepository = {
       ...commentRepo,
       findById: vi.fn(async () =>
-        makeComment({ id: "parent-1", publicationId: "pub-1", postId: "post-1", depth: 2 }),
+        makeComment({
+          id: "parent-1",
+          publicationId: "pub-1",
+          postId: "post-1",
+          depth: 2,
+        }),
       ),
     };
     const service = makeService({ commentRepo: repoWith });
@@ -196,14 +206,22 @@ describe("CommentsService", () => {
       body: "Reply",
     });
     expect(reply.depth).toBe(3);
-    expect(repoWith.incrementReplyCount).toHaveBeenCalledWith("pub-1", "parent-1", 1);
+    expect(repoWith.incrementReplyCount).toHaveBeenCalledWith(
+      "pub-1",
+      "parent-1",
+      1,
+    );
   });
 
   it("rejects a reply to a comment in a different post", async () => {
     const repoWith: CommentRepository = {
       ...commentRepo,
       findById: vi.fn(async () =>
-        makeComment({ id: "parent-1", publicationId: "pub-1", postId: "other-post" }),
+        makeComment({
+          id: "parent-1",
+          publicationId: "pub-1",
+          postId: "other-post",
+        }),
       ),
     };
     const service = makeService({ commentRepo: repoWith });
@@ -246,7 +264,12 @@ describe("CommentsService", () => {
     const repoWith: CommentRepository = {
       ...commentRepo,
       findById: vi.fn(async () =>
-        makeComment({ id: "parent-1", publicationId: "pub-1", postId: "post-1", status: "deleted" }),
+        makeComment({
+          id: "parent-1",
+          publicationId: "pub-1",
+          postId: "post-1",
+          status: "deleted",
+        }),
       ),
     };
     const service = makeService({ commentRepo: repoWith });
@@ -351,7 +374,9 @@ describe("CommentsService", () => {
   it("delete uses tombstone semantics (body cleared, status deleted)", async () => {
     const repoWith: CommentRepository = {
       ...commentRepo,
-      findById: vi.fn(async () => makeComment({ id: "c1", publicationId: "pub-1", memberId: "m1" })),
+      findById: vi.fn(async () =>
+        makeComment({ id: "c1", publicationId: "pub-1", memberId: "m1" }),
+      ),
       update: vi.fn(async (_pub, id, d) => makeComment({ id, body: d.body })),
       updateStatus: vi.fn(async (_pub, id, status) =>
         makeComment({ id, status, body: "[deleted]" }),
@@ -363,21 +388,59 @@ describe("CommentsService", () => {
     expect(result.body).toBe("[deleted]");
   });
 
-  it("toggle like increments/decrements like count", async () => {
+  it("toggle like returns the repository result without a separate count delta", async () => {
     const repoWith: CommentRepository = {
       ...commentRepo,
-      findById: vi.fn(async () => makeComment({ id: "c1", publicationId: "pub-1" })),
+      findById: vi.fn(async () =>
+        makeComment({ id: "c1", publicationId: "pub-1" }),
+      ),
     };
     const service = makeService({ commentRepo: repoWith });
     const result = await service.toggleLike("pub-1", "c1", "m1");
     expect(result.liked).toBe(true);
-    expect(repoWith.incrementLikeCount).toHaveBeenCalledWith("pub-1", "c1", 1);
+    // likeCount is recounted atomically inside the repository toggle.
+    expect(repoWith.incrementLikeCount).not.toHaveBeenCalled();
+  });
+
+  it("toggle like passes through unlike results and propagates toggle failures", async () => {
+    const repoWith: CommentRepository = {
+      ...commentRepo,
+      findById: vi.fn(async () =>
+        makeComment({ id: "c1", publicationId: "pub-1" }),
+      ),
+    };
+    const unlikeService = makeService({
+      commentRepo: repoWith,
+      likeRepo: {
+        ...likeRepo,
+        toggle: vi.fn(async () => ({ liked: false })),
+      },
+    });
+    await expect(
+      unlikeService.toggleLike("pub-1", "c1", "m1"),
+    ).resolves.toEqual({ liked: false });
+
+    const failingService = makeService({
+      commentRepo: repoWith,
+      likeRepo: {
+        ...likeRepo,
+        toggle: vi.fn(async () => {
+          throw new Error("toggle failed");
+        }),
+      },
+    });
+    await expect(
+      failingService.toggleLike("pub-1", "c1", "m1"),
+    ).rejects.toThrow("toggle failed");
+    expect(repoWith.incrementLikeCount).not.toHaveBeenCalled();
   });
 
   it("report spam: one report per member per comment", async () => {
     const repoWith: CommentRepository = {
       ...commentRepo,
-      findById: vi.fn(async () => makeComment({ id: "c1", publicationId: "pub-1" })),
+      findById: vi.fn(async () =>
+        makeComment({ id: "c1", publicationId: "pub-1" }),
+      ),
     };
     const reportRepoWith: CommentReportRepository = {
       ...reportRepo,
@@ -432,4 +495,3 @@ describe("CommentsService", () => {
     );
   });
 });
-

@@ -1,7 +1,7 @@
 {
   "name": "@vibress/admin",
   "private": true,
-  "version": "1.2.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "@vibress/api-contracts": "workspace:*",
     "@vibress/i18n": "workspace:*",
     "@vibress/theme-core": "workspace:*",
+    "@vibress/utils": "workspace:*",
     "@vibress/studio-cards": "workspace:*",
     "@vibress/studio-core": "workspace:*",
     "@vibress/studio-html": "workspace:*",

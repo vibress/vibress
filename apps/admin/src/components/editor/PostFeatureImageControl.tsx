@@ -54,10 +54,10 @@ export const PostFeatureImageControl: React.FC<PostFeatureImageControlProps> = (
           type="button"
           disabled={disabled}
           onClick={onOpenMediaPicker}
-          className="group inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground/75 hover:text-foreground transition-colors py-1 focus:outline-none"
+          className="group inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors py-1 focus:outline-none"
           aria-label={tr("Add feature image")}
         >
-          <span className="text-sm font-normal text-muted-foreground/60 group-hover:text-foreground">+</span>
+          <span className="text-sm font-normal text-muted-foreground group-hover:text-foreground">+</span>
           <span>{tr("Add feature image")}</span>
         </button>
 

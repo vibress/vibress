@@ -32,6 +32,7 @@ interface ValidatedWsContext {
   publicationId: string;
   canEdit: boolean;
   reconciled: ReconciledCrdtState;
+  persistedDocument: unknown;
 }
 
 declare module "fastify" {
@@ -245,6 +246,7 @@ export async function collaborationWsRoutes(fastify: FastifyInstance) {
           publicationId,
           canEdit,
           reconciled,
+          persistedDocument: post.content,
         };
       },
     },
@@ -261,15 +263,21 @@ export async function collaborationWsRoutes(fastify: FastifyInstance) {
         reconciled.epoch,
         reconciled.generationId,
       );
-      room.hydrateFromDurableState({
-        epoch: reconciled.epoch,
-        generationId: reconciled.generationId,
-        revokedClientIds: reconciled.revokedClientIds,
-        snapshot: reconciled.snapshot,
-        updates: reconciled.updates,
-        restoredContent: reconciled.restoreState?.restoredContent,
-        restoreStatus: reconciled.restoreState?.status,
-      });
+      try {
+        room.hydrateFromDurableState({
+          epoch: reconciled.epoch,
+          generationId: reconciled.generationId,
+          revokedClientIds: reconciled.revokedClientIds,
+          snapshot: reconciled.snapshot,
+          updates: reconciled.updates,
+          restoredContent: reconciled.restoreState?.restoredContent,
+          restoreStatus: reconciled.restoreState?.status,
+        });
+      } catch (error) {
+        req.log.error({ error, postId }, "Authoritative collaboration hydration failed");
+        socket.close(1013, "Service Unavailable: Collaboration room not hydrated.");
+        return;
+      }
 
       const hasEpochQuery =
         query.epoch !== undefined && query.epoch !== "";
@@ -288,6 +296,7 @@ export async function collaborationWsRoutes(fastify: FastifyInstance) {
 
       const peerId = crypto.randomUUID();
       const challengeNonce = crypto.randomUUID();
+      let catchUpSent = false;
       const peer: CollaborationPeer = {
         id: peerId,
         userId: session.user.id,
@@ -383,9 +392,13 @@ export async function collaborationWsRoutes(fastify: FastifyInstance) {
                   !room.revokedClientIds.has(parsed.clientId));
 
               if (
+                catchUpSent &&
+                room.isHydrated() &&
                 !peer.fenced &&
                 !room.restorationBarrierActive &&
                 !room.requiresRecovery &&
+                peer.epoch === room.epoch &&
+                peer.generationId === room.generationId &&
                 parsed.epoch === room.epoch &&
                 typeof parsed.generationId === "string" &&
                 parsed.generationId === room.generationId &&
@@ -397,6 +410,16 @@ export async function collaborationWsRoutes(fastify: FastifyInstance) {
                   peer.clientId = parsed.clientId;
                 }
                 peer.handshakeComplete = true;
+                socket.send(JSON.stringify({
+                  type: "sync-confirmed",
+                  epoch: room.epoch,
+                  generationId: room.generationId,
+                  challengeNonce: peer.challengeNonce,
+                  stateVector: Buffer.from(room.getStateVector()).toString("base64"),
+                  ...(!room.hasEditorRoot() ? {
+                    bootstrapDocument: room.restoredContent ?? ctx.persistedDocument ?? null,
+                  } : {}),
+                }));
               } else {
                 peer.fenced = true;
                 peer.handshakeComplete = false;
@@ -477,37 +500,39 @@ export async function collaborationWsRoutes(fastify: FastifyInstance) {
       // Upgrade flushes over TCP and client `open` listeners attach `message` handlers cleanly.
       const catchUpTimer = setTimeout(() => {
         if (socket.readyState !== 1 /* OPEN */) return;
+        const canCatchUp = !peer.fenced && !room.restorationBarrierActive && !room.requiresRecovery &&
+          peer.epoch === room.epoch && peer.generationId === room.generationId;
 
-        socket.send(
-          JSON.stringify({
+        try {
+          // Encode the full authoritative state before advertising readiness.
+          // A successfully hydrated empty room also has a valid state vector.
+          const catchUp = canCatchUp ? room.getHydratedCatchUp() : null;
+          socket.send(JSON.stringify({
             type: "sync-init",
             epoch: room.epoch,
             generationId: room.generationId,
             canEdit: peer.canEdit,
-            ...(room.restoredContent
-              ? { restoredContent: room.restoredContent }
-              : {}),
-          }),
-        );
-
-        if (!peer.fenced) {
-          const inMemoryState = room.getCurrentStateUpdate();
-          if (inMemoryState && socket.readyState === 1 /* OPEN */) {
-            socket.send(inMemoryState, { binary: true });
+            ...(room.restoredContent ? { restoredContent: room.restoredContent } : {}),
+          }));
+          if (catchUp && catchUp.update.length > 2) {
+            socket.send(catchUp.update, { binary: true });
           }
-        }
-
-        if (socket.readyState === 1 /* OPEN */) {
-          const svBase64 = Buffer.from(room.getStateVector()).toString("base64");
-          socket.send(
-            JSON.stringify({
+          if (socket.readyState === 1 /* OPEN */) {
+            // Keep the terminal control frame for fenced peers, without
+            // offering them an authoritative snapshot or acknowledgment.
+            socket.send(JSON.stringify({
               type: "sync-done",
+              ...(catchUp ? {} : { fenced: true }),
               epoch: room.epoch,
               generationId: room.generationId,
               challengeNonce: peer.challengeNonce,
-              stateVector: svBase64,
-            }),
-          );
+              stateVector: Buffer.from(catchUp?.stateVector ?? [0]).toString("base64"),
+            }));
+            catchUpSent = catchUp !== null;
+          }
+        } catch (error) {
+          req.log.error({ error, postId }, "Authoritative collaboration catch-up failed");
+          socket.close(1013, "Service Unavailable: Collaboration room not synchronized.");
         }
       }, 15);
       catchUpTimer.unref?.();

@@ -8,7 +8,9 @@ export class WorkflowExecutionError extends Error {
     | "WEBHOOK_REPLAY_EXPIRED"
     | "ENTITLEMENT_EXCEEDED"
     | "POISON_EVENT"
-    | "STEP_FAILED";
+    | "STEP_FAILED"
+    | "WORKFLOW_FENCE_LOST"
+    | "DEAD_LETTER_REPLAY_EXHAUSTED";
 
   constructor(code: WorkflowExecutionError["code"], message: string) {
     super(message);
@@ -27,6 +29,13 @@ export interface ScopedEventIdentity {
 
 export interface InboxStore {
   claim(identity: ScopedEventIdentity): Promise<"claimed" | "duplicate">;
+  complete?(identity: ScopedEventIdentity): Promise<void>;
+  fail?(identity: ScopedEventIdentity, errorMessage: string): Promise<"retryable" | "quarantined">;
+  quarantine?(
+    identity: ScopedEventIdentity,
+    failureCode: string,
+    errorMessage: string,
+  ): Promise<void>;
 }
 
 export class InMemoryInboxStore implements InboxStore {
@@ -59,17 +68,29 @@ export async function processInboxEvent<T>(
     );
   }
   if (!supportedVersions.includes(identity.schemaVersion)) {
-    throw new WorkflowExecutionError(
-      "POISON_EVENT",
-      `unsupported event schema version ${identity.schemaVersion}`,
-    );
+    const message = `unsupported event schema version ${identity.schemaVersion}`;
+    if (inbox.quarantine) {
+      await inbox.quarantine(identity, "POISON_EVENT", message);
+    }
+    throw new WorkflowExecutionError("POISON_EVENT", message);
   }
   const claimed = await inbox.claim(identity);
   if (claimed === "duplicate") {
     return { status: "duplicate" };
   }
-  const result = await handler();
-  return { status: "processed", result };
+  try {
+    const result = await handler();
+    if (inbox.complete) {
+      await inbox.complete(identity);
+    }
+    return { status: "processed", result };
+  } catch (err: unknown) {
+    if (inbox.fail) {
+      const message = err instanceof Error ? err.message : String(err);
+      await inbox.fail(identity, message);
+    }
+    throw err;
+  }
 }
 
 export interface WorkflowStep<TState> {

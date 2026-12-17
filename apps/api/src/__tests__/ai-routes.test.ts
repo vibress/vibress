@@ -1,10 +1,38 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { buildApp } from "../main";
 import { FastifyInstance } from "fastify";
 import { getDb } from "@vibress/database";
 import { eq } from "drizzle-orm";
 import crypto from "node:crypto";
 import { hashPassword } from "@vibress/security";
+import { getAiGatewayService } from "../services";
+
+vi.mock("../services", async (importOriginal) => {
+  const services = await importOriginal<typeof import("../services")>();
+  const { AiGatewayService, DeterministicTestProvider } = await import(
+    "@vibress/ai"
+  );
+  const gateway = new AiGatewayService(
+    {
+      enabled: true,
+      primaryProvider: "openai",
+      defaultModel: "deterministic-mock",
+      providers: {},
+      rateLimitPerMinute: 60,
+      monthlyTokenBudget: 10_000,
+    },
+    new Map([
+      [
+        "openai",
+        new DeterministicTestProvider({ customResponse: "streamed" }),
+      ],
+    ]),
+  );
+  return {
+    ...services,
+    getAiGatewayService: vi.fn(async () => gateway),
+  };
+});
 
 async function ensureOwner(): Promise<void> {
   const db = getDb();
@@ -97,13 +125,97 @@ describe("AI Gateway API Routes", () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/admin/v1/ai/generate",
-      headers: { cookie: cookieHeader },
+      headers: { cookie: cookieHeader, origin: "http://localhost:7779" },
       payload: {},
     });
 
     expect(res.statusCode).toBe(400);
     const body = res.json();
     expect(body.errors[0].code).toBe("VALIDATION_ERROR");
+  });
+
+  it("POST /api/admin/v1/ai/stream marks successful SSE responses private and no-store", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/admin/v1/ai/stream",
+      headers: { cookie: cookieHeader, origin: "http://localhost:7779" },
+      payload: { prompt: "hello" },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+    expect(res.headers["cache-control"]).toBe("private, no-store");
+    expect(res.body).toContain('"text":"streamed"');
+  });
+
+  it("does not expose provider details when generation fails", async () => {
+    const gateway = await getAiGatewayService("test-publication");
+    vi.spyOn(gateway, "generate").mockRejectedValueOnce(
+      new Error("sensitive upstream response"),
+    );
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/admin/v1/ai/generate",
+      headers: { cookie: cookieHeader, origin: "http://localhost:7779" },
+      payload: { prompt: "hello" },
+    });
+
+    expect(res.statusCode).toBe(500);
+    expect(res.headers["cache-control"]).toBe("private, no-store");
+    expect(res.body).toContain("AI_GATEWAY_ERROR");
+    expect(res.body).toContain("AI generation failed");
+    expect(res.body).not.toContain("sensitive upstream response");
+  });
+
+  it("returns a private JSON error when streaming fails before its first chunk", async () => {
+    const gateway = await getAiGatewayService("test-publication");
+    const failureStream: AsyncIterable<never> = {
+      [Symbol.asyncIterator]() {
+        return {
+          next: async () => {
+            throw new Error("sensitive upstream response");
+          },
+        };
+      },
+    };
+    vi.spyOn(gateway, "stream").mockReturnValueOnce(failureStream);
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/admin/v1/ai/stream",
+      headers: { cookie: cookieHeader, origin: "http://localhost:7779" },
+      payload: { prompt: "hello" },
+    });
+
+    expect(res.statusCode).toBe(500);
+    expect(res.headers["content-type"]).toContain("application/json");
+    expect(res.headers["cache-control"]).toBe("private, no-store");
+    expect(res.body).toContain("AI_STREAM_ERROR");
+    expect(res.body).not.toContain("sensitive upstream response");
+    expect(res.body).toContain("AI streaming failed");
+  });
+
+  it("POST /api/admin/v1/ai/generate and /ai/stream reject missing or evil Origin for cookie sessions (CSRF)", async () => {
+    for (const url of ["/api/admin/v1/ai/generate", "/api/admin/v1/ai/stream"]) {
+      const evilRes = await app.inject({
+        method: "POST",
+        url,
+        headers: { cookie: cookieHeader, origin: "https://evil.example" },
+        payload: { prompt: "hello" },
+      });
+      expect(evilRes.statusCode).toBe(403);
+      expect(evilRes.json().errors[0].code).toBe("INVALID_ORIGIN");
+
+      const missingRes = await app.inject({
+        method: "POST",
+        url,
+        headers: { cookie: cookieHeader },
+        payload: { prompt: "hello" },
+      });
+      expect(missingRes.statusCode).toBe(403);
+      expect(missingRes.json().errors[0].code).toBe("INVALID_ORIGIN");
+    }
   });
 
   it("GET /api/admin/v1/ai/metrics returns aggregated execution statistics", async () => {

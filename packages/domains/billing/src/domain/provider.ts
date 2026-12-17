@@ -48,6 +48,7 @@ export interface BillingSubscriptionInfo {
 
 export interface BillingProvider {
   readonly name: string;
+  readonly isConfigured?: boolean;
   createCustomer(input: BillingCreateCustomerInput): Promise<string>;
   createCheckoutSession(
     input: BillingCheckoutInput,

@@ -1,12 +1,14 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
-import { VisualAppIrV1Schema, VisualBuilderParamsV1Schema, VisualBuilderUpdateV1Schema } from "@vibress/api-contracts";
 import {
+  VisualAppIrV1Schema,
   VisualBuilderError,
+  VisualBuilderParamsV1Schema,
+  VisualBuilderUpdateV1Schema,
   applyVisualCollaborationEdit,
   assertVisualAccessibilityAndRtl,
   type VisualAppIr,
-} from "@vibress/studio-core";
+} from "@vibress/api-contracts";
 
 export interface VisualBuilderContext {
   readonly installationId: string;

@@ -35,10 +35,18 @@ export const getDb = (): NodePgDatabase<typeof schema> => {
   return dbInstance;
 };
 
+/** Unpooled operator session; never reuse the API/Worker connection singleton. */
+export function createOperatorDb(client: import("pg").Client): NodePgDatabase<typeof schema> {
+  return drizzle(client, { schema });
+}
+
 export const closeDbPool = async (): Promise<void> => {
-  if (pool) {
-    await pool.end();
+  // Clear the singleton before awaiting end(): concurrent callers must not
+  // both end the same pool (pg throws "Called end on pool more than once").
+  const current = pool;
+  if (current) {
     pool = null;
     dbInstance = null;
+    await current.end();
   }
 };

@@ -1,4 +1,5 @@
 export * from "./identity";
+export * from "./version";
 export * from "./contracts";
 export * from "./application";
 export * from "./registry";

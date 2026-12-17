@@ -6,7 +6,9 @@ import {
   StorageCapabilities,
   PutObjectInput,
   StoredObject,
+  VerifiedObject,
 } from "./storage-provider";
+import { verifyObjectStream } from "./verify-object";
 import {
   StorageError,
   StoragePathTraversalError,
@@ -160,8 +162,14 @@ export class LocalStorageProvider implements StorageProvider {
     const tempPath = path.join(this.tempDir, tempFileName);
 
     try {
-      await fs.promises.writeFile(tempPath, input.body);
-      await fs.promises.rename(tempPath, targetPath);
+      await fs.promises.writeFile(tempPath, input.body, { flag: "wx", mode: 0o600 });
+      if (input.ifAbsent) {
+        // Unlike rename(), an atomic link cannot overwrite another object.
+        await fs.promises.link(tempPath, targetPath);
+        await fs.promises.unlink(tempPath);
+      } else {
+        await fs.promises.rename(tempPath, targetPath);
+      }
 
       const stats = await fs.promises.stat(targetPath);
       const url = await this.getUrl(input.key);
@@ -220,6 +228,16 @@ export class LocalStorageProvider implements StorageProvider {
     this.resolveKeyPath(key); // Validates key safety
     const cleanKey = key.replace(/\\/g, "/").replace(/^\/+/, "");
     return `${this.baseUrl}/${cleanKey}`;
+  }
+
+  async verifyObject(key: string, maxBytes: number, sampleBytes = 0): Promise<VerifiedObject | null> {
+    const target = this.resolveKeyPath(key);
+    try {
+      return await verifyObjectStream(fs.createReadStream(target), maxBytes, sampleBytes, AbortSignal.timeout(20_000));
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+      throw error;
+    }
   }
 
   async getObjectBuffer(key: string): Promise<Buffer | null> {

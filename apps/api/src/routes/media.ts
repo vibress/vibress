@@ -123,6 +123,12 @@ export async function mediaRoutes(fastify: FastifyInstance) {
 
       const filename = fileData.filename || "unnamed-file";
       const mimeType = fileData.mimetype || "application/octet-stream";
+      const idempotencyKey = req.headers["x-idempotency-key"];
+      if (Array.isArray(idempotencyKey)) {
+        return reply.status(400).send({ errors: [{
+          code: "MEDIA_IDEMPOTENCY_KEY_INVALID", message: "Invalid media idempotency key", requestId: req.id,
+        }] });
+      }
 
       try {
         const asset = await mediaService.uploadMedia(
@@ -130,6 +136,7 @@ export async function mediaRoutes(fastify: FastifyInstance) {
             filename,
             mimeType,
             buffer,
+            idempotencyKey,
             publicationId: req.publicationContext?.publicationId,
           },
           req.user!.id,
@@ -144,6 +151,12 @@ export async function mediaRoutes(fastify: FastifyInstance) {
           },
         });
       } catch (err) {
+        if (err instanceof MediaError && err.code === "MEDIA_IDEMPOTENCY_CONFLICT") {
+          return reply.status(409).send({ errors: [{ code: err.code, message: err.message, requestId: req.id }] });
+        }
+        if (err instanceof MediaError && err.code === "MEDIA_IDEMPOTENCY_KEY_INVALID") {
+          return reply.status(400).send({ errors: [{ code: err.code, message: err.message, requestId: req.id }] });
+        }
         if (err instanceof MediaTooLargeError) {
           return reply.status(413).send({
             errors: [

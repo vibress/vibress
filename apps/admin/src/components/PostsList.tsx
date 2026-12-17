@@ -526,7 +526,7 @@ export const PostsList: React.FC<PostsListProps> = ({
                 </span>
               )}
               <span className="text-sm text-muted-foreground">
-                {resultsPending ? tr("Loading") : error ? tr("Results unavailable") : <>{tr("Showing")} {formatNumber(total)} {tr("posts")}</>}
+                {resultsPending ? tr("Loading") : error ? tr("Results unavailable") : <>{tr("Showing")} {formatNumber(total)} {tr(total === 1 ? "post" : "posts")}</>}
               </span>
             </div>
           </div>
@@ -534,7 +534,7 @@ export const PostsList: React.FC<PostsListProps> = ({
         {!selectionMode && (
           <div className="flex items-center justify-end">
             <span aria-live="polite" className="sr-only">
-              {resultsPending ? tr("Loading") : error ? tr("Results unavailable") : `${tr("Showing")} ${formatNumber(total)} ${tr("posts")}`}
+              {resultsPending ? tr("Loading") : error ? tr("Results unavailable") : `${tr("Showing")} ${formatNumber(total)} ${tr(total === 1 ? "post" : "posts")}`}
             </span>
           </div>
         )}

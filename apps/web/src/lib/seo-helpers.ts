@@ -6,20 +6,123 @@ import {
 import { canonicalizeLocale, getLocalePrefix } from "@vibress/i18n";
 import { ContentApiClient } from "./content-api-client";
 
-export function getPublicSiteUrl(): string {
-  const envUrl =
-    process.env.SITE_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    "http://localhost:7777";
+const DEFAULT_PUBLIC_SITE_URL = "http://localhost:7777";
+const UNSAFE_HOST_PUNCTUATION_RE = /[@/\\?#\s]/;
+const BARE_HOST_AUTHORITY_RE =
+  /^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(?::[0-9]{1,5})?$/;
+
+function hasUnsafeHostChars(value: string): boolean {
+  if (UNSAFE_HOST_PUNCTUATION_RE.test(value)) {
+    return true;
+  }
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function normalizeOrigin(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
   try {
-    const parsed = new URL(envUrl);
+    const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return "http://localhost:7777";
+      return null;
+    }
+    if (parsed.username || parsed.password) {
+      return null;
     }
     return `${parsed.protocol}//${parsed.host}`;
   } catch {
-    return "http://localhost:7777";
+    return null;
   }
+}
+
+function normalizeExpectedHost(hostHeader: string, proto: "http" | "https"): string {
+  const lower = hostHeader.toLowerCase();
+  if (proto === "http" && lower.endsWith(":80")) {
+    return lower.slice(0, -3);
+  }
+  if (proto === "https" && lower.endsWith(":443")) {
+    return lower.slice(0, -4);
+  }
+  return lower;
+}
+
+function resolveOriginFromRequest(request: Request | undefined): string | null {
+  if (!request) return null;
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const hostHeader = forwardedHost || request.headers.get("host")?.split(",")[0]?.trim();
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+
+  let fallbackProto: "http" | "https" = "http";
+  try {
+    const reqUrl = new URL(request.url);
+    if (reqUrl.protocol === "https:") fallbackProto = "https";
+  } catch {
+    // Ignore malformed request.url
+  }
+
+  const proto: "http" | "https" =
+    forwardedProto === "http" || forwardedProto === "https"
+      ? forwardedProto
+      : fallbackProto;
+
+  if (hostHeader) {
+    if (
+      hasUnsafeHostChars(hostHeader) ||
+      !BARE_HOST_AUTHORITY_RE.test(hostHeader)
+    ) {
+      return null;
+    }
+    try {
+      const parsed = new URL(`${proto}://${hostHeader}`);
+      if (parsed.username || parsed.password) {
+        return null;
+      }
+      const expectedHost = normalizeExpectedHost(hostHeader, proto);
+      if (parsed.host !== expectedHost) {
+        return null;
+      }
+      return `${parsed.protocol}//${parsed.host}`;
+    } catch {
+      return null;
+    }
+  }
+  return normalizeOrigin(request.url);
+}
+
+function configuredOrigin(siteUrl?: string | null): string | null {
+  return (
+    normalizeOrigin(siteUrl) ||
+    normalizeOrigin(process.env.SITE_URL) ||
+    normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL)
+  );
+}
+
+export function hasConfiguredPublicSiteUrl(
+  siteUrl?: string | null | undefined,
+): boolean {
+  return Boolean(configuredOrigin(siteUrl));
+}
+
+export function resolvePublicSiteUrl(options?: {
+  siteUrl?: string | null | undefined;
+  request?: Request | undefined;
+}): string {
+  return (
+    configuredOrigin(options?.siteUrl) ||
+    resolveOriginFromRequest(options?.request) ||
+    DEFAULT_PUBLIC_SITE_URL
+  );
+}
+
+export function getPublicSiteUrl(): string {
+  return resolvePublicSiteUrl();
 }
 
 /**

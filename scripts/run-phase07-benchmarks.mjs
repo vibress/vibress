@@ -7,14 +7,12 @@
  */
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
-import path from "node:path";
+import { createRequire } from "node:module";
 
 const VIBRESS_URL = "http://localhost:7777";
 const GHOST_URL = "http://localhost:2368";
-const AXE_SOURCE = fs.readFileSync(
-  path.resolve("/Users/abdullahzaher/vibress/node_modules/axe-core/axe.min.js"),
-  "utf8",
-);
+const require = createRequire(import.meta.url);
+const AXE_SOURCE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 function percentile(sorted, p) {
   if (sorted.length === 0) return 0;

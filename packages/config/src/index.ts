@@ -62,6 +62,7 @@ export interface AppConfig {
   newsletters: { unsubscribeSecret: string | null };
   members: { signupEnabled: boolean };
   billing: {
+    enabled: boolean;
     stripeSecretKey: string | null;
     stripeWebhookSecret: string | null;
     portalUrl: string;
@@ -165,7 +166,7 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   LOG_LEVEL: nonEmptyString.default("info"),
-  VIBRESS_VERSION: nonEmptyString.default("1.2.0"),
+  VIBRESS_VERSION: nonEmptyString.default("0.2.0"),
 
   API_PORT: intString.default(7780),
   WEB_PORT: intString.default(7778),
@@ -259,6 +260,7 @@ export function loadConfig(env: EnvSource): AppConfig {
   const isProduction = raw.NODE_ENV === "production";
   const siteUrl = stripTrailingSlash(raw.SITE_URL);
   const portalUrl = stripTrailingSlash(raw.PORTAL_URL || raw.SITE_URL);
+  const apiUrl = raw.API_URL ? stripTrailingSlash(raw.API_URL) : null;
   const configuredCorsOrigins = parseOrigins(raw.CORS_ORIGINS || "");
   const adminOrigin = raw.ADMIN_ORIGIN
     ? stripTrailingSlash(raw.ADMIN_ORIGIN)
@@ -271,6 +273,50 @@ export function loadConfig(env: EnvSource): AppConfig {
     adminOrigin,
     portalOrigin,
   ]);
+  const staffAllowedOrigins = allowedOrigins(
+    isProduction,
+    [
+      "http://localhost:7777",
+      "http://localhost:7779",
+      "http://localhost:7780",
+      "http://127.0.0.1:7777",
+      "http://127.0.0.1:7779",
+      "http://127.0.0.1:7780",
+      `http://localhost:${raw.ADMIN_PORT}`,
+      `http://127.0.0.1:${raw.ADMIN_PORT}`,
+      `http://localhost:${raw.API_PORT}`,
+      `http://127.0.0.1:${raw.API_PORT}`,
+    ],
+    [adminOrigin, ...configuredCorsOrigins],
+  );
+  const memberAllowedOrigins = allowedOrigins(
+    isProduction,
+    [
+      "http://localhost:7777",
+      "http://localhost:7781",
+      "http://127.0.0.1:7777",
+      "http://127.0.0.1:7781",
+      `http://localhost:${raw.PORTAL_PORT}`,
+      `http://127.0.0.1:${raw.PORTAL_PORT}`,
+    ],
+    [portalOrigin, ...configuredCorsOrigins],
+  );
+  const nonProductionCorsOrigins = uniqueStrings([
+    ...staffAllowedOrigins,
+    ...memberAllowedOrigins,
+    siteUrl,
+    portalUrl,
+    apiUrl,
+    `http://localhost:${raw.WEB_PORT}`,
+    `http://127.0.0.1:${raw.WEB_PORT}`,
+  ]);
+
+  const stripeSecretKey = raw.STRIPE_SECRET_KEY
+    ? raw.STRIPE_SECRET_KEY.trim()
+    : null;
+  const stripeWebhookSecret = raw.STRIPE_WEBHOOK_SECRET
+    ? raw.STRIPE_WEBHOOK_SECRET.trim()
+    : null;
 
   const config: AppConfig = {
     env: raw.NODE_ENV,
@@ -289,36 +335,16 @@ export function loadConfig(env: EnvSource): AppConfig {
     site: {
       url: siteUrl,
       portalUrl,
-      apiUrl: raw.API_URL ? stripTrailingSlash(raw.API_URL) : null,
+      apiUrl,
       name: raw.SITE_NAME,
       description: raw.SITE_DESCRIPTION,
       locale: raw.SITE_LOCALE,
     },
     cors: {
-      origin: isProduction ? productionCorsOrigins : true,
+      origin: isProduction ? productionCorsOrigins : nonProductionCorsOrigins,
       origins: productionCorsOrigins,
-      staffAllowedOrigins: allowedOrigins(
-        isProduction,
-        [
-          "http://localhost:7777",
-          "http://localhost:7779",
-          "http://localhost:7780",
-          "http://127.0.0.1:7777",
-          "http://127.0.0.1:7779",
-          "http://127.0.0.1:7780",
-        ],
-        [adminOrigin, ...configuredCorsOrigins],
-      ),
-      memberAllowedOrigins: allowedOrigins(
-        isProduction,
-        [
-          "http://localhost:7777",
-          "http://localhost:7781",
-          "http://127.0.0.1:7777",
-          "http://127.0.0.1:7781",
-        ],
-        [portalOrigin, ...configuredCorsOrigins],
-      ),
+      staffAllowedOrigins,
+      memberAllowedOrigins,
     },
     cookies: {
       staffSessionName: raw.SESSION_COOKIE_NAME,
@@ -342,8 +368,9 @@ export function loadConfig(env: EnvSource): AppConfig {
     },
     members: { signupEnabled: raw.MEMBERS_SIGNUP_ENABLED },
     billing: {
-      stripeSecretKey: raw.STRIPE_SECRET_KEY || null,
-      stripeWebhookSecret: raw.STRIPE_WEBHOOK_SECRET || null,
+      enabled: Boolean(stripeSecretKey && stripeWebhookSecret),
+      stripeSecretKey,
+      stripeWebhookSecret,
       portalUrl,
     },
     secrets: { encryptionKey: raw.VIBRESS_ENCRYPTION_KEY || null },
@@ -399,23 +426,30 @@ function enforceProductionGuards(config: AppConfig): void {
   ) {
     issues.push("NEWSLETTER_UNSUBSCRIBE_SECRET must be set in production");
   }
-  // A live deployment must never silently accept test-mode payments: reject
-  // any test-mode Stripe key rather than only the development placeholder.
-  if (
-    !config.billing.stripeSecretKey ||
-    !/^(sk|rk)_live_/i.test(config.billing.stripeSecretKey)
-  ) {
-    issues.push(
-      "STRIPE_SECRET_KEY must be a live-mode key (sk_live_ or rk_live_) in production",
-    );
-  }
-  if (
-    !config.billing.stripeWebhookSecret ||
-    !/^whsec_/.test(config.billing.stripeWebhookSecret)
-  ) {
-    issues.push(
-      "STRIPE_WEBHOOK_SECRET must be a Stripe webhook signing secret (whsec_...) in production",
-    );
+  // Billing / Stripe is optional in production so standard CMS and
+  // free-membership sites operate without payment credentials. When EITHER
+  // Stripe variable is set, billing is considered configured and MUST fail
+  // closed unless BOTH are valid live-mode credentials (never test-mode keys
+  // or placeholders).
+  const hasStripeSecretKey = config.billing.stripeSecretKey !== null;
+  const hasStripeWebhookSecret = config.billing.stripeWebhookSecret !== null;
+  if (hasStripeSecretKey || hasStripeWebhookSecret) {
+    if (
+      !config.billing.stripeSecretKey ||
+      !isValidProductionStripeSecretKey(config.billing.stripeSecretKey)
+    ) {
+      issues.push(
+        "STRIPE_SECRET_KEY must be a live-mode key (sk_live_ or rk_live_) in production when Stripe billing is configured",
+      );
+    }
+    if (
+      !config.billing.stripeWebhookSecret ||
+      !isValidProductionStripeWebhookSecret(config.billing.stripeWebhookSecret)
+    ) {
+      issues.push(
+        "STRIPE_WEBHOOK_SECRET must be a Stripe webhook signing secret (whsec_...) in production when Stripe billing is configured",
+      );
+    }
   }
   if (config.cors.origins.length === 0) {
     issues.push(
@@ -472,6 +506,21 @@ function isSetupTokenInsecure(token: string | null | undefined): boolean {
     lower === "dev" ||
     lower === "development"
   );
+}
+
+const STRIPE_PLACEHOLDER_PATTERN =
+  /change[-_]?me|placeholder|replace[-_]?me|your[_-]/i;
+
+function isValidProductionStripeSecretKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!/^(sk|rk)_live_[A-Za-z0-9_]+$/i.test(trimmed)) return false;
+  return !STRIPE_PLACEHOLDER_PATTERN.test(trimmed);
+}
+
+function isValidProductionStripeWebhookSecret(secret: string): boolean {
+  const trimmed = secret.trim();
+  if (!/^whsec_[A-Za-z0-9_]+$/.test(trimmed)) return false;
+  return !STRIPE_PLACEHOLDER_PATTERN.test(trimmed);
 }
 
 function allowedOrigins(

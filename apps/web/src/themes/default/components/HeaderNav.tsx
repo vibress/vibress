@@ -15,6 +15,7 @@ interface HeaderNavProps {
   siteIcon?: string | undefined;
   siteLogo?: string | undefined;
   primaryNav?: Array<{ label: string; url: string }> | undefined;
+  locale?: string | undefined;
 }
 
 export function HeaderNav({
@@ -23,6 +24,7 @@ export function HeaderNav({
   siteIcon,
   siteLogo,
   primaryNav,
+  locale,
 }: HeaderNavProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const member = useMember();
@@ -40,14 +42,9 @@ export function HeaderNav({
                   </li>
                 ))
               ) : (
-                <>
-                  <li className="nav-home nav-current">
-                    <a href={toPreviewHref("/", previewNavigation)}>{t("nav.home")}</a>
-                  </li>
-                  <li className="nav-about">
-                    <a href={toPreviewHref(previewNavigation ? "/pages/about" : "/about", previewNavigation)}>{t("nav.about")}</a>
-                  </li>
-                </>
+                <li className="nav-home nav-current">
+                  <a href={toPreviewHref("/", previewNavigation)}>{t("nav.home", undefined, locale)}</a>
+                </li>
               )}
             </ul>
           </nav>
@@ -72,8 +69,8 @@ export function HeaderNav({
             <button
               type="button"
               className="vb-search-btn"
-              aria-label={t("search.label")}
-              title={t("search.label")}
+              aria-label={t("search.label", undefined, locale)}
+              title={t("search.label", undefined, locale)}
             >
               <svg
                 width="20"
@@ -116,12 +113,12 @@ export function HeaderNav({
                     }}
                   />
                 )}
-                <span>{member.name || "Account"}</span>
+                <span>{member.name || t("nav.account", undefined, locale)}</span>
               </a>
             ) : (
               <>
                 <a href="/portal/#/sign-in" className="vb-head-signin">
-                  {t("nav.signin")}
+                  {t("nav.signin", undefined, locale)}
                 </a>
 
                 <button
@@ -129,7 +126,7 @@ export function HeaderNav({
                   className="vb-head-subscribe-btn"
                   onClick={() => setIsModalOpen(true)}
                 >
-                  {t("nav.subscribe")}
+                  {t("nav.subscribe", undefined, locale)}
                 </button>
               </>
             )}
@@ -141,6 +138,7 @@ export function HeaderNav({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         siteTitle={siteTitle}
+        locale={locale}
       />
     </>
   );

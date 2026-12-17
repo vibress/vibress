@@ -48,6 +48,7 @@ export interface UploadMediaInput {
   buffer: Buffer;
   uploadedBy?: string | null;
   displayName?: string;
+  idempotencyKey?: string | undefined;
   assetType?: AssetType;
 }
 

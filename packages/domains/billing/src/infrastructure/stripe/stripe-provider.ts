@@ -25,15 +25,16 @@ export interface StripeAdapterOptions {
 
 export class StripeBillingProvider implements BillingProvider {
   readonly name = "stripe" as const;
+  readonly isConfigured = true;
   private stripe: Stripe;
   private webhookSecret: string;
 
   constructor(
     options: StripeAdapterOptions,
-    stripe: Stripe = new Stripe(options.secretKey),
+    stripe: Stripe = new Stripe(options.secretKey.trim()),
   ) {
     this.stripe = stripe;
-    this.webhookSecret = options.webhookSecret;
+    this.webhookSecret = options.webhookSecret.trim();
   }
 
   async createCustomer(input: BillingCreateCustomerInput): Promise<string> {
@@ -133,7 +134,9 @@ export class StripeBillingProvider implements BillingProvider {
     payload: string | Buffer,
     signatureHeader: string | null | undefined,
   ): Promise<boolean> {
-    if (!signatureHeader) return false;
+    if (!signatureHeader || !this.webhookSecret || !this.webhookSecret.trim()) {
+      return false;
+    }
     try {
       this.stripe.webhooks.constructEvent(
         payload,
