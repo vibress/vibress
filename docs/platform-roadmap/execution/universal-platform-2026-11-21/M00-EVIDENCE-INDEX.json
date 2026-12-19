@@ -3,11 +3,11 @@
   "artifacts": [
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json",
-      "sha256": "30be7cb4c3ef3d4fd16e37097ec8a30ddb27f5d5f2a120a2bf7dc529366716ad"
+      "sha256": "ebf3c47d985454d7b1e2abbffac5f07fe70c44c67afe807f1c09351c331783f2"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json",
-      "sha256": "0697e4312a3b074e64e681d95d93130841b023f695cda48dac7097c863906605"
+      "sha256": "c62d91e7f6f0cf775a2513b48ddf1f988942d8bdc11c3d3a02f848c4ad3f995e"
     },
     {
       "path": "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
@@ -145,6 +145,7 @@
       ".github/workflows/container-release-verifier.yml",
       ".github/workflows/container-release.yml",
       "SECURITY.md",
+      "apps/admin/src/components/editor/CollaborativeVibressStudio.tsx",
       "apps/admin/src/features/visual-builder/VisualBuilderWorkspace.tsx",
       "apps/api/src/__tests__/billing-api.test.ts",
       "apps/api/src/__tests__/billing-optional.test.ts",
@@ -304,7 +305,6 @@
       "packages/security/src/http/safe-fetch.ts",
       "packages/storage-core/src/storage-provider.ts",
       "packages/storage-s3/src/s3-storage-provider.ts",
-      "packages/studio-core/src/index.ts",
       "packages/tenancy/src/__tests__/lifecycle.test.ts",
       "packages/tenancy/src/index.ts",
       "packages/tenancy/src/lifecycle.ts",
