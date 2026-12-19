@@ -110,7 +110,7 @@
     },
     {
       "path": "tests/architecture/m00-boundary-contract.test.ts",
-      "sha256": "196de6e0bd5c60332af931e2e2dc7b5484b6000c062de6407f613572ffd75c8f",
+      "sha256": "8cb3ada196545a302b7520640225965a1a19121c6597511a84ec88af5cc3b0e6",
       "negativeCases": true
     },
     {
