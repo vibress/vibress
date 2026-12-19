@@ -78,6 +78,11 @@ function workspaceDependencies(pkg, units) {
   return Object.keys(all).filter((name) => units.has(name) && name !== pkg.name);
 }
 
+function declaredDependencies(pkg) {
+  const all = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}), ...(pkg.peerDependencies ?? {}) };
+  return Object.keys(all).filter((name) => name !== pkg.name);
+}
+
 const units = workspaceUnits();
 const kernel = units.get("@vibress/platform-kernel");
 const tenancy = units.get("@vibress/tenancy");
@@ -137,7 +142,7 @@ describe("M00-E03 architecture boundary contract", () => {
 
   it("rejects cross-package private imports and relative escapes", () => {
     for (const unit of units.values()) {
-      const declared = new Set(workspaceDependencies(unit.pkg, units));
+      const declared = new Set(declaredDependencies(unit.pkg));
       const unitRoot = path.join(ROOT, unit.directory);
       for (const entry of specifiers(unit)) {
         if (entry.specifier.startsWith("@vibress/")) {
