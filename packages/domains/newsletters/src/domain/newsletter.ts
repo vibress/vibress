@@ -46,15 +46,27 @@ export interface NewsletterPreference {
   updatedAt: Date;
 }
 
+export class NewsletterPreferenceError extends Error {
+  code: "NEWSLETTER_NOT_FOUND";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "NewsletterPreferenceError";
+    this.code = "NEWSLETTER_NOT_FOUND";
+  }
+}
+
 export interface NewsletterPreferenceRepository {
   setSubscription(
     memberId: string,
     newsletterId: string,
     subscribed: boolean,
+    publicationId: string,
   ): Promise<NewsletterPreference>;
   get(
     memberId: string,
     newsletterId: string,
+    publicationId: string,
   ): Promise<NewsletterPreference | null>;
   listForMember(
     memberId: string,
