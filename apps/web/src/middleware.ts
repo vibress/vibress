@@ -140,7 +140,7 @@ function buildCsp(nonce: string, allowEmbedding = false): string {
     "font-src 'self' data:",
     "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://plausible.io https://*.posthog.com",
     // Approved Studio embed providers only — never frame-src *.
-    // Matches packages/studio-utils getEmbedProvider() allowlist.
+    // Matches @vibress/studio-utils getEmbedProvider() allowlist.
     "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com",
     scriptDirectives,
     `style-src 'self' 'unsafe-inline'`,
