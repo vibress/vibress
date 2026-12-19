@@ -46,8 +46,13 @@ export const CollaborativeVibressStudio: React.FC<
   const [editor, setEditor] = useState<LexicalEditor | null>(null);
   const [roomReady, setRoomReady] = useState<boolean>(!collaboration);
   const [bootstrapError, setBootstrapError] = useState<Error | null>(null);
+  const [failedCollaborationId, setFailedCollaborationId] = useState<string | null>(null);
   const lastUpdateWasRemoteRef = useRef(false);
   const optionsRef = useRef({ resourceLimits, onError });
+
+  const handleConnectionFailed = useCallback(() => {
+    if (collaboration) setFailedCollaborationId(collaboration.id);
+  }, [collaboration]);
 
   useEffect(() => {
     optionsRef.current = { resourceLimits, onError };
@@ -176,6 +181,9 @@ export const CollaborativeVibressStudio: React.FC<
       setRoomReady(true);
     };
     provider.on("sync", onSync);
+    if (provider instanceof WebSocketCollaborationProvider) {
+      provider.on("connection-failed", handleConnectionFailed);
+    }
 
     const onFenced = () => {
       setRoomReady(false);
@@ -190,6 +198,7 @@ export const CollaborativeVibressStudio: React.FC<
     return () => {
       provider.off("sync", onSync);
       if (provider instanceof WebSocketCollaborationProvider) {
+        provider.off("connection-failed", handleConnectionFailed);
         provider.off("restore", onFenced);
         provider.off("epoch-conflict", onFenced);
       }
@@ -198,7 +207,7 @@ export const CollaborativeVibressStudio: React.FC<
       removeUpdateListener();
       provider.disconnect();
     };
-  }, [collaboration, editor]);
+  }, [collaboration, editor, handleConnectionFailed]);
 
   const handleStudioChange = useCallback(
     (doc: StudioDocument) => {
@@ -213,7 +222,9 @@ export const CollaborativeVibressStudio: React.FC<
   const effectiveReadOnly =
     Boolean(readOnly) ||
     Boolean(bootstrapError) ||
-    (Boolean(collaboration) && !roomReady);
+    (collaboration !== undefined &&
+      !roomReady &&
+      failedCollaborationId !== collaboration.id);
 
   return (
     <>

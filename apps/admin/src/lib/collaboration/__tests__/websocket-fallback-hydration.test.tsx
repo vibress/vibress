@@ -4,8 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { createDefaultStudioDocument, type StudioDocument } from "@vibress/studio-core";
-import { VibressStudio } from "../VibressStudio";
-import { WebSocketCollaborationProvider } from "../collaboration/websocket-collaboration-provider";
+import { CollaborativeVibressStudio as VibressStudio } from "../../../components/editor/CollaborativeVibressStudio";
+import { WebSocketCollaborationProvider } from "../websocket-collaboration-provider";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
