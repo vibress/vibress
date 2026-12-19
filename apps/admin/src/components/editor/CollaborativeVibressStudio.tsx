@@ -46,13 +46,8 @@ export const CollaborativeVibressStudio: React.FC<
   const [editor, setEditor] = useState<LexicalEditor | null>(null);
   const [roomReady, setRoomReady] = useState<boolean>(!collaboration);
   const [bootstrapError, setBootstrapError] = useState<Error | null>(null);
-  const [failedCollaborationId, setFailedCollaborationId] = useState<string | null>(null);
   const lastUpdateWasRemoteRef = useRef(false);
   const optionsRef = useRef({ resourceLimits, onError });
-
-  const handleConnectionFailed = useCallback(() => {
-    if (collaboration) setFailedCollaborationId(collaboration.id);
-  }, [collaboration]);
 
   useEffect(() => {
     optionsRef.current = { resourceLimits, onError };
@@ -150,7 +145,12 @@ export const CollaborativeVibressStudio: React.FC<
 
     let bootstrapped = false;
     const onSync = (synced: boolean) => {
-      if (!synced) return;
+      if (!synced) {
+        // A dropped room must not leave the editor editable against a
+        // document that is no longer acknowledged by the authority.
+        setRoomReady(false);
+        return;
+      }
       if (!bootstrapped && provider instanceof WebSocketCollaborationProvider) {
         bootstrapped = true;
         const seed = provider.takeBootstrapDocument();
@@ -181,9 +181,6 @@ export const CollaborativeVibressStudio: React.FC<
       setRoomReady(true);
     };
     provider.on("sync", onSync);
-    if (provider instanceof WebSocketCollaborationProvider) {
-      provider.on("connection-failed", handleConnectionFailed);
-    }
 
     const onFenced = () => {
       setRoomReady(false);
@@ -198,7 +195,6 @@ export const CollaborativeVibressStudio: React.FC<
     return () => {
       provider.off("sync", onSync);
       if (provider instanceof WebSocketCollaborationProvider) {
-        provider.off("connection-failed", handleConnectionFailed);
         provider.off("restore", onFenced);
         provider.off("epoch-conflict", onFenced);
       }
@@ -207,24 +203,26 @@ export const CollaborativeVibressStudio: React.FC<
       removeUpdateListener();
       provider.disconnect();
     };
-  }, [collaboration, editor, handleConnectionFailed]);
+  }, [collaboration, editor]);
+
+  const effectiveReadOnly =
+    Boolean(readOnly) ||
+    Boolean(bootstrapError) ||
+    (collaboration !== undefined && !roomReady);
 
   const handleStudioChange = useCallback(
     (doc: StudioDocument) => {
       if (!onChange) return;
       const origin: "local" | "remote" =
         collaboration && lastUpdateWasRemoteRef.current ? "remote" : "local";
+      // Never persist a local edit while the room is not authoritative or the
+      // host has explicitly paused editing. Remote deltas still flow through so
+      // the host snapshot cannot lag behind collaborative content.
+      if (effectiveReadOnly && origin === "local") return;
       onChange(doc, origin);
     },
-    [collaboration, onChange],
+    [collaboration, onChange, effectiveReadOnly],
   );
-
-  const effectiveReadOnly =
-    Boolean(readOnly) ||
-    Boolean(bootstrapError) ||
-    (collaboration !== undefined &&
-      !roomReady &&
-      failedCollaborationId !== collaboration.id);
 
   return (
     <>
