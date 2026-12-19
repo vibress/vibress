@@ -19,6 +19,7 @@ export default defineConfig({
       },
     },
     globals: true,
+    setupFiles: [path.resolve(__dirname, "./tests/setup/jsdom-storage.ts")],
     globalSetup: [
       path.resolve(__dirname, "./tests/disposable-database-preflight.ts"),
       path.resolve(__dirname, "./tests/global-setup.ts"),
