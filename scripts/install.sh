@@ -5,7 +5,7 @@ set -euo pipefail
 
 INSTALL_DIR="${VIBRESS_INSTALL_DIR:-/opt/vibress}"
 SITE_URL="${VIBRESS_SITE_URL:-http://localhost:8080}"
-RELEASE_VERSION="${VIBRESS_VERSION:-1.2.0}"
+RELEASE_VERSION="${VIBRESS_VERSION:-0.2.0}"
 RELEASE_BASE_URL="${VIBRESS_RELEASE_BASE_URL:-https://github.com/vibress/vibress/releases/download}"
 MIN_DISK_GB="${VIBRESS_MIN_DISK_GB:-5}"
 MIN_MEM_MB="${VIBRESS_MIN_MEM_MB:-1536}"
@@ -23,7 +23,7 @@ usage() {
 Usage: install.sh [options]
   --dir <path>                         Target installation directory (default: /opt/vibress)
   --site-url <url>                     Public site URL (default: http://localhost:8080)
-  --version <semver>                   Release version (default: 1.2.0)
+  --version <semver>                   Release version (default: 0.2.0)
   --release-base-url <url>             Base URL for signed release assets
   --bundle-dir <path>                  Local directory containing signed release descriptor & bundle
   --min-disk-gb <n>                    Minimum free disk space in GiB (default: 5)

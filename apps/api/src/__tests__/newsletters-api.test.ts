@@ -11,13 +11,15 @@ import {
 } from "@vibress/members";
 import {
   getDb,
+  newsletterPreferences,
+  newsletters,
   publicationMemberships,
   publications,
   seedDatabase,
   users,
   workspaces,
 } from "@vibress/database";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   EmailService,
   DrizzleEmailRecipientRepository,
@@ -137,6 +139,7 @@ describe("Batch 10 — Newsletters & Email Integration & Security", () => {
   let app: FastifyInstance;
   let staffCookie: string;
   let memberCookie: string;
+  let memberId: string;
   let newsletterId: string;
   let sendId: string;
 
@@ -163,11 +166,63 @@ describe("Batch 10 — Newsletters & Email Integration & Security", () => {
 
     const member = await signupMember(app, `nl-a-${Date.now()}@example.com`);
     memberCookie = member.cookie;
+    memberId = member.memberId;
   });
 
   afterAll(async () => {
     await app.close();
   });
+
+  async function createCrossPublicationNewsletter() {
+    const db = getDb();
+    const ownerRows = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, "owner@example.com"))
+      .limit(1);
+    const membershipId = crypto.randomUUID();
+    await db
+      .insert(publicationMemberships)
+      .values({
+        id: membershipId,
+        publicationId: "pub_alpha",
+        userId: ownerRows[0]!.id,
+        role: "owner",
+      })
+      .onConflictDoNothing();
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/admin/v1/newsletters",
+      headers: {
+        cookie: staffCookie,
+        origin: "http://localhost:7777",
+        "x-publication-id": "pub_alpha",
+      },
+      payload: {
+        key: `alpha-isolation-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`,
+        name: "Alpha Isolation",
+        senderName: "Alpha",
+        senderEmail: "alpha@vibress.test",
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    return { newsletterId: created.json().newsletter.id, membershipId };
+  }
+
+  async function cleanupCrossPublicationNewsletter(
+    newsletterId: string,
+    membershipId: string,
+  ) {
+    const db = getDb();
+    await db
+      .delete(newsletterPreferences)
+      .where(eq(newsletterPreferences.newsletterId, newsletterId));
+    await db.delete(newsletters).where(eq(newsletters.id, newsletterId));
+    await db
+      .delete(publicationMemberships)
+      .where(eq(publicationMemberships.id, membershipId));
+  }
 
   // ---------------- Newsletters ----------------
   it("admin can create a newsletter", async () => {
@@ -466,6 +521,119 @@ describe("Batch 10 — Newsletters & Email Integration & Security", () => {
       url: "/api/members/v1/newsletter-preferences",
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  it("scopes member preference reads to the authenticated publication", async () => {
+    const db = getDb();
+    const { newsletterId: foreignNewsletterId, membershipId } =
+      await createCrossPublicationNewsletter();
+    const defaultNewsletterId = crypto.randomUUID();
+    const legacyPreferenceId = crypto.randomUUID();
+    try {
+      await db.insert(newsletters).values({
+        id: defaultNewsletterId,
+        publicationId: "pub_default",
+        key: `default-isolation-${crypto.randomUUID().slice(0, 8)}`,
+        name: "Default Isolation",
+        senderName: "Default",
+        senderEmail: "default@vibress.test",
+      });
+      await db
+        .insert(newsletterPreferences)
+        .values({
+          id: legacyPreferenceId,
+          memberId,
+          newsletterId: foreignNewsletterId,
+          subscribed: true,
+          subscribedAt: new Date(),
+        })
+        .onConflictDoNothing();
+      await db
+        .insert(newsletterPreferences)
+        .values({
+          id: crypto.randomUUID(),
+          memberId,
+          newsletterId: defaultNewsletterId,
+          subscribed: true,
+          subscribedAt: new Date(),
+        })
+        .onConflictDoNothing();
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/members/v1/newsletter-preferences",
+        headers: {
+          cookie: memberCookie,
+          "x-publication-id": "pub_alpha",
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const preferences = res.json().preferences as Array<{
+        newsletterId: string;
+      }>;
+      expect(
+        preferences.some(
+          (preference) => preference.newsletterId === defaultNewsletterId,
+        ),
+      ).toBe(true);
+      expect(
+        preferences.some(
+          (preference) => preference.newsletterId === foreignNewsletterId,
+        ),
+      ).toBe(false);
+
+      const legacyRows = await db
+        .select()
+        .from(newsletterPreferences)
+        .where(eq(newsletterPreferences.id, legacyPreferenceId));
+      expect(legacyRows).toHaveLength(1);
+      expect(legacyRows[0]?.subscribed).toBe(true);
+    } finally {
+      await db
+        .delete(newsletterPreferences)
+        .where(eq(newsletterPreferences.newsletterId, defaultNewsletterId));
+      await db.delete(newsletters).where(eq(newsletters.id, defaultNewsletterId));
+      await cleanupCrossPublicationNewsletter(
+        foreignNewsletterId,
+        membershipId,
+      );
+    }
+  });
+
+  it("does not persist member preferences for another publication's newsletter", async () => {
+    const { newsletterId: foreignNewsletterId, membershipId } =
+      await createCrossPublicationNewsletter();
+    const db = getDb();
+    try {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/members/v1/newsletter-preferences",
+        headers: { cookie: memberCookie, origin: "http://localhost:7777" },
+        payload: {
+          newsletterId: foreignNewsletterId,
+          subscribed: true,
+        },
+      });
+
+      expect(res.statusCode).toBe(404);
+      expect(
+        await db
+          .select()
+          .from(newsletterPreferences)
+          .where(
+            and(
+              eq(newsletterPreferences.memberId, memberId),
+              eq(newsletterPreferences.newsletterId, foreignNewsletterId),
+            ),
+          ),
+      ).toHaveLength(0);
+    } finally {
+      await cleanupCrossPublicationNewsletter(
+        foreignNewsletterId,
+        membershipId,
+      );
+    }
   });
 
   it("CSRF: preference update without origin is rejected", async () => {

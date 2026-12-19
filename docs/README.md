@@ -9,14 +9,12 @@ The system is designed as a **TypeScript modular monolith** with strong domain b
 
 ## Historical records and repository maintenance
 
-- [September 2026 implementation and release evidence](archive/2026-09/README.md) — preserved for traceability, **not** current production certification.
-- [Media storage inventory: historical summary](audits/media-storage-2026-09-19-summary.md) — aggregate evidence only; not an instruction to remove stored media.
+- Historical reports, audits, and pre-reset release notes are preserved in Git history (`ff608cdc`).
 - [Repository hygiene and preservation policy](maintenance/repository-hygiene.md) — tracked artifacts, theme distribution, upgrade and testing rules.
 
 ## Canonical publication language policy (accepted; implementation pending)
 
 - **Authoritative product/architecture decision:** [Single language by default; publication-scoped localization](14-decisions/publication-language-policy.md).
-- **Engineering rollout:** [Localization Policy Implementation Plan](development/LOCALIZATION_POLICY_IMPLEMENTATION_PLAN.md) (T1–T6, compatibility and release gates).
 - **Owner documentation:** [Language Configuration Guide](https://github.com/vibress/docs/blob/main/guides/administration/LANGUAGE_CONFIGURATION_GUIDE.md) · [الدليل العربي لإعداد اللغات](https://github.com/vibress/docs/blob/main/guides/administration/LANGUAGE_CONFIGURATION_GUIDE.ar.md).
 - **Translation workflow:** [Staff Handbook](https://github.com/vibress/docs/blob/main/guides/administration/TRANSLATION_WORKFLOW_GUIDE.md).
 
@@ -31,7 +29,7 @@ This policy is **adopted as the target contract**, not yet implemented or certif
 ## Vibress Studio 9+ delivery and host release gates
 
 - [Full cross-repository Studio 9+ roadmap (English)](https://github.com/AbdullahZaher/vibress-studio/blob/main/docs/roadmaps/world-class-editor-9-plus-plan-2026-11-06.md) — proposed execution phases, engineering/product scorecard and G0–G9 acceptance criteria.
-- [Host-specific Studio 9+ acceptance plan](09-studio/editor-9-plus-host-acceptance.md) — coordinated Yjs restore, crash/offline recovery, publish parity, package and staging rollback responsibilities.
+- See [Vibress Studio Integration Architecture](09-studio/vibress-studio-integration.md) for host-side Yjs restore, crash/offline recovery, and publish parity boundaries.
 
 Both are **proposed plans**, not release certification. Use evidence on the exact candidate SHAs and authorized approvals before claiming 9+ or deploying.
 
@@ -115,37 +113,11 @@ vibress-ecosystem/
 - `10-api/` — API conventions and contracts
 - `11-testing/` — test strategy
 - `12-infrastructure/` — development and production deployment
-- `13-roadmap/` — recommended implementation phases
 
 This documentation defines **Architecture v1** for Vibress.
 
-## Universal Application Platform — proposed master roadmap (2026-11-14)
+## Universal Application Platform — Execution & Evidence Contracts
 
-**Third-pass review and rating (English canonical):** [R26–R34 and 8.0/10 assessment](platform-roadmap/THIRD-REVIEW-AND-RATING-2026-11-14.md) · [PostgreSQL effective ACL/RLS controls](platform-roadmap/POSTGRES-PRIVILEGE-AND-RLS-THREAT-MODEL.md) · [App installation trust and integration](platform-roadmap/APP-INSTALLATION-TRUST-AND-OPERATIONS.md) · [Version-skew/upgrade matrix](platform-roadmap/UPGRADE-COMPATIBILITY-AND-DEPLOYMENT.md).
+Machine-readable platform governance ledgers, compatibility manifests, security inventories, and SQL audit scripts live under `docs/platform-roadmap/` and are verified by [the platform roadmap verifier](../scripts/verify-platform-roadmap.mjs).
 
-**Second-pass review and rating (English canonical):** [8.0/10 roadmap assessment and findings R17–R25](platform-roadmap/SECOND-REVIEW-AND-SCORECARD-2026-11-14.md) · [General code-first app runtime](platform-roadmap/APPLICATION-RUNTIME-AND-EXTENSIBILITY.md) · [Data lifecycle and operations](platform-roadmap/DATA-LIFECYCLE-AND-OPERATIONS.md).
-
-**Security/architecture review:** [2026-11-14 PR #151 findings and revised English program gates](platform-roadmap/REVIEW-FINDINGS-2026-11-14.md) · [Architecture decisions](platform-roadmap/ARCHITECTURE-DECISION-GATES.md) · [RLS and migration authority](platform-roadmap/DATA-ISOLATION-AND-MIGRATIONS.md) · [v1 release cut](platform-roadmap/V1-SCOPE-AND-RELEASE-CRITERIA.md). The English plan is currently authoritative; the older Arabic summary remains informational until translated and reconciled.
-
-The new [Vibress Universal Application Platform master roadmap](platform-roadmap/README.md) proposes **five waves and 13 master milestones (M00–M12)** to evolve Vibress beyond publishing into a general, self-hostable application development platform. See the [Arabic overview](platform-roadmap/README.ar.md), [architecture](platform-roadmap/PLATFORM-ARCHITECTURE.md), [security/release gates](platform-roadmap/SECURITY-AND-RELEASE-GATES.md), [existing-asset traceability](platform-roadmap/EXISTING-ASSETS.md), and [GitHub tracking issues](platform-roadmap/MILESTONE-TRACKER.md).
-
-**Status: proposal on Draft PR #151; not an implementation or release certification.** This program does not supersede the existing Plugin Platform v3 M0–M6 implementation evidence or the current Studio/source security reports.
-
-
-## Program execution directive — five gated Waves
-
-The project requester adopted the [Vibress Universal Platform M00–M12 plan for controlled implementation](platform-roadmap/ROADMAP-EXECUTION-ADOPTION-2026-11-14.md) and published a [detailed English engineering/security execution prompt](platform-roadmap/FIVE-WAVE-ENGINEERING-SECURITY-MASTER-PROMPT.md). The team must implement Wave 1 through Wave 5 sequentially, complete all required tests, publish an English report after each Wave and proceed only after an approved GO; architectural, security and production release approvals remain independent.
-
-## Final internationally benchmarked roadmap design review
-
-The [Final Design Baseline Acceptance Record](platform-roadmap/FINAL-DESIGN-BASELINE-APPROVAL.md) **conditionally recommends** the written M00–M12 program as an implementation-planning baseline. The [International Standards Alignment Matrix](platform-roadmap/INTERNATIONAL-STANDARDS-ALIGNMENT.md) maps NIST SSDF v1.1, OWASP ASVS v5.0.0, ISO/IEC 27001/25010, SLSA v1.2 and WCAG 2.2 to future verification gates. **No independent organizational certification or production GO is implied**; human A1–A8 approvals and actual runtime G0–G7 evidence remain pending.
-
-## PR #151 — Conditional 9+ roadmap review and reproducible documentation checks
-
-[Current English roadmap](platform-roadmap/README.md) · [9.1/10 conditional design-quality assessment](platform-roadmap/QUALITY-9-PLUS-ASSESSMENT.md) · [Platform GA versioning / support matrix](platform-roadmap/RELEASE-VERSIONING-AND-SUPPORT-MATRIX.md) · [Release evidence and GO/NO-GO register](platform-roadmap/RELEASE-EVIDENCE-AND-DECISION-REGISTER.md) · [Offline documentation validator](../scripts/verify-platform-roadmap.mjs).
-
-**Scope:** 9.1 is a provisional written-plan score, not a runtime security or production certificate. M08 code-first GA artifact version remains undecided pending [ADR-013](14-decisions/release-versioning-strategy.md) compatibility review, and no application code was remediated in this documentation PR.
-
-## PR #151 — Fourth-pass universal-platform plan review
-
-The [English fourth-pass review (R35–R39)](platform-roadmap/FOURTH-PASS-REVIEW-2026-11-14.md) extends the proposed Platform master roadmap with [PostgreSQL RLS views, backup and nested-transaction tests](platform-roadmap/RLS-VIEWS-BACKUP-AND-TRANSACTIONS.md), [legacy multi-publication CMS migration mapping](platform-roadmap/LEGACY-CMS-IDENTITY-AND-MIGRATION.md), and an [execution-first P0/P1 slice](platform-roadmap/EXECUTION-FIRST-SLICE.md). These are **planning-only documents**; the roadmap's editorial 8.0/10 is not a software release/security certification.
+See [ADR-013](14-decisions/release-versioning-strategy.md) for the `v0.2.0` early-development versioning strategy.

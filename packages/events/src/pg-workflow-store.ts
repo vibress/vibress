@@ -226,6 +226,189 @@ export interface PersistedWorkflowOptions {
   readonly leaseMs?: number;
   readonly expectedFenceEpoch?: number;
   readonly assertWorkerFence?: () => Promise<void>;
+  readonly runner?: typeof runDurableWorkflow;
+}
+
+export interface WorkflowRunRecord {
+  readonly id: string;
+  readonly installationId: string;
+  readonly applicationId: string;
+  readonly tenantId: string;
+  readonly workflowName: string;
+  readonly status: string;
+  readonly state: unknown;
+  readonly completedSteps: readonly string[];
+  readonly failedStep: string | null;
+  readonly errorMessage: string | null;
+  readonly fenceEpoch: number;
+  readonly leaseOwner: string | null;
+  readonly leaseUntil: string | null;
+  readonly attemptCount: number;
+  readonly updatedAt: string;
+}
+
+export interface ListWorkflowRunsOptions {
+  readonly status?: string;
+  readonly workflowName?: string;
+  readonly limit?: number;
+}
+
+interface WorkflowRunRow {
+  id: string;
+  installation_id: string;
+  application_id: string;
+  tenant_id: string;
+  workflow_name: string;
+  status: string;
+  state_json: unknown;
+  completed_steps: string[] | null;
+  failed_step: string | null;
+  error_message: string | null;
+  fence_epoch: number;
+  lease_owner: string | null;
+  lease_until: Date | string | null;
+  attempt_count: number;
+  updated_at: Date | string;
+}
+
+function mapWorkflowRunRow(row: WorkflowRunRow): WorkflowRunRecord {
+  return {
+    id: row.id,
+    installationId: row.installation_id,
+    applicationId: row.application_id,
+    tenantId: row.tenant_id,
+    workflowName: row.workflow_name,
+    status: row.status,
+    state: row.state_json,
+    completedSteps: Array.isArray(row.completed_steps) ? [...row.completed_steps] : [],
+    failedStep: row.failed_step,
+    errorMessage: row.error_message,
+    fenceEpoch: row.fence_epoch,
+    leaseOwner: row.lease_owner,
+    leaseUntil:
+      row.lease_until instanceof Date
+        ? row.lease_until.toISOString()
+        : row.lease_until,
+    attemptCount: row.attempt_count,
+    updatedAt:
+      row.updated_at instanceof Date
+        ? row.updated_at.toISOString()
+        : String(row.updated_at),
+  };
+}
+
+/**
+ * M06 — PostgreSQL-backed durable workflow store with strict RLS scoping
+ * for listing, inspecting, and executing/resuming persisted workflow runs.
+ */
+export class PgWorkflowStore {
+  constructor(
+    private readonly pool: Pool,
+    private readonly defaultOptions: PersistedWorkflowOptions = {},
+  ) {}
+
+  async listRuns(
+    scope: ScopedStoreContext,
+    options: ListWorkflowRunsOptions = {},
+  ): Promise<WorkflowRunRecord[]> {
+    const limit = Math.min(Math.max(options.limit ?? 50, 1), 100);
+    return withScopedClient(this.pool, scope, async (client) => {
+      const clauses = [
+        "installation_id = $1",
+        "application_id = $2",
+        "tenant_id = $3",
+      ];
+      const params: unknown[] = [
+        scope.installationId,
+        scope.applicationId,
+        scope.tenantId,
+      ];
+      if (options.status) {
+        params.push(options.status);
+        clauses.push(`status = $${params.length}`);
+      }
+      if (options.workflowName) {
+        params.push(options.workflowName);
+        clauses.push(`workflow_name = $${params.length}`);
+      }
+      params.push(limit);
+      const res = await client.query<WorkflowRunRow>(
+        `SELECT id,
+                installation_id,
+                application_id,
+                tenant_id,
+                workflow_name,
+                status,
+                state_json,
+                completed_steps,
+                failed_step,
+                error_message,
+                fence_epoch,
+                lease_owner,
+                lease_until,
+                attempt_count,
+                updated_at
+           FROM platform_workflow_runs
+          WHERE ${clauses.join(" AND ")}
+          ORDER BY updated_at DESC, id DESC
+          LIMIT $${params.length}`,
+        params,
+      );
+      return res.rows.map(mapWorkflowRunRow);
+    });
+  }
+
+  async getRun(
+    scope: ScopedStoreContext,
+    runId: string,
+  ): Promise<WorkflowRunRecord | null> {
+    return withScopedClient(this.pool, scope, async (client) => {
+      const res = await client.query<WorkflowRunRow>(
+        `SELECT id,
+                installation_id,
+                application_id,
+                tenant_id,
+                workflow_name,
+                status,
+                state_json,
+                completed_steps,
+                failed_step,
+                error_message,
+                fence_epoch,
+                lease_owner,
+                lease_until,
+                attempt_count,
+                updated_at
+           FROM platform_workflow_runs
+          WHERE id = $1
+            AND installation_id = $2
+            AND application_id = $3
+            AND tenant_id = $4
+          LIMIT 1`,
+        [runId, scope.installationId, scope.applicationId, scope.tenantId],
+      );
+      const row = res.rows[0];
+      return row ? mapWorkflowRunRow(row) : null;
+    });
+  }
+
+  async executeRun<TState>(
+    identity: {
+      readonly runId: string;
+      readonly installationId: string;
+      readonly applicationId: string;
+      readonly tenantId: string;
+      readonly workflowName: string;
+    },
+    initialState: TState,
+    steps: readonly WorkflowStep<TState>[],
+    options: PersistedWorkflowOptions = {},
+  ): Promise<WorkflowRunResult<TState>> {
+    return runPersistedWorkflow(this.pool, identity, initialState, steps, {
+      ...this.defaultOptions,
+      ...options,
+    });
+  }
 }
 
 /**
@@ -404,7 +587,8 @@ export async function runPersistedWorkflow<TState>(
     },
   }));
 
-  const result = await runDurableWorkflow(acquired.startState, instrumentedSteps, {
+  const workflowRunner = options.runner ?? runDurableWorkflow;
+  const result = await workflowRunner(acquired.startState, instrumentedSteps, {
     checkpointedStepIds: new Set(acquired.completedSteps),
   });
 

@@ -40,7 +40,7 @@ function runScript(scriptPath, args = [], envOverrides = {}) {
     env: {
       ...process.env,
       NODE_ENV: "development",
-      ENV_FILE: path.join(os.tmpdir(), "vibress-nonexistent-test.env"),
+      ENV_FILE: "/dev/null",
       ...envOverrides,
     },
     encoding: "utf8",
@@ -73,6 +73,51 @@ describe("backup and restore wrapper consolidation", () => {
   });
 
   describe("scripts/restore.sh .sha256 verification", () => {
+    it("rejects missing explicit env files before contacting the restore target", () => {
+      const dir = makeTempDir("vibress-restore-missing-env-");
+      const { archivePath, filename, sha256 } = createBackupArchive(dir);
+      fs.writeFileSync(`${archivePath}.sha256`, `${sha256}  ${filename}\n`);
+      const missingEnvFile = path.join(dir, "missing.env");
+      const stubBin = path.join(dir, "bin");
+      const targetContactLog = path.join(dir, "target-contacted");
+      fs.mkdirSync(stubBin);
+
+      for (const command of ["docker", "pg_isready", "psql"]) {
+        const stubPath = path.join(stubBin, command);
+        fs.writeFileSync(
+          stubPath,
+          `#!/usr/bin/env bash\nprintf '%s\\n' '${command}' >> "$RESTORE_TARGET_CONTACT_LOG"\nexit 1\n`,
+        );
+        fs.chmodSync(stubPath, 0o755);
+      }
+
+      const invocations = [
+        {
+          args: [archivePath, "--env-file", missingEnvFile, "--confirm"],
+          envFile: undefined,
+        },
+        {
+          args: [archivePath, "--confirm"],
+          envFile: missingEnvFile,
+        },
+      ];
+
+      for (const [index, invocation] of invocations.entries()) {
+        const contactLog = `${targetContactLog}-${index}`;
+        const result = runScript(path.join(scriptsDir, "restore.sh"), invocation.args, {
+          ENV_FILE: invocation.envFile,
+          PATH: `${stubBin}${path.delimiter}${process.env.PATH}`,
+          POSTGRES_DB: "vibress",
+          POSTGRES_HOST: "127.0.0.1",
+          RESTORE_TARGET_CONTACT_LOG: contactLog,
+        });
+
+        expect(result.status).toBe(1);
+        expect(fs.existsSync(contactLog)).toBe(false);
+        expect(result.stderr).toContain("Environment file not found");
+      }
+    });
+
     it("accepts basename-format .sha256 checksum files", () => {
       const dir = makeTempDir("vibress-restore-basename-");
       const { archivePath, filename, sha256 } = createBackupArchive(dir);

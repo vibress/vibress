@@ -2,7 +2,7 @@
 
 **Status:** Experimental, additive SDK-NUI-01 contract baseline on PR #89. This policy is not a public SDK release, a new negotiation endpoint, an operator approval, or a Tier 2 isolation certification.  
 **Source of truth:** The runtime Host schemas in `packages/api-contracts/src/extension-native-admin.ts` and `extension-native-workflow.ts`, Host admission code, and `@vibress/plugin-sdk` public exports. The Host checks runtime bytes and permissions independently; this document never overrides its implementation.  
-**Verification:** [Native Admin SDK conformance](native-admin-ui-sdk-conformance.md) and [external SDK release gates](external-sdk-release-gates.md).
+**Verification:** See [Plugin SDK Reference](plugin-sdk.md) and [Native Admin UI SDK Spec v1](plugin-native-admin-sdk-spec-v1.md).
 
 ## Current compatibility identities (do not conflate)
 

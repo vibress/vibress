@@ -8,6 +8,7 @@ interface HeaderNavProps {
   siteTitle: string;
   siteLogo?: string | undefined;
   settings: Record<string, unknown>;
+  primaryNav?: Array<{ label: string; url: string }> | undefined;
   locale?: string | undefined;
 }
 
@@ -15,6 +16,7 @@ export function HeaderNav({
   siteTitle,
   siteLogo,
   settings: _settings,
+  primaryNav,
   locale,
 }: HeaderNavProps) {
   return (
@@ -57,12 +59,17 @@ export function HeaderNav({
 
         <nav className="vb-head-menu">
           <ul className="nav">
-            <li className="nav-home">
-              <PreviewAnchor href="/">{t("nav.home", undefined, locale)}</PreviewAnchor>
-            </li>
-            <li className="nav-about">
-              <PreviewAnchor href="/pages/about">{t("nav.about", undefined, locale)}</PreviewAnchor>
-            </li>
+            {primaryNav && primaryNav.length > 0 ? (
+              primaryNav.map((item, index) => (
+                <li key={`${item.url}-${index}`} className="nav-item">
+                  <PreviewAnchor href={item.url}>{item.label}</PreviewAnchor>
+                </li>
+              ))
+            ) : (
+              <li className="nav-home">
+                <PreviewAnchor href="/">{t("nav.home", undefined, locale)}</PreviewAnchor>
+              </li>
+            )}
           </ul>
         </nav>
 

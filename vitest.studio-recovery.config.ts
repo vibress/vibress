@@ -10,6 +10,7 @@ export default defineConfig({
     globalSetup: [],
     include: [
       "apps/admin/src/lib/collaboration/__tests__/*.test.ts",
+      "apps/admin/src/lib/collaboration/__tests__/*.test.tsx",
       "apps/admin/src/components/__tests__/{editor-document-recovery,post-editor-autosave,page-editor-autosave}.test.tsx",
     ],
   },

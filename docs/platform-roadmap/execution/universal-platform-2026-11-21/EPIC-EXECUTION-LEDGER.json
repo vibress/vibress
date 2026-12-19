@@ -3765,7 +3765,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "packages/schema-engine/src/runtime-compiler.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
+          "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
           "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
@@ -3813,7 +3820,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/api/src/routes/extension-api.ts",
+          "apps/api/src/routes/extension-native-data.ts",
+          "apps/api/src/plugins/native-domain-workflow.ts",
+          "packages/schema-engine/src/crud-contracts.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -3860,7 +3874,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "packages/schema-engine/src/json-bounds.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/api/src/constants/limits.ts",
+          "apps/api/src/constants/rate-limits.ts",
+          "packages/m04-consumer-tests/src/m04-consumer.test.ts",
+          "packages/m04-consumer-tests/src/m04-openapi-conformance.test.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -3908,7 +3931,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "packages/schema-engine/src/runtime-compiler.ts",
+          "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
+          "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
+          "packages/schema-engine/src/__tests__/array-prototype-security.test.ts",
+          "packages/m04-consumer-tests/src/m04-consumer.test.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts",
+          "tests/integration/platform-view-surface.test.ts"
+        ],
         "testNames": [
           "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
           "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
@@ -4009,7 +4041,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/schema-engine/src/crud-contracts.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/api/src/routes/extension-public-views.ts",
+          "apps/api/src/__tests__/extension-public-gateway-hardening.test.ts",
+          "apps/api/src/__tests__/csrf-origin-coverage.test.ts",
+          "apps/platform-reference/src/server.ts",
+          "tests/integration/m04-m05-m06-runtime.test.ts"
+        ],
         "testNames": [
           "packages/schema-engine/src/__tests__/crud-contracts.test.ts",
           "packages/schema-engine/src/__tests__/runtime-compiler.test.ts",
@@ -4205,7 +4245,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/module-lifecycle.ts",
+          "packages/domains/plugins/src/application/plugins-service.ts",
+          "packages/domains/plugins/src/application/plugin-lifecycle-reconciliation.ts",
+          "packages/domains/plugins/src/application/unified-module-installation.ts",
+          "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
+          "tests/integration/plugin-lifecycle-audit.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4254,7 +4301,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/plugins/src/application/unified-module-admission.ts",
+          "packages/domains/plugins/src/application/operator-release-admission.ts",
+          "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/domains/plugins/src/application/trusted-release-attestation.ts",
+          "packages/domains/plugins/tests/unified-module-admission.test.ts",
+          "apps/api/src/plugins/__tests__/operator-release-admission.test.ts",
+          "apps/api/src/plugins/__tests__/trusted-release-attestation.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4302,7 +4357,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/plugins/src/application/plugin-upgrade-plan.ts",
+          "packages/domains/plugins/src/application/operator-migration-plan-preflight.ts",
+          "packages/domains/plugins/src/application/plugin-storage-migrations.ts",
+          "packages/domains/plugins/src/infrastructure/drizzle-plugin-upgrade-plans.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-lifecycle.test.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-plan.test.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-abort.test.ts",
+          "packages/domains/plugins/tests/plugin-upgrade-preflight-approval.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -4349,7 +4413,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/index.ts",
+          "packages/plugin-sdk/src/app-platform-sdk.ts",
+          "packages/plugin-sdk/src/__tests__/plugin-sdk-conformance.test.ts",
+          "packages/plugin-sdk/src/__tests__/developer-examples.test.ts",
+          "apps/api/src/plugins/official/example-plugin.ts",
+          "scripts/verify-sdk-compatibility.mjs",
+          "tests/integration/external-plugin-reference-contract.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -4397,7 +4469,18 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/sandbox.ts",
+          "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+          "packages/domains/plugins/src/runtime/tier2-capability-gateway.ts",
+          "packages/domains/plugins/src/runtime/tier2-ipc.ts",
+          "packages/domains/plugins/src/runtime/tier2-kernel-resource-limits.ts",
+          "packages/domains/plugins/src/runtime/tier2-process-supervisor.ts",
+          "packages/domains/plugins/src/runtime/tier2-sandbox-worker.ts",
+          "packages/domains/plugins/tests/tier2-runtime-isolation.test.ts",
+          "packages/domains/plugins/tests/tier2-kernel-resource-limits.test.ts",
+          "scripts/verify-tier2-bubblewrap-isolation.mjs"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4445,7 +4528,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/package.json",
+          "packages/plugin-sdk/src/index.ts",
+          "packages/plugin-core/src/unified-module.ts",
+          "packages/platform-kernel/src/version.ts",
+          "scripts/verify-sdk-compatibility.mjs",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/SDK-COMPATIBILITY-INVENTORY.json",
+          "tests/integration/native-admin-independent-packaged-consumer.test.ts"
+        ],
         "testNames": [
           "tests/integration/m09-m11-runtime-closure.test.ts",
           "tests/integration/m04-m05-m06-runtime.test.ts"
@@ -4492,7 +4583,17 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/extension-host.ts",
+          "packages/domains/plugins/src/application/trusted-external-plugin-host.ts",
+          "packages/domains/plugins/src/application/plugin-queue-recovery.ts",
+          "apps/api/src/plugins/plugin-host.ts",
+          "apps/api/src/plugins/unified-module-host.ts",
+          "apps/worker/src/processors/plugin-event-worker.ts",
+          "packages/domains/plugins/tests/real-plugin-execution.test.ts",
+          "packages/domains/plugins/tests/plugin-queue-recovery.test.ts",
+          "tests/integration/m05-e01-runtime.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4540,7 +4641,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-core/src/unified-module.ts",
+          "packages/domains/plugins/src/application/unified-module-admission.ts",
+          "packages/domains/plugins/src/application/plugin-event-ledger.ts",
+          "packages/events/src/event-envelope.ts",
+          "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
+          "packages/domains/plugins/tests/plugin-event-ledger.test.ts",
+          "tests/integration/plugin-event-replay-ledger.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4589,7 +4698,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/plugins/src/application/unified-module-deployment.ts",
+          "packages/domains/plugins/src/application/operator-release-preflight.ts",
+          "packages/database/src/runtime-role.ts",
+          "packages/database/src/platform-deployment-verification.ts",
+          "apps/worker/src/processors/rolling-upgrade-guard.ts",
+          "apps/worker/src/processors/__tests__/rolling-upgrade-guard.test.ts",
+          "tests/integration/m05-e01-deployment-identity.test.ts",
+          "packages/domains/plugins/tests/signed-lms-pilot-postgres.test.ts"
+        ],
         "testNames": [
           "packages/plugin-core/src/__tests__/unified-module-manifest.test.ts",
           "packages/plugin-core/src/__tests__/module-lifecycle.test.ts",
@@ -4637,7 +4755,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/database/src/transaction/transaction-runner.ts",
+          "packages/database/src/transaction/transaction-context.ts",
+          "apps/api/src/routes/platform-crud.ts",
+          "apps/worker/src/processors/platform-action-worker.ts",
+          "apps/worker/src/processors/__tests__/platform-action-worker.test.ts",
+          "tests/integration/m02-platform-action-worker.test.ts",
+          "tests/integration/platform-crud-transaction.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4684,7 +4810,14 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/durable-workflow.ts",
+          "packages/events/src/pg-workflow-store.ts",
+          "apps/api/src/routes/platform-workflows.ts",
+          "apps/api/src/routes/__tests__/platform-workflows.test.ts",
+          "packages/events/src/__tests__/durable-workflow.test.ts",
+          "tests/integration/m04-m06-api-worker-durability.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4839,7 +4972,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/email/src/domain/provider.ts",
+          "packages/domains/email/src/infrastructure/smtp/smtp-provider.ts",
+          "packages/storage-core/src/storage-provider.ts",
+          "packages/storage-s3/src/s3-storage-provider.ts",
+          "packages/domains/webhooks/src/application/webhooks-service.ts",
+          "packages/domains/billing/src/domain/provider.ts",
+          "packages/domains/search/src/application/search-service.ts",
+          "packages/domains/notifications/src/application/notifications-service.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4887,7 +5029,17 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/domains/billing/src/application/billing-service.ts",
+          "packages/domains/billing/src/domain/provider.ts",
+          "packages/domains/billing/src/infrastructure/stripe/stripe-provider.ts",
+          "packages/domains/billing/src/infrastructure/unconfigured-provider.ts",
+          "packages/domains/subscriptions/src/application/subscriptions-service.ts",
+          "packages/domains/plans/src/application/plans-service.ts",
+          "apps/api/src/routes/platform-webhooks.ts",
+          "apps/api/src/__tests__/billing-api.test.ts",
+          "apps/api/src/__tests__/billing-optional.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4936,7 +5088,15 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/durable-workflow.ts",
+          "packages/events/src/outbox-dispatcher.ts",
+          "packages/events/src/__tests__/durable-workflow.test.ts",
+          "packages/events/src/__tests__/outbox-poison-recovery.test.ts",
+          "packages/events/src/__tests__/outbox-dispatcher-drain.test.ts",
+          "tests/integration/m04-m06-api-worker-durability.test.ts",
+          "tests/integration/outbox.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -4984,7 +5144,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/scoped-outbox.ts",
+          "packages/events/src/durable-workflow.ts",
+          "packages/events/src/pg-workflow-store.ts",
+          "apps/api/src/routes/platform-workflows.ts",
+          "apps/worker/src/processors/platform-action-worker.ts",
+          "apps/worker/src/processors/outbox-dispatcher.ts",
+          "tests/integration/m04-m06-api-worker-durability.test.ts",
+          "tests/integration/m02-api-outbox-worker-auth.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -5085,7 +5254,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/events/src/event-envelope.ts",
+          "packages/events/src/outbox-repository.ts",
+          "apps/api/src/routes/platform-outbox-operator.ts",
+          "apps/api/src/routes/platform-webhooks.ts",
+          "packages/security/src/http/safe-fetch.ts",
+          "packages/events/src/__tests__/outbox-poison-recovery.test.ts",
+          "tests/integration/plugin-event-replay-ledger.test.ts",
+          "tests/integration/platform-installation-isolation.test.ts"
+        ],
         "testNames": [
           "tests/integration/outbox.test.ts",
           "packages/events/src/__tests__/durable-workflow.test.ts",
@@ -5132,7 +5310,13 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/cli.ts",
+          "packages/plugin-sdk/src/bin.ts",
+          "packages/plugin-sdk/package.json",
+          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts",
+          "packages/plugin-sdk/src/__tests__/plugin-sdk-conformance.test.ts"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
@@ -5228,7 +5412,12 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/plugin-sdk/src/app-platform-sdk.ts",
+          "packages/plugin-sdk/src/cli.ts",
+          "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts",
+          "packages/schema-engine/src/fixtures/crm.ts"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
@@ -5429,7 +5618,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "apps/platform-reference/src/application.ts",
+          "apps/platform-reference/src/bootstrap.ts",
+          "apps/platform-reference/src/main.ts",
+          "apps/platform-reference/src/server.ts",
+          "tests/integration/platform-reference-app.test.ts",
+          "tests/integration/m07-external-crm-e2e.test.ts",
+          "tests/integration/platform-cms-studio-fixture-pack.test.ts",
+          "docs/platform-roadmap/GOLDEN-APPLICATIONS.md"
+        ],
         "testNames": [
           "packages/plugin-sdk/src/__tests__/app-platform-sdk.test.ts"
         ],
@@ -5739,7 +5937,16 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "scripts/verify-cms-compatibility.mjs",
+          "scripts/verify-sdk-compatibility.mjs",
+          "scripts/verify-v1.1.0-upgrade-compatibility.sh",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/CMS-STUDIO-COMPATIBILITY-MANIFEST.json",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/COMPATIBILITY-AND-UPGRADE-REPORT.md",
+          "docs/platform-roadmap/RELEASE-VERSIONING-AND-SUPPORT-MATRIX.md",
+          "tests/integration/platform-cms-studio-fixture-pack.test.ts",
+          "packages/platform-kernel/src/readiness.ts"
+        ],
         "testNames": [
           "packages/platform-kernel/src/__tests__/readiness.test.ts"
         ],
@@ -5898,7 +6105,18 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "scripts/collect-oci-sbom.py",
+          "scripts/reconcile-cyclonedx-sbom.py",
+          "scripts/verify-container-release.py",
+          "scripts/verify-oci-candidate.py",
+          "scripts/check-container-release-admission.py",
+          "scripts/release-trust-checkpoint.mjs",
+          "scripts/verify-release-trust-snapshot.mjs",
+          ".github/workflows/container-release.yml",
+          ".github/workflows/container-release-verifier.yml",
+          "SECURITY.md"
+        ],
         "testNames": [
           "packages/platform-kernel/src/__tests__/readiness.test.ts"
         ],
@@ -6202,7 +6420,19 @@
         "branch": "integration/wave1-wave2-20261130"
       },
       "evidence": {
-        "sourcePaths": [],
+        "sourcePaths": [
+          "packages/database/src/platform-runtime-privilege-contract.ts",
+          "packages/database/src/platform-schema-effective-privileges.ts",
+          "packages/database/src/platform-runtime-role.ts",
+          "scripts/audit-function-privileges.mjs",
+          "scripts/verify-pg-security-inventory.mjs",
+          "docs/platform-roadmap/execution/universal-platform-2026-11-21/POSTGRES-SECURITY-INVENTORY.json",
+          "tests/integration/platform-function-privileges.test.ts",
+          "tests/integration/platform-installation-isolation.test.ts",
+          "tests/integration/platform-tenant-isolation.test.ts",
+          "tests/integration/platform-view-surface.test.ts",
+          "tests/integration/m08-production-staging-closure.test.ts"
+        ],
         "testNames": [
           "packages/platform-kernel/src/__tests__/readiness.test.ts"
         ],

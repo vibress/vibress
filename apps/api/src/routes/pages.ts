@@ -12,6 +12,7 @@ import {
 } from "../middleware/auth";
 import { PageDomainError, ListPagesFilter } from "@vibress/pages";
 import { DOCUMENT_CONTENT_BODY_LIMIT_BYTES } from "../constants/limits";
+import { parsePaginationParam } from "../helpers/pagination";
 
 export async function pageRoutes(fastify: FastifyInstance) {
   // List pages
@@ -31,8 +32,12 @@ export async function pageRoutes(fastify: FastifyInstance) {
       };
       if (status) params.status = status as ListPagesFilter["status"];
       if (search) params.search = search;
-      if (limit) params.limit = parseInt(limit, 10);
-      if (offset) params.offset = parseInt(offset, 10);
+      if (limit !== undefined) {
+        params.limit = parsePaginationParam(limit, 50, 1, 100);
+      }
+      if (offset !== undefined) {
+        params.offset = parsePaginationParam(offset, 0, 0);
+      }
       if (sortBy) params.sortBy = sortBy as ListPagesFilter["sortBy"];
       if (sortOrder) params.sortOrder = sortOrder as ListPagesFilter["sortOrder"];
       const result = await pagesService.listPages(params);

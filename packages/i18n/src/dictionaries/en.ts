@@ -182,5 +182,7 @@ export const enDictionary: Record<string, string> = {
   "footer.poweredBy": "Powered by Vibress",
   "archive.tagCollection": "A collection of {count} posts",
   "archive.authorPosts": "{count} posts by {name}",
+  "analytics.latest_post_performance": "Latest post performance",
+  "settings.manage_integrations": "Manage integrations",
 };
 

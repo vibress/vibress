@@ -1,6 +1,6 @@
 # External extensions: contract proposals (not an SDK reference)
 
-**Status: ARCHITECTURE DIRECTION ACCEPTED — detailed wire/SDK contract NOT FROZEN, no implementation shipped.** [Decision record](EXTENSION_RFC_APPROVAL.md). Names, JSON and URLs below are illustrative design targets. Do not import or call them today. Existing `@vibress/plugin-sdk` `SDK_VERSION` is `1.0.0` in source and exact-match validation is current behavior. Package.json version does not replace SDK protocol compatibility.
+**Status: ARCHITECTURE DIRECTION ACCEPTED — detailed wire/SDK contract NOT FROZEN, no implementation shipped.** Names, JSON and URLs below are illustrative design targets. Do not import or call them today. Existing `@vibress/plugin-sdk` `SDK_VERSION` is `1.0.0` in source and exact-match validation is current behavior. Package.json version does not replace SDK protocol compatibility.
 
 ## 1. Artifact + deployment manifest (illustrative vNext)
 
@@ -30,7 +30,7 @@
 }
 ```
 
-**Illustration only:** release metadata field names, capability strings, host API vNext major value and SDK method signatures require **EXT-004 schema and conformance approval**. The approved architectural principles are in the [ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md). `artifactRef` is an identity resolved **only from an operator-trusted external lockfile or detached signed envelope**, whose SHA-256 covers the *final archive bytes*. The archive must not claim its own archive digest from inside itself (circular checksum). See [package and UI RFC](external-extensions-package-and-ui.md).
+**Illustration only:** release metadata field names, capability strings, host API vNext major value and SDK method signatures require **EXT-004 schema and conformance approval**. The approved architectural principles are in the [ADR](../14-decisions/2026-10-19-external-extension-host-vnext.md). `artifactRef` is an identity resolved **only from an operator-trusted external lockfile or detached signed envelope**, whose SHA-256 covers the *final archive bytes*. The archive must not claim its own archive digest from inside itself (circular checksum).
 
 ### Manifest validation requirements
 
@@ -60,7 +60,7 @@ type ExtensionServices = {
 };
 ```
 
-**Storage design chosen:** the [typed storage and validation RFC](external-extensions-storage-contract.md) specifies a namespace-bound, registered-model repository and scoped transaction facade, with external route schemas admitted via a public SDK and validated by the host's `@vibress/api-contracts` adapter. This is **not yet a callable SDK export**. The approved design must expose registered, capability-checked **typed publication-scoped repository operations**, not a raw SQL or Drizzle transaction. See [identity/data RFC](external-extensions-identity-data.md). Reject dangerous coercions, raw SQL and arbitrarily supplied publication-scoped context.
+**Storage design chosen:** the typed storage and validation design specifies a namespace-bound, registered-model repository and scoped transaction facade, with external route schemas admitted via a public SDK and validated by the host's `@vibress/api-contracts` adapter. This is **not yet a callable SDK export**. The approved design must expose registered, capability-checked **typed publication-scoped repository operations**, not a raw SQL or Drizzle transaction. Reject dangerous coercions, raw SQL and arbitrarily supplied publication-scoped context.
 
 ## 3. Route namespaces / policy
 
@@ -90,7 +90,7 @@ Host owns the router; extensions register **declarative handlers with schema and
 
 ## 5. UI / theme / jobs / events
 
-- Admin UI: declarative nav + pinned content-addressed signed static bundle or origin-locked iframe, CSP, validated asset map and no arbitrary HTML. Route/asset versions and disabled behavior must work across Admin/API/Web/Worker replicas; see [package and UI RFC](external-extensions-package-and-ui.md).
+- Admin UI: declarative nav + pinned content-addressed signed static bundle or origin-locked iframe, CSP, validated asset map and no arbitrary HTML. Route/asset versions and disabled behavior must work across Admin/API/Web/Worker replicas.
 - Web: sanitized localized view models, theme-safe optional slots, accessible default page, SEO metadata and preview policies; no raw server internals in Liquid context.
 - Workers: job namespace `extension.vibress-lms.*`; scoped payload, retry with idempotency key, dead-letter visibility, disable/drain semantics. No implicit at-most-once claims.
 - Events: named, versioned payload schemas; publish only safe fields, stable event IDs/occurredAt; consumers handle duplicate and out-of-order deliveries. Explicit subscription list, audited capability.
@@ -100,9 +100,9 @@ Host owns the router; extensions register **declarative handlers with schema and
 
 - The current API host uses `@vibress/plugin-sdk`; `packages/plugin-core` separately declares `VibressPlugin`. The adapter and event/deactivate differences are described in [SDK compatibility](external-extensions-sdk-compatibility.md).
 - The final packaged artifact digest must be stored outside the artifact; a field inside a self-hashed archive is not proof of integrity.
-- Member publication binding, trusted scope provenance, member/core table FK limitations, non-sandboxed host storage, and migration of old global settings are specified in [identity and data](external-extensions-identity-data.md).
-- Locale-aware public routes and theme slots require a real Next.js dispatcher and a stable asset/CSP scheme, not just manifest route declarations. See [package and UI](external-extensions-package-and-ui.md).
-- The route/runtime schemas and storage operation registry are specified for host conformance in [storage RFC](external-extensions-storage-contract.md); actual public SDK exports remain to be implemented.
+- Member publication binding, trusted scope provenance, member/core table FK limitations, non-sandboxed host storage, and migration of old global settings remain subject to typed identity/data contracts.
+- Locale-aware public routes and theme slots require a real Next.js dispatcher and a stable asset/CSP scheme, not just manifest route declarations.
+- The route/runtime schemas and storage operation registry are specified for host conformance; actual public SDK exports remain to be implemented.
 - Public extension route v1 prefixes are drafts. No registered route, SDK method or capability in this RFC is callable until implemented and versioned.
 
 ## 7. Contract tests and versioning

@@ -60,11 +60,23 @@ describe("repository hygiene compatibility", () => {
     }
   });
 
-  it("preserves each historical report under the dated archive", () => {
+  it("does not track retired historical reports at root or in docs/archive", () => {
     const tracked = trackedFiles();
     for (const filename of archivedReports) {
       expect(tracked.has(filename), filename).toBe(false);
-      expect(tracked.has(`docs/archive/2026-09/${filename}`), filename).toBe(true);
+      expect(tracked.has(`docs/archive/2026-09/${filename}`), filename).toBe(false);
+    }
+  });
+
+  it("does not track temporary agent scratch or plan markdown files at repo root", () => {
+    const tracked = trackedFiles();
+    for (const scratchFile of ["task_plan.md", "findings.md", "progress.md"]) {
+      expect(tracked.has(scratchFile), scratchFile).toBe(false);
+    }
+    for (const filePath of tracked) {
+      if (!filePath.includes("/") && filePath.endsWith("_MASTER_PROMPT.md")) {
+        expect(tracked.has(filePath), filePath).toBe(false);
+      }
     }
   });
 

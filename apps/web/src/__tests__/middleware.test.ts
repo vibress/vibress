@@ -367,5 +367,27 @@ describe("Web Edge Middleware Localization Routing (LOC-002 & LOC-003)", () => {
       expect(result).toContain("https://trusted-admin.vibress.com");
       expect(result).toContain("'self'");
     });
+
+    it("enforces strict self-hosted CSP without external Google Fonts origins", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ "x-vibress-publication-id": "pub_test" }),
+        json: () =>
+          Promise.resolve({
+            site: { title: "Test Site", locale: "en", enabledLocales: ["en"] },
+            security: { isPrivate: false },
+          }),
+      }) as any;
+
+      const req = new NextRequest("http://localhost:7777/");
+      const res = await middleware(req);
+      const csp = res.headers.get("Content-Security-Policy") || "";
+
+      expect(csp).not.toContain("fonts.googleapis.com");
+      expect(csp).not.toContain("fonts.gstatic.com");
+      expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+      expect(csp).toContain("style-src-elem 'self' 'unsafe-inline'");
+      expect(csp).toContain("font-src 'self' data:");
+    });
   });
 });

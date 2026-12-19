@@ -18,6 +18,16 @@ interface UserMenuProps {
   onToggleLocale?: (() => void) | undefined;
 }
 
+function resolveUserRoleLabel(roles?: string[]): string {
+  const normalized = (roles ?? []).map((r) => r.toLowerCase());
+  if (normalized.includes("owner")) return "Owner";
+  if (normalized.includes("admin")) return "Admin";
+  if (normalized.includes("editor")) return "Editor";
+  if (normalized.includes("author")) return "Author";
+  if (normalized.includes("contributor")) return "Contributor";
+  return "Staff";
+}
+
 export const UserMenu: React.FC<UserMenuProps> = ({
   user,
   onLogout,
@@ -104,7 +114,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                 {user.name}
               </span>
               <span className="text-[10px] font-mono uppercase bg-primary/10 text-primary px-1.5 py-0.5 rounded font-semibold border border-primary/20">
-                {tr("Staff")}
+                {tr(resolveUserRoleLabel(user.roles))}
               </span>
             </div>
             <p className="text-xs text-muted-foreground truncate mt-0.5">

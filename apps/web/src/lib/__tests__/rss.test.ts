@@ -53,4 +53,31 @@ describe("RSS Feed Generator", () => {
     expect(xml).toContain("<description>Excerpt with &lt;tags&gt; &amp; symbols</description>");
     expect(xml).toContain("<title>Vibress Publication</title>");
   });
+
+  it("uses authoritative publication site.url instead of localhost:7777 when web SITE_URL env is unset", async () => {
+    const prevSiteUrl = process.env.SITE_URL;
+    delete process.env.SITE_URL;
+    try {
+      const { getThemeSiteSettings } = await import("../site-settings");
+      vi.mocked(getThemeSiteSettings).mockResolvedValueOnce({
+        publicationId: "test-pub-id",
+        title: "Dogfood Blog",
+        description: "Live test",
+        url: "http://localhost:8899",
+        locale: "en",
+        primaryLocale: "en",
+        enabledLocales: ["en"],
+      });
+
+      const res = await generateRssFeed(new Request("http://localhost:8899/rss.xml"));
+      expect(res.status).toBe(200);
+      const xml = await res.text();
+      expect(xml).toContain("<link>http://localhost:8899</link>");
+      expect(xml).toContain('<atom:link href="http://localhost:8899/rss.xml"');
+      expect(xml).toContain("<link>http://localhost:8899/posts/first-post</link>");
+      expect(xml).not.toContain("localhost:7777");
+    } finally {
+      process.env.SITE_URL = prevSiteUrl;
+    }
+  });
 });

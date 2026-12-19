@@ -30,7 +30,7 @@ export function buildCompatibilityInventory(root) {
   const rootPkg = readJson(root, "package.json");
   const workspace = readText(root, "pnpm-workspace.yaml");
   const compose = readText(root, "compose.prod.yml");
-  const supportMatrix = readText(root, "docs/platform-roadmap/RELEASE-VERSIONING-AND-SUPPORT-MATRIX.md");
+  const supportMatrix = readText(root, "docs/14-decisions/release-versioning-strategy.md");
   const kernel = readJson(root, "packages/platform-kernel/package.json");
   const pluginSdk = readJson(root, "packages/plugin-sdk/package.json");
   const schemaEngine = readJson(root, "packages/schema-engine/package.json");

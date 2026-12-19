@@ -23,7 +23,7 @@ export async function whatsNewRoutes(fastify: FastifyInstance) {
           item: null,
           items: [],
           dismissedIds: [],
-          version: "1.2.0",
+          version: "0.2.0",
         });
       }
     },

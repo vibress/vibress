@@ -92,6 +92,48 @@ describe("PageEditor host autosave generations (real component and mocked HTTP)"
     await act(async () => { button?.click(); });
   }
 
+  async function enablePublishing() {
+    await act(async () => {
+      root.render(<PageEditor pageId="page-1" currentUserId="author" canPublish onNavigate={vi.fn()} />);
+    });
+    const button = Array.from(element.querySelectorAll("button")).find(b => b.textContent === "Publish Page");
+    if (!button) throw new Error("Missing publish button");
+    return button;
+  }
+
+  it("saves before publishing and queues later edits against the published version", async () => {
+    element.dir = "rtl";
+    const publish = await enablePublishing();
+    await edit("page-a");
+    await act(async () => { publish.click(); });
+    expect(apiRequest).toHaveBeenLastCalledWith("/pages/page-1", expect.objectContaining({ method: "PUT" }));
+    expect(JSON.stringify(requests[0]?.payload.content)).toContain("Page A");
+    const publication = deferred<{ page: { status: string; version: number } }>();
+    vi.mocked(apiRequest).mockReturnValueOnce(publication.promise);
+    await act(async () => { requests[0]!.response.resolve({ page: { version: 2 } }); });
+    expect(apiRequest).toHaveBeenLastCalledWith("/pages/page-1/publish", { method: "POST" });
+    expect(publish.disabled).toBe(true);
+    await edit("page-b");
+    await act(async () => { vi.advanceTimersByTime(1200); });
+    expect(requests).toHaveLength(1);
+    await act(async () => { publication.resolve({ page: { status: "published", version: 3 } }); });
+    expect(element.textContent).toContain("Published");
+    await act(async () => { vi.advanceTimersByTime(1200); });
+    expect(requests[1]?.payload.expectedVersion).toBe(3);
+    expect(JSON.stringify(requests[1]?.payload.content)).toContain("Page B");
+  });
+
+  it("never publishes stale content when the pre-publish save fails", async () => {
+    const publish = await enablePublishing();
+    await edit("page-excerpt");
+    await act(async () => { publish.click(); });
+    expect(requests[0]?.payload.excerpt).toBe("New page excerpt");
+    await act(async () => { requests[0]!.response.reject(new Error("Offline")); });
+    expect(element.textContent).toContain("Offline");
+    expect(apiRequest).not.toHaveBeenCalledWith("/pages/page-1/publish", expect.anything());
+    expect(publish.disabled).toBe(false);
+  });
+
   it("does not call page B saved when response for page A finishes first", async () => {
     await edit("page-a");
     await act(async () => { vi.advanceTimersByTime(1200); });

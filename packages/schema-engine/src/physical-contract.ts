@@ -12,9 +12,18 @@ export function compileExperimentalPhysicalContract(input:unknown,scope:SchemaCo
   const manifest=parseSchemaManifest(input);
   if(manifest.applicationId!==scope.applicationId||manifest.installationId!==scope.installationId)throw Error("PHYSICAL_SCOPE_MISMATCH");
   const names=new Set<string>();
+  const resourcesById=new Map(manifest.resources.map(r=>[r.id,r]));
   const resources=manifest.resources.map(resource=>{
     if(!/^vr_[a-z][a-z0-9_]*_[0-9a-f]{12}$/.test(resource.tableName)||Buffer.byteLength(resource.tableName)>63||names.has(resource.tableName))throw Error("PHYSICAL_IDENTIFIER_COLLISION");
     names.add(resource.tableName);
+    const hasRelations=resource.fields.some(f=>f.logicalType==="relation");
+    for(const f of resource.fields){
+      if(f.logicalType!=="relation")continue;
+      const target=f.targetResource?resourcesById.get(f.targetResource):undefined;
+      if(!target||target.id===resource.id||target.ownership!==resource.ownership||f.postgresType!=="uuid"){
+        throw Error("PHYSICAL_RELATION_SCOPE_MISMATCH");
+      }
+    }
     const supported=resource.ownership==="application"&&resource.fields.every(f=>f.mappingStatus==="MAPPED"&&f.postgresType!==null&&!Object.hasOwn(f,"default"));
     const columns=resource.fields.map(f=>{
       if(!/^[a-z][a-z0-9_]{0,62}$/.test(f.id))throw Error("PHYSICAL_IDENTIFIER_INVALID");
@@ -23,7 +32,7 @@ export function compileExperimentalPhysicalContract(input:unknown,scope:SchemaCo
     return {resourceId:resource.id,installationId:manifest.installationId,namespace:"public" as const,tableName:resource.tableName,kind:"ordinary-permanent" as const,
       ownership:resource.ownership,columns,disposition:supported?"VERIFY_EXISTING_RESTRICTED":"REVIEW_REQUIRED",
       namespaceReservation:"UNAUTHORIZED",createTable:"REVIEW_REQUIRED",primaryKeyPolicy:supported?"NONE_IN_RESTRICTED_TOPOLOGY":"REVIEW_REQUIRED",
-      uniqueKeyPolicy:supported?"NONE_IN_RESTRICTED_TOPOLOGY":"REVIEW_REQUIRED",foreignKeyPolicy:"UNSUPPORTED",
+      uniqueKeyPolicy:supported?"NONE_IN_RESTRICTED_TOPOLOGY":"REVIEW_REQUIRED",foreignKeyPolicy:hasRelations?"SCOPED_FK_REVIEW_REQUIRED":"UNSUPPORTED",
       indexPolicy:supported?"NONE_IN_RESTRICTED_TOPOLOGY":"REVIEW_REQUIRED",rls:resource.ownership==="tenant"?"MANDATORY_UNIMPLEMENTED":"DISABLED_RESTRICTED_APPLICATION",
       acl:resource.ownership==="tenant"?"SCOPED_POLICY_REQUIRED":"EXACT_OPERATOR_OWNER_RUNTIME_DML"};
   });
@@ -65,8 +74,8 @@ export function isProvisioningProfile(value:unknown):value is ProvisioningProfil
 export function provisioningProfileFor(manifest:SchemaManifest):ProvisioningProfile{
   if(manifest.resources.some(resource=>resource.dynamic!==undefined))return PROVISIONING_PROFILE_V3;
   const extended=manifest.resources.some(resource=>resource.uniques!==undefined||resource.indexes!==undefined||resource.fields.some(field=>
-    field.logicalType==="integer"||field.logicalType==="decimal"||field.logicalType==="money"||
-    field.logicalType==="date"||field.logicalType==="json"||
+    field.logicalType==="integer"||field.logicalType==="uuid"||field.logicalType==="decimal"||field.logicalType==="numeric"||field.logicalType==="money"||
+    field.logicalType==="date"||field.logicalType==="json"||field.logicalType==="jsonb"||
     field.logicalType==="media"||field.logicalType==="localized"||field.logicalType==="studio"||
     (field.logicalType==="text"&&field.maxLength!==undefined)));
   return extended?PROVISIONING_PROFILE_V2:PROVISIONING_PROFILE;
@@ -159,7 +168,7 @@ export function compileProvisioningContract(input:unknown,scope:SchemaCompilatio
       if(Object.hasOwn(field,"default"))throw Error("PROVISIONING_DEFAULT_REVIEW_REQUIRED");
       if(field.logicalType==="relation"){
         const target=manifest.resources.find(x=>x.id===field.targetResource);
-        if(!target||target.ownership!==resource.ownership)throw Error("PROVISIONING_RELATION_SCOPE");
+        if(!target||target.id===resource.id||target.ownership!==resource.ownership)throw Error("PROVISIONING_RELATION_SCOPE");
         columns.push({name:field.id,type:"uuid",required:field.required,target:target.tableName});
         relations.push({column:field.id,table:target.tableName,columns:tenant?["tenant_id",field.id]:[field.id],targetColumns:key});
       }else if(field.logicalType==="enum"){
@@ -167,9 +176,11 @@ export function compileProvisioningContract(input:unknown,scope:SchemaCompilatio
         columns.push({name:field.id,type:"text",required:field.required,enumValues:[...field.values]});
       }else if(field.logicalType==="integer"){
         columns.push({name:field.id,type:"integer",required:field.required});
+      }else if(field.logicalType==="uuid"){
+        columns.push({name:field.id,type:"uuid",required:field.required});
       }else if(field.logicalType==="date"){
         columns.push({name:field.id,type:"date",required:field.required});
-      }else if(field.logicalType==="decimal"){
+      }else if(field.logicalType==="decimal"||field.logicalType==="numeric"){
         columns.push({name:field.id,type:numericType(field.precision??18,field.scale??0),required:field.required});
       }else if(field.logicalType==="money"){
         // Exact amount plus an explicit ISO-4217 currency companion column.
@@ -178,7 +189,7 @@ export function compileProvisioningContract(input:unknown,scope:SchemaCompilatio
         columns.push({name:field.id,type:numericType(field.precision??19,field.scale??2),required:field.required});
         columns.push({name:currency,type:"text",required:field.required});
         addCheck([currency],qi(currency)+" ~ '^[A-Z]{3}$'","("+currency+" ~ '^[A-Z]{3}$'::text)");
-      }else if(field.logicalType==="json"){
+      }else if(field.logicalType==="json"||field.logicalType==="jsonb"){
         const maxBytes=field.maxBytes??0;
         if(!Number.isInteger(maxBytes)||maxBytes<1||maxBytes>1000000)throw Error("PROVISIONING_JSON_BOUND");
         columns.push({name:field.id,type:"jsonb",required:field.required});

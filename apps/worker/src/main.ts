@@ -20,6 +20,7 @@ import {
   closeDefaultOutboxRelayQueue,
   createDefaultOutboxDispatcher,
 } from "./processors/outbox-dispatcher";
+import { createPlatformActionWorkerFromEnv } from "./processors/platform-action-worker";
 import { startMediaUploadRecovery } from "./processors/media-upload-recovery";
 import { getConfig } from "@vibress/config";
 import { createRecoveryFenceFromEnv } from "@vibress/security";
@@ -135,6 +136,22 @@ const outboxDispatcher = outboxBroadcastEnabled
     })
   : null;
 outboxDispatcher?.start(5000);
+
+const platformActionWorker = createPlatformActionWorkerFromEnv({
+  pool: getDbPool(),
+  recoveryFence: guardedRecoveryFence,
+  rollingUpgradeGuard,
+});
+if (platformActionWorker) {
+  appLogger.info("[PlatformActionWorker] Starting platform action worker");
+  platformActionWorker.start().catch((err) => {
+    appLogger.error("[PlatformActionWorker] Failed to start", {}, err as Error);
+  });
+} else {
+  appLogger.info(
+    "[PlatformActionWorker] Disabled (PLATFORM_ACTION_SIGNING_SECRET not configured)",
+  );
+}
 const mediaUploadRecovery = startMediaUploadRecovery(config.system.storageLocalRoot, appLogger);
 
 const emailDeliveryWorker = new EmailDeliveryWorker(guardedRecoveryFence);
@@ -194,6 +211,11 @@ const server = http.createServer((req, res) => {
       const webhookStatus = webhookDeliveryWorker.isReady() ? "ok" : "not_ready";
       const analyticsStatus = analyticsWorker.isReady() ? "ok" : "not_ready";
       const searchStatus = searchIndexerWorker.isReady() ? "ok" : "not_ready";
+      const platformActionsStatus = platformActionWorker
+        ? platformActionWorker.isReady()
+          ? "ok"
+          : "not_ready"
+        : "disabled";
       const fence = await recoveryFence.check();
       const recoveryFenceStatus = fence.writable ? "active" : fence.reason;
       let rollingUpgradeStatus = "ok";
@@ -210,6 +232,7 @@ const server = http.createServer((req, res) => {
         webhookStatus === "ok" &&
         analyticsStatus === "ok" &&
         searchStatus === "ok" &&
+        (platformActionWorker === null || platformActionsStatus === "ok") &&
         fence.writable &&
         rollingUpgradeStatus === "ok";
 
@@ -225,6 +248,7 @@ const server = http.createServer((req, res) => {
             webhook: webhookStatus,
             analytics: analyticsStatus,
             search: searchStatus,
+            platformActions: platformActionsStatus,
             recoveryFence: recoveryFenceStatus,
             rollingUpgrade: rollingUpgradeStatus,
           },
@@ -256,6 +280,7 @@ const shutdown = async (signal: string) => {
     await scheduler.stop();
     await sendScheduler.stop();
     await outboxDispatcher?.stop();
+    await platformActionWorker?.stop();
     await analyticsRetention.stop();
     await mediaUploadRecovery.stop();
     await emailDeliveryWorker.stop();

@@ -121,6 +121,21 @@ async function main(): Promise<void> {
           action: REFERENCE_PERMISSIONS.createCustomer,
           effect: "allow",
         },
+        {
+          id: "reference-crm-update",
+          action: REFERENCE_PERMISSIONS.updateCustomer,
+          effect: "allow",
+        },
+        {
+          id: "reference-crm-delete",
+          action: REFERENCE_PERMISSIONS.deleteCustomer,
+          effect: "allow",
+        },
+        {
+          id: "reference-crm-archive",
+          action: REFERENCE_PERMISSIONS.archiveCustomer,
+          effect: "allow",
+        },
       ]),
       onUnexpectedError: (error) => {
         console.error("[platform-reference] action failed", error);

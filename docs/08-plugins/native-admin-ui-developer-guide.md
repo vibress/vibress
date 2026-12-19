@@ -2,7 +2,7 @@
 
 **Status:** Experimental development-branch API; not a supported or stable SDK release.
 **Date:** 2026-10-25.
-**References:** [RFC](native-admin-ui-rfc.md), [rollout runbook](native-admin-ui-rollout-runbook.md), [NUI-00 review](native-admin-ui-nui00-review.md).
+**References:** [Native Admin UI SDK Spec v1](plugin-native-admin-sdk-spec-v1.md), [Plugin SDK Compatibility Policy](plugin-sdk-compatibility-policy.md).
 
 The page descriptor v1 supports stat and field-list projections from an existing Host-admitted Admin GET route. Independent, additive contracts now provide typed paginated resources, Host-rendered storage forms, and an experimental domain-authoring workflow linked to an existing authorized POST route. None permits arbitrary plugin JavaScript in Admin.
 

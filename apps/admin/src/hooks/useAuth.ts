@@ -2,8 +2,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiUser } from "../lib/api";
 import { indexedDbDraftStore } from "../lib/recovery/indexed-db-draft-store";
 
-export function useAuth() {
+export function useAuth(options?: { enabled?: boolean }) {
   const queryClient = useQueryClient();
+  const enabled = options?.enabled ?? true;
 
   const meQuery = useQuery({
     queryKey: ["auth", "me"],
@@ -11,6 +12,7 @@ export function useAuth() {
       const data = await apiRequest<{ user: ApiUser }>("/auth/me");
       return data.user;
     },
+    enabled,
     retry: false,
     staleTime: 1000 * 60 * 5, // 5 minutes
   });

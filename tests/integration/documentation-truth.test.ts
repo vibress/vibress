@@ -32,16 +32,17 @@ describe("Documentation Truth & Product Claims Consistency Guard", () => {
     expect(contrib).toContain("Production Dockerfiles for all containerized application services");
   });
 
-  it("verifies release notes and release report declare Next.js 15 SSR", () => {
-    const relNotesPath = path.join(rootDir, "docs/release/V1.0.0_RELEASE_NOTES.md");
-    const relNotes = fs.readFileSync(relNotesPath, "utf-8");
-    expect(relNotes).toContain("Next.js 15 Server-Side Rendered (SSR)");
-    expect(relNotes).not.toContain("Next.js 14 Server-Side Rendered (SSR)");
+  it("verifies changelog and README declare Next.js 15 SSR and v0.2.0 alignment", () => {
+    const changelogPath = path.join(rootDir, "CHANGELOG.md");
+    const changelog = fs.readFileSync(changelogPath, "utf-8");
+    expect(changelog).toContain("Next.js Server-Side Rendered (SSR)");
+    expect(changelog).toContain("0.2.0");
+    expect(changelog).not.toContain("Next.js 14");
 
-    const relReportPath = path.join(rootDir, "docs/archive/2026-09/VIBRESS_V1.0.0_RELEASE_REPORT.md");
-    const relReport = fs.readFileSync(relReportPath, "utf-8");
-    expect(relReport).toContain("Next.js 15 SSR");
-    expect(relReport).not.toContain("Next.js 14 SSR");
+    const readmePath = path.join(rootDir, "README.md");
+    const readme = fs.readFileSync(readmePath, "utf-8");
+    expect(readme).toContain("Next.js 15 SSR");
+    expect(readme).not.toContain("Next.js 14 SSR");
   });
 
   it("validates .github/whats-new.json schema and active announcements", () => {

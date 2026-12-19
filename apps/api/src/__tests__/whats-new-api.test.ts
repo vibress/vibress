@@ -127,7 +127,7 @@ describe("What's New API & Service Subsystem", () => {
             title: "Feature 1",
             description: "Description 1",
             publishedAt: "2026-09-01T00:00:00Z",
-            minVersion: "1.0.0",
+            minVersion: "0.2.0",
           },
         ],
       };

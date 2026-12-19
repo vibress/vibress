@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as perfProfiles from "../platform/readiness/perf-profiles.mjs";
 import {
   inspectDockerSocketOwner,
@@ -1149,7 +1149,16 @@ describe("M08-E03 readiness performance profiles and evaluators", () => {
     ).rejects.toThrow(/not signed by Docker Inc/);
   });
 
-  it("cleans only run-owned queue jobs and fails closed on active or incomplete cleanup", async () => {
+  it("cleans only run-owned queue jobs and fails closed on active or incomplete cleanup", async ({ onTestFinished }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+
+    async function cleanup(options) {
+      const result = perfProfiles.cleanupOwnedQueueJobs(options);
+      await vi.advanceTimersByTimeAsync(options.timeoutMs);
+      return result;
+    }
+
     function makeQueue(initialJobs, removeJob) {
       const jobs = new Map(
         [...initialJobs].map(([id, state]) => [
@@ -1180,7 +1189,7 @@ describe("M08-E03 readiness performance profiles and evaluators", () => {
         ["unrelated", "waiting"],
       ]),
     );
-    const complete = await perfProfiles.cleanupOwnedQueueJobs({
+    const complete = await cleanup({
       queue: completeQueue,
       jobIds: ["owned-1", "owned-2"],
       timeoutMs: 30,
@@ -1192,7 +1201,11 @@ describe("M08-E03 readiness performance profiles and evaluators", () => {
     expect(completeQueue.jobs.has("owned-2")).toBe(false);
 
     const activeQueue = makeQueue(new Map([["active-job", "active"]]));
-    const active = await perfProfiles.cleanupOwnedQueueJobs({
+    // The next lookup times out after the first poll confirms activity.
+    activeQueue.getJob = vi
+      .fn(() => new Promise(() => {}))
+      .mockImplementationOnce(activeQueue.getJob);
+    const active = await cleanup({
       queue: activeQueue,
       jobIds: ["active-job"],
       timeoutMs: 10,
@@ -1201,6 +1214,21 @@ describe("M08-E03 readiness performance profiles and evaluators", () => {
     expect(active.status).toBe("FAIL");
     expect(active.activeJobIds).toEqual(["active-job"]);
     expect(active.teardownRequired).toBe(true);
+    expect(activeQueue.getJob).toHaveBeenCalledTimes(2);
+    expect(activeQueue.jobs.has("active-job")).toBe(true);
+
+    const finishingQueue = makeQueue(new Map([["finishing", "completed"]]));
+    finishingQueue.jobs.get("finishing").getState = vi
+      .fn(async () => "completed")
+      .mockResolvedValueOnce("active");
+    const finished = await cleanup({
+      queue: finishingQueue,
+      jobIds: ["finishing"],
+      timeoutMs: 10,
+      pollIntervalMs: 1,
+    });
+    expect(finished.status).toBe("PASS");
+    expect(finished.activeJobIds).toEqual([]);
 
     const racedQueue = makeQueue(
       new Map([["raced-job", "completed"]]),
@@ -1209,7 +1237,7 @@ describe("M08-E03 readiness performance profiles and evaluators", () => {
         throw new Error("job has an active lock");
       },
     );
-    const raced = await perfProfiles.cleanupOwnedQueueJobs({
+    const raced = await cleanup({
       queue: racedQueue,
       jobIds: ["raced-job"],
       timeoutMs: 10,
@@ -1224,7 +1252,7 @@ describe("M08-E03 readiness performance profiles and evaluators", () => {
         throw new Error("Redis remove failed");
       },
     );
-    const stuck = await perfProfiles.cleanupOwnedQueueJobs({
+    const stuck = await cleanup({
       queue: stuckQueue,
       jobIds: ["stuck-job"],
       timeoutMs: 10,

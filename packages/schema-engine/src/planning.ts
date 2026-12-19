@@ -30,6 +30,7 @@ export type PostgreSQLColumnType =
   | "date"
   | "timestamp with time zone"
   | "jsonb"
+  | "uuid"
   | null;
 
 export type ColumnMappingStatus = "MAPPED" | "REQUIRES_REVIEW" | "UNSUPPORTED";
@@ -254,6 +255,8 @@ function fieldManifest(field: FieldDefinition): ManifestField {
       return Object.freeze({ ...common, postgresType: "double precision", mappingStatus: "MAPPED" });
     case "integer":
       return Object.freeze({ ...common, postgresType: "integer", mappingStatus: "MAPPED" });
+    case "uuid":
+      return Object.freeze({ ...common, postgresType: "uuid", mappingStatus: "MAPPED" });
     case "boolean":
       return Object.freeze({ ...common, postgresType: "boolean", mappingStatus: "MAPPED" });
     case "date":
@@ -263,6 +266,7 @@ function fieldManifest(field: FieldDefinition): ManifestField {
         ...common, postgresType: "timestamp with time zone", mappingStatus: "MAPPED",
       });
     case "decimal":
+    case "numeric":
       return Object.freeze({
         ...common, postgresType: "numeric", mappingStatus: "MAPPED",
         precision: field.precision, scale: field.scale,
@@ -273,6 +277,7 @@ function fieldManifest(field: FieldDefinition): ManifestField {
         precision: field.precision, scale: field.scale, money: true as const,
       });
     case "json":
+    case "jsonb":
       return Object.freeze({
         ...common, postgresType: "jsonb", mappingStatus: "MAPPED",
         maxBytes: field.maxBytes, maxDepth: field.maxDepth, maxKeys: field.maxKeys,
@@ -291,7 +296,7 @@ function fieldManifest(field: FieldDefinition): ManifestField {
       });
     case "relation":
       return Object.freeze({
-        ...common, postgresType: null, mappingStatus: "UNSUPPORTED",
+        ...common, postgresType: "uuid", mappingStatus: "REQUIRES_REVIEW",
         targetResource: field.targetResource,
       });
   }
@@ -326,6 +331,20 @@ export function createSchemaManifest(input: CanonicalSchemaIR): SchemaManifest {
   const tableNames = new Set(resources.map((resource) => resource.tableName));
   if (tableNames.size !== resources.length) {
     fail("INVALID_MANIFEST", "manifest.resources", "physical table-name collision");
+  }
+  const byId = new Map(resources.map((resource) => [resource.id, resource]));
+  for (const resource of resources) {
+    for (const field of resource.fields) {
+      if (field.logicalType !== "relation") continue;
+      const target = field.targetResource ? byId.get(field.targetResource) : undefined;
+      if (!target || target.id === resource.id || target.ownership !== resource.ownership) {
+        fail(
+          "BOUNDARY_VIOLATION",
+          "manifest.resources." + resource.id + ".fields." + field.id,
+          "relation must reference a distinct declared resource in the same application/tenant ownership scope",
+        );
+      }
+    }
   }
   const body = {
     manifestVersion: SCHEMA_MANIFEST_VERSION,
@@ -387,7 +406,10 @@ function classifyNewField(field: ManifestField): {
   reason: string;
 } {
   if (field.mappingStatus === "UNSUPPORTED") {
-    return { status: "UNSUPPORTED", reason: "relation storage and scoped foreign keys are not implemented" };
+    return { status: "UNSUPPORTED", reason: "field physical storage mapping is unsupported" };
+  }
+  if (field.logicalType === "relation") {
+    return { status: "REQUIRES_REVIEW", reason: "scoped relation foreign key requires reviewed constraint and index policy" };
   }
   if (field.mappingStatus === "REQUIRES_REVIEW") {
     return { status: "REQUIRES_REVIEW", reason: "enum value enforcement needs reviewed constraints" };

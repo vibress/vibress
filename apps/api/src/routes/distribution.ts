@@ -5,6 +5,7 @@ import {
   generateRssFeed,
   generateJsonFeed,
 } from "@vibress/utils";
+import { getSiteUrl } from "../helpers/public-content-helpers";
 
 export async function distributionRoutes(app: FastifyInstance): Promise<void> {
   // 1. WebFinger Protocol Discovery for ActivityPub
@@ -69,9 +70,8 @@ Vibress provides modular structured publishing with Arabic-first internationaliz
   });
 
   // 5. RSS 2.0 Feed
-  app.get("/rss.xml", async (req, reply) => {
-    const domain = req.hostname || "localhost";
-    const siteUrl = `${req.protocol}://${domain}`;
+  app.get("/rss.xml", async (_req, reply) => {
+    const siteUrl = getSiteUrl();
 
     const rss = generateRssFeed({
       title: "Vibress Publication",
@@ -85,9 +85,8 @@ Vibress provides modular structured publishing with Arabic-first internationaliz
   });
 
   // 6. JSON Feed 1.1
-  app.get("/feed.json", async (req, reply) => {
-    const domain = req.hostname || "localhost";
-    const siteUrl = `${req.protocol}://${domain}`;
+  app.get("/feed.json", async (_req, reply) => {
+    const siteUrl = getSiteUrl();
 
     const jsonFeed = generateJsonFeed({
       title: "Vibress Publication",
