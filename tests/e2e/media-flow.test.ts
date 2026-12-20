@@ -53,7 +53,7 @@ test.describe("Admin Media Library & Studio Media Integration E2E", () => {
 
     // Open Slash Menu and insert an Image card (opens MediaPicker)
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await editorArea.click();
     await page.keyboard.type("/");
@@ -91,7 +91,7 @@ test.describe("Admin Media Library & Studio Media Integration E2E", () => {
     const caption = "صورة التحرير · Beta media 123";
     await card.getByRole("textbox", { name: "Image editorial caption" }).fill(caption);
     await card.getByRole("button", { name: "Done" }).click();
-    await expect(card.locator("figcaption")).toHaveText(caption);
+    await expect(card.getByRole("textbox", { name: "Type caption for image (optional)" })).toHaveText(caption);
 
     // An explicit author save must persist the same image card. Read through
     // the real authenticated API and compare again after browser reload.
@@ -130,7 +130,7 @@ test.describe("Admin Media Library & Studio Media Integration E2E", () => {
     await expect(image).toBeVisible();
     await expect(image).toHaveAttribute("src", String(savedImage.src));
     await expect.poll(() => image.evaluate((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0)).toBe(true);
-    await expect(card.locator("figcaption")).toHaveText(caption);
+    await expect(card.getByRole("textbox", { name: "Type caption for image (optional)" })).toHaveText(caption);
     await testInfo.attach("reopened-image-and-caption", {
       body: await card.screenshot(),
       contentType: "image/png",
