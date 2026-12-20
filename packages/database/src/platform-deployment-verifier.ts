@@ -108,24 +108,45 @@ export async function provisionPlatformDeploymentVerifierRole(
   await client.query(`GRANT USAGE ON SCHEMA public TO ${role}`);
   await client.query(`REVOKE CREATE ON SCHEMA public FROM ${role}`);
 
-  await client.query(
-    `REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM ${role}`,
-  );
-  await client.query(
-    `REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM ${role}`,
-  );
-  await client.query(
-    `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM ${role}`,
-  );
-  await client.query(
-    `ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM ${role}`,
-  );
-  await client.query(
-    `ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM ${role}`,
-  );
-  await client.query(
-    `ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM ${role}`,
-  );
+  const schemas = (
+    await client.query<{ name: string }>(
+      `SELECT nspname AS name
+         FROM pg_namespace
+        WHERE nspname NOT IN ('pg_catalog', 'information_schema')
+          AND nspname NOT LIKE 'pg_toast%'
+        ORDER BY nspname`,
+    )
+  ).rows;
+
+  // Revoke everywhere the boot assertion checks, not only public. A role
+  // provisioned under an older, broader policy must not retain privileges in
+  // any non-system schema (for example the migration schema) that the verifier
+  // is not authorized to use.
+  for (const schemaRow of schemas) {
+    const schema = client.escapeIdentifier(schemaRow.name);
+    await client.query(
+      `REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA ${schema} FROM ${role}`,
+    );
+    await client.query(
+      `REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA ${schema} FROM ${role}`,
+    );
+    await client.query(
+      `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA ${schema} FROM ${role}`,
+    );
+    await client.query(`REVOKE ALL PRIVILEGES ON SCHEMA ${schema} FROM ${role}`);
+    await client.query(
+      `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} REVOKE ALL ON TABLES FROM ${role}`,
+    );
+    await client.query(
+      `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} REVOKE ALL ON SEQUENCES FROM ${role}`,
+    );
+    await client.query(
+      `ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} REVOKE EXECUTE ON FUNCTIONS FROM ${role}`,
+    );
+  }
+
+  await client.query(`GRANT USAGE ON SCHEMA public TO ${role}`);
+  await client.query(`REVOKE CREATE ON SCHEMA public FROM ${role}`);
 
   await client.query(
     `GRANT SELECT ON TABLE public.platform_installations TO ${role}`,
