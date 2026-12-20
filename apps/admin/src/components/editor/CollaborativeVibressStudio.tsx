@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { LexicalEditor } from "lexical";
+import { $getRoot } from "lexical";
 import {
   createBinding,
   initLocalState,
@@ -163,6 +164,19 @@ export const CollaborativeVibressStudio: React.FC<
             assertStudioDocumentEditable(seedDocument, seed);
             const state = editor.parseEditorState(
               JSON.stringify({ root: { ...seedDocument.root, version: 1 } }),
+            );
+            // The standalone Studio initializes the editor from its `value`
+            // prop, while an empty authoritative Y.Doc has never seen those
+            // nodes. Clear the local root only once the room confirms sync
+            // (preserving read-only preview if the WS fails), tagged as a
+            // collaboration update so @lexical/yjs diffs the bootstrap against
+            // an empty tree instead of throwing "splice: could not find collab
+            // element node".
+            editor.update(
+              () => {
+                $getRoot().clear();
+              },
+              { discrete: true, tag: COLLABORATION_UPDATE_TAG },
             );
             if (!state.isEmpty()) {
               editor.setEditorState(state, { tag: "history-merge" });

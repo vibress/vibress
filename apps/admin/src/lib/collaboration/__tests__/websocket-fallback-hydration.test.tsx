@@ -450,4 +450,40 @@ describe("VibressStudio collaboration WS fallback hardening", () => {
     expect(ScriptedWebSocket.instances).toHaveLength(1);
     expect(harness.emitted).toHaveLength(0);
   });
+
+  it("hydrates a non-empty authoritative bootstrap over a pre-loaded value prop without collab splice errors", async () => {
+    const preloadedDoc = createDefaultStudioDocument(
+      "Preloaded HTTP snapshot content",
+    );
+    const authoritativeBootstrap = createDefaultStudioDocument(
+      "Authoritative room bootstrap content",
+    );
+    const onError = vi.fn();
+    const harness = await renderStudio({
+      value: preloadedDoc,
+      collaboration: makeCollaboration(),
+      onError,
+    });
+
+    // Before sync completes, the editor stays read-only and displays the saved value.
+    expectReadOnly(harness);
+    expect(editorContent(harness.container)?.textContent).toContain(
+      "Preloaded HTTP snapshot content",
+    );
+
+    const socket = ScriptedWebSocket.instances[0];
+    expect(socket).toBeDefined();
+    await act(async () => {
+      handshake(socket!, authoritativeBootstrap);
+    });
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(
+      harness.container.querySelector('[role="alert"]'),
+    ).toBeNull();
+    expectEditable(harness);
+    expect(editorContent(harness.container)?.textContent).toContain(
+      "Authoritative room bootstrap content",
+    );
+  });
 });
