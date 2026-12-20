@@ -81,7 +81,7 @@ test.describe("Multi-User Collaboration & Truncation Regression Suite", () => {
     // Navigate to post
     await pageA.goto(`http://localhost:7777/admin/posts/${TARGET_POST_ID}`);
     await pageA.waitForSelector('textarea[aria-label="Post Title"]', { timeout: 15000 });
-    const editorAreaA = pageA.locator('div.vibress-studio-editor div[contenteditable="true"]');
+    const editorAreaA = pageA.locator('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]');
     await expect(editorAreaA).toBeVisible({ timeout: 10000 });
 
     await expect.poll(async () => {
@@ -101,7 +101,7 @@ test.describe("Multi-User Collaboration & Truncation Regression Suite", () => {
     const firstPA = editorAreaA.locator("p").first();
     await expect(firstPA).toBeVisible({ timeout: 10000 });
     await pageA.evaluate(() => {
-      const p = document.querySelector('div.vibress-studio-editor div[contenteditable="true"] p');
+      const p = document.querySelector('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"] p');
       if (!p) throw new Error("No paragraph found");
       (p as HTMLElement).focus();
       const sel = window.getSelection();
@@ -175,7 +175,7 @@ test.describe("Multi-User Collaboration & Truncation Regression Suite", () => {
 
     await pageB.goto(`http://localhost:7777/admin/posts/${TARGET_POST_ID}`);
     await pageB.waitForSelector('textarea[aria-label="Post Title"]', { timeout: 15000 });
-    const editorAreaB = pageB.locator('div.vibress-studio-editor div[contenteditable="true"]');
+    const editorAreaB = pageB.locator('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]');
     await expect(editorAreaB).toBeVisible({ timeout: 10000 });
 
     // ============================================================
@@ -211,7 +211,7 @@ test.describe("Multi-User Collaboration & Truncation Regression Suite", () => {
     const targetParagraphA = editorAreaA.locator("p").filter({ hasText: "For more than two decades" }).first();
     await targetParagraphA.scrollIntoViewIfNeeded();
     await pageA.evaluate(() => {
-      const paragraphs = Array.from(document.querySelectorAll('div.vibress-studio-editor div[contenteditable="true"] p'));
+      const paragraphs = Array.from(document.querySelectorAll('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"] p'));
       const target = paragraphs.find((p) => p.textContent?.includes("For more than two decades"));
       if (target) {
         (target as HTMLElement).focus();
@@ -238,7 +238,7 @@ test.describe("Multi-User Collaboration & Truncation Regression Suite", () => {
     const targetParagraphB = editorAreaB.locator("p").filter({ hasText: "Independent authors" }).first();
     await targetParagraphB.scrollIntoViewIfNeeded();
     await pageB.evaluate(() => {
-      const paragraphs = Array.from(document.querySelectorAll('div.vibress-studio-editor div[contenteditable="true"] p'));
+      const paragraphs = Array.from(document.querySelectorAll('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"] p'));
       const target = paragraphs.find((p) => p.textContent?.includes("Independent authors"));
       if (target) {
         (target as HTMLElement).focus();
@@ -284,7 +284,7 @@ test.describe("Multi-User Collaboration & Truncation Regression Suite", () => {
     pageB = await contextB.newPage();
     await pageB.goto(`http://localhost:7777/admin/posts/${TARGET_POST_ID}`);
     await pageB.waitForSelector('textarea[aria-label="Post Title"]', { timeout: 15000 });
-    const reconnectedEditorB = pageB.locator('div.vibress-studio-editor div[contenteditable="true"]');
+    const reconnectedEditorB = pageB.locator('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]');
     await expect(reconnectedEditorB).toBeVisible({ timeout: 10000 });
 
     // ============================================================
