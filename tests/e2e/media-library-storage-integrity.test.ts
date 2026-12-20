@@ -321,7 +321,7 @@ test.describe("Vibress — Media Storage & Library Integrity Suite", () => {
         page.locator('textarea[aria-label*="title" i], textarea[aria-label*="عنوان" i], textarea[placeholder*="title" i], textarea[placeholder*="عنوان" i]').first()
       ).toBeVisible({ timeout: 15000 });
 
-      const editorArea = page.locator('div.vibress-studio-editor div[contenteditable="true"]');
+      const editorArea = page.locator('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]');
       await expect(editorArea).toBeVisible({ timeout: 15000 });
 
       // The rendered image card must reference and load a real asset.

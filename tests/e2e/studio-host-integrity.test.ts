@@ -284,11 +284,11 @@ test("host block actions can move a paragraph without dragging", async ({ page }
   const editor = page.locator(".vibress-studio-editor [contenteditable='true']").first();
   const paragraphs = editor.locator(":scope > p");
   await paragraphs.first().hover();
-  const handle = page.getByRole("button", { name: "Drag to move, click for options" });
+  const handle = page.getByRole("button", { name: "Block actions" });
   await expect(handle).toBeVisible();
   await handle.focus();
   await page.keyboard.press("Enter");
-  const moveDown = page.getByRole("button", { name: "Move down", exact: true });
+  const moveDown = page.getByRole("menuitem", { name: "Move down", exact: true });
   await expect(moveDown).toBeVisible();
   await moveDown.focus();
 

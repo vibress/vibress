@@ -1,4 +1,5 @@
 import {
+  DrizzleNewsletterRepository,
   DrizzleSendRepository,
   NewslettersService,
   DrizzleNewsletterPreferenceRepository,
@@ -26,7 +27,7 @@ export class NewsletterSendSchedulerWorker {
   private recipientRepo = new DrizzleEmailRecipientRepository();
   private suppressionRepo = new DrizzleEmailSuppressionRepository();
   private newslettersService = new NewslettersService({
-    newsletterRepo: undefined as never,
+    newsletterRepo: new DrizzleNewsletterRepository(),
     preferenceRepo: new DrizzleNewsletterPreferenceRepository(),
     sendRepo: this.sendRepo,
     audienceRepo: new BillingAwareMemberAudienceRepository(
