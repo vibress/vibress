@@ -6,7 +6,7 @@
     "dev": "pnpm --filter @vibress/plugin-sdk build && nx run-many --target=dev --all --exclude=@vibress/platform-reference --parallel=5",
     "dev:infra": "docker-compose -f compose.dev.yml up -d",
     "dev:infra:down": "docker-compose -f compose.dev.yml down",
-    "build": "pnpm -r build",
+    "build": "pnpm -r build && node scripts/build-production-bundles.mjs",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm --filter @vibress/plugin-sdk build && nx run-many --target=typecheck --all",
     "test": "pnpm -r test",

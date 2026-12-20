@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsc",
+    "build": "node ../../scripts/build-production-bundles.mjs --only worker",
     "start": "tsx src/main.ts",
     "start:prod": "node dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
