@@ -238,7 +238,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await expect(editorArea).toBeVisible({ timeout: 10000 });
 
@@ -304,7 +304,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
       timeout: 15000,
     });
     await expect(
-      page.locator('div.vibress-studio-editor div[contenteditable="true"]'),
+      page.locator('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]'),
     ).toBeVisible();
 
     const reloadedImages = page.locator('[data-studio-card="image"]');
@@ -415,7 +415,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await expect(editorArea).toBeVisible({ timeout: 10000 });
 
@@ -456,8 +456,10 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
       /photo-1511497584788-87676104235f/,
     );
 
-    // Verify caption updated to Unsplash attribution
-    await expect(imageA).toContainText("Forest Photographer");
+    // @vibress/studio-react 0.1.0 intentionally preserves author-owned caption
+    // and alt metadata when replacing an existing media card (vibress-studio #22
+    // mergeDurableMediaAsset contract).
+    await expect(imageA).toContainText("Baseline Image A Caption");
 
     // Wait for autosave
     await expect(
@@ -474,7 +476,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
       "src",
       /photo-1511497584788-87676104235f/,
     );
-    await expect(reloadedImageA).toContainText("Forest Photographer");
+    await expect(reloadedImageA).toContainText("Baseline Image A Caption");
   });
 
   // ============================================================
@@ -503,7 +505,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await expect(editorArea).toBeVisible({ timeout: 10000 });
 
@@ -575,7 +577,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await expect(editorArea).toBeVisible({ timeout: 15000 });
 
@@ -657,10 +659,10 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorAreaA = pageA.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     const editorAreaB = pageB.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
 
     await expect(editorAreaA).toBeVisible({ timeout: 15000 });
@@ -744,7 +746,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await expect(editorArea).toBeVisible({ timeout: 15000 });
 
@@ -819,7 +821,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await expect(editorArea).toBeVisible({ timeout: 15000 });
 
@@ -901,7 +903,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     });
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     await expect(editorArea).toBeVisible({ timeout: 10000 });
 
@@ -1085,7 +1087,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     // Move pointer outside media and clear card selection by clicking outside text
     await page.mouse.move(0, 0);
     await page
-      .locator('div.vibress-studio-editor div[contenteditable="true"]')
+      .locator('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]')
       .click({ position: { x: 10, y: 10 } });
     await page.mouse.move(0, 0);
 
@@ -1154,7 +1156,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
 
     // Move focus away and clear card selection
     await page
-      .locator('div.vibress-studio-editor div[contenteditable="true"]')
+      .locator('div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]')
       .click({ position: { x: 10, y: 10 } });
     await page.mouse.move(0, 0);
 
@@ -1276,7 +1278,7 @@ test.describe("Vibress Studio — Unified Media Floating Toolbar Suite", () => {
     ).toHaveAttribute("aria-label", "Video controls");
 
     const editorArea = page.locator(
-      'div.vibress-studio-editor div[contenteditable="true"]',
+      'div.vibress-studio-editor div[contenteditable="true"][aria-label="Editor content"]',
     );
     const paragraph = editorArea.locator("p").first();
     await expect(paragraph).toBeVisible({ timeout: 15000 });
