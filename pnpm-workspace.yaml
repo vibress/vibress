@@ -64,3 +64,15 @@ allowBuilds:
   unrs-resolver: true
 minimumReleaseAgeExclude:
   - markdown-it@14.3.3
+  - '@vibress/studio-card-definitions@0.1.0'
+  - '@vibress/studio-cards@0.1.0'
+  - '@vibress/studio-core@0.1.0'
+  - '@vibress/studio-html@0.1.0'
+  - '@vibress/studio-markdown@0.1.0'
+  - '@vibress/studio-nodes@0.1.0'
+  - '@vibress/studio-plugin-sdk@0.1.0'
+  - '@vibress/studio-react@0.1.0'
+  - '@vibress/studio-renderer@0.1.0'
+  - '@vibress/studio-serializer@0.1.0'
+  - '@vibress/studio-transforms@0.1.0'
+  - '@vibress/studio-utils@0.1.0'

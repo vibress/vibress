@@ -26,7 +26,6 @@ export default defineConfig({
       ["@vibress/tenancy", "packages/tenancy/src/index.ts"],
       ["@vibress/schema-engine", "packages/schema-engine/src/index.ts"],
       ["@vibress/security", "packages/security/src/index.ts"],
-      ["@vibress/studio-core", "packages/studio-core/src/index.ts"],
       ["@vibress/config", "packages/config/src/index.ts"],
       ["@vibress/observability", "packages/observability/src/index.ts"],
     ].map(([name, value]) => [name, path.resolve(root, value)])),

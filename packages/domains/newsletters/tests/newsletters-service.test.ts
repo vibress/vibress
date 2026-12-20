@@ -203,6 +203,75 @@ describe("NewslettersService", () => {
       "pub_default",
     );
     expect(pref.subscribed).toBe(false);
+    expect(prefRepo.setSubscription).toHaveBeenCalledWith(
+      "m1",
+      "nl-1",
+      false,
+      "pub_default",
+    );
+  });
+
+  it("rejects setSubscription for a newsletter in another publication", async () => {
+    const crossRepo = {
+      ...newsletterRepo,
+      findById: vi.fn(async (_id: string, publicationId?: string) =>
+        publicationId === "pub_beta" ? null : makeNewsletter(),
+      ),
+    };
+    const localPrefRepo = {
+      ...prefRepo,
+      setSubscription: vi.fn(),
+      get: vi.fn(),
+    };
+    const service = makeService({
+      newsletterRepo: crossRepo,
+      preferenceRepo: localPrefRepo,
+    });
+    await expect(
+      service.setSubscription("m1", "nl-1", true, "pub_beta"),
+    ).rejects.toMatchObject({ code: "NEWSLETTER_NOT_FOUND" });
+    expect(localPrefRepo.setSubscription).not.toHaveBeenCalled();
+  });
+
+  it("resolveAudience creates a preference scoped to the authoritative publication", async () => {
+    const service = makeService();
+    const pref = await service.resolveAudience(
+      "m1",
+      "nl-1",
+      "pub_beta",
+    );
+    expect(pref.memberId).toBe("m1");
+    expect(newsletterRepo.findById).toHaveBeenCalledWith("nl-1", "pub_beta");
+    expect(prefRepo.get).toHaveBeenCalledWith("m1", "nl-1", "pub_beta");
+    expect(prefRepo.setSubscription).toHaveBeenCalledWith(
+      "m1",
+      "nl-1",
+      true,
+      "pub_beta",
+    );
+  });
+
+  it("resolveAudience rejects a newsletter from another publication without creating a preference", async () => {
+    const crossRepo = {
+      ...newsletterRepo,
+      findById: vi.fn(async (_id: string, publicationId?: string) =>
+        publicationId === "pub_beta" ? null : makeNewsletter(),
+      ),
+    };
+    const localPrefRepo = {
+      ...prefRepo,
+      get: vi.fn(),
+      setSubscription: vi.fn(),
+    };
+    const service = makeService({
+      newsletterRepo: crossRepo,
+      preferenceRepo: localPrefRepo,
+    });
+    await expect(
+      service.resolveAudience("m1", "nl-1", "pub_beta"),
+    ).rejects.toMatchObject({ code: "NEWSLETTER_NOT_FOUND" });
+    expect(localPrefRepo.get).not.toHaveBeenCalled();
+    expect(localPrefRepo.setSubscription).not.toHaveBeenCalled();
   });
 
   it("rejects subscribing to an archived newsletter", async () => {
@@ -246,6 +315,14 @@ describe("NewslettersService", () => {
         name: null,
         emailVerified: true,
         status: "disabled",
+        hasPaidSubscription: false,
+      },
+      {
+        id: "m4",
+        email: "d@example.com",
+        name: null,
+        emailVerified: true,
+        status: "active",
         hasPaidSubscription: false,
       },
     ];
@@ -314,8 +391,31 @@ describe("NewslettersService", () => {
       },
       "pub_default",
     );
-    // m1 suppressed, m2 unverified, m3 disabled → none remain
+    // m1 suppressed, m2 unverified, m3 disabled, m4 unsubscribed → none remain
     expect(audience.length).toBe(0);
+    expect(prefRepoWith.get).toHaveBeenCalledWith(
+      "m4",
+      "nl-1",
+      "pub_default",
+    );
+  });
+
+  it("computeAudience rejects a newsletter from another publication before querying the audience", async () => {
+    const crossRepo = {
+      ...newsletterRepo,
+      findById: vi.fn(async (_id: string, publicationId?: string) =>
+        publicationId === "pub_beta" ? null : makeNewsletter(),
+      ),
+    };
+    const service = makeService({ newsletterRepo: crossRepo });
+    await expect(
+      service.computeAudience(
+        "nl-1",
+        { filter: "all", productId: null, planId: null },
+        "pub_beta",
+      ),
+    ).rejects.toMatchObject({ code: "NEWSLETTER_NOT_FOUND" });
+    expect(audienceRepo.listAudienceMembers).not.toHaveBeenCalled();
   });
 
   it("paid filter only includes members with paid subscriptions", async () => {
@@ -415,6 +515,11 @@ describe("NewslettersService", () => {
     );
     expect(recipientCount).toBe(1);
     expect(recipientCalls).toBe(1);
+    expect(prefRepoAll.get).toHaveBeenCalledWith(
+      "m1",
+      "nl-1",
+      "pub_default",
+    );
   });
 
   it("unsubscribes with a valid scoped token", async () => {
@@ -443,10 +548,75 @@ describe("NewslettersService", () => {
     const result = await service.unsubscribeWithToken(token);
     expect(result.memberId).toBe("m1");
     expect(result.newsletterId).toBe("nl-1");
+    expect(prefRepoWith.get).toHaveBeenCalledWith(
+      "m1",
+      "nl-1",
+      "pub_default",
+    );
     expect(prefRepoWith.setSubscription).toHaveBeenCalledWith(
       "m1",
       "nl-1",
       false,
+      "pub_default",
+    );
+  });
+
+  it("unsubscribes with a token using the send's publication ownership", async () => {
+    const sendRepoWith: SendRepository = {
+      ...sendRepo,
+      findById: vi.fn(async () =>
+        makeSend({ id: "send-1", newsletterId: "nl-1", publicationId: "pub_beta" }),
+      ),
+    };
+    const prefRepoWith: NewsletterPreferenceRepository = {
+      ...prefRepo,
+      get: vi.fn(async (_memberId, _newsletterId, publicationId) => {
+        if (publicationId !== "pub_beta")
+          throw new Error("preference read used the wrong publication");
+        return {
+          id: "p",
+          memberId: "m1",
+          newsletterId: "nl-1",
+          subscribed: true,
+          subscribedAt: new Date(),
+          unsubscribedAt: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+      }),
+      setSubscription: vi.fn(async (_memberId, _newsletterId, subscribed, publicationId) => {
+        if (publicationId !== "pub_beta")
+          throw new Error("preference write used the wrong publication");
+        return {
+          id: "p",
+          memberId: "m1",
+          newsletterId: "nl-1",
+          subscribed,
+          subscribedAt: subscribed ? new Date() : null,
+          unsubscribedAt: subscribed ? null : new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+      }),
+    };
+    const service = makeService({
+      sendRepo: sendRepoWith,
+      preferenceRepo: prefRepoWith,
+    });
+    const token = service.signUnsubscribeToken("m1", "send-1");
+    const result = await service.unsubscribeWithToken(token);
+    expect(result.memberId).toBe("m1");
+    expect(result.newsletterId).toBe("nl-1");
+    expect(prefRepoWith.get).toHaveBeenCalledWith(
+      "m1",
+      "nl-1",
+      "pub_beta",
+    );
+    expect(prefRepoWith.setSubscription).toHaveBeenCalledWith(
+      "m1",
+      "nl-1",
+      false,
+      "pub_beta",
     );
   });
 

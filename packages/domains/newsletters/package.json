@@ -14,7 +14,7 @@
     "@vibress/events": "workspace:*",
     "@vibress/members": "workspace:*",
     "drizzle-orm": "^0.45.2",
-    "@vibress/studio-renderer": "workspace:*",
+    "@vibress/studio-renderer": "0.1.0",
     "@vibress/subscriptions": "workspace:*"
   },
   "devDependencies": {

@@ -2,6 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { Client } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { getConfig } from "@vibress/config";
+import {
+  assertSafePlatformDeploymentVerifierRole,
+  provisionPlatformDeploymentVerifierRole,
+} from "../platform-deployment-verifier";
 import { provisionRuntimeRole, readRuntimeRoleConfig } from "../runtime-role";
 import * as schema from "../schema";
 import { seedDatabase } from "../seed";
@@ -246,5 +250,152 @@ describe("least-privilege runtime role", () => {
     );
     expect(triggers).toHaveLength(1);
     expect(["O", "A"]).toContain(triggers[0]?.tgenabled);
+  });
+});
+
+const verifierSuffix = `${Date.now().toString(36)}_${process.pid}`;
+const staleSchema = `a04_stale_${verifierSuffix}`;
+const staleTable = "stale_grant";
+const staleSequence = "stale_grant_seq";
+
+describe("least-privilege deployment verifier", () => {
+  const verifierRole = `vibress_platform_verifier_probe_${verifierSuffix}`;
+  const verifierPassword = `probe-${verifierSuffix}`;
+  let owner: Client;
+  let verifier: Client;
+
+  async function tableExists(qualifiedName: string): Promise<boolean> {
+    const { rows: [row] } = await owner.query<{ present: boolean }>(
+      "SELECT to_regclass($1) IS NOT NULL AS present",
+      [qualifiedName],
+    );
+    return Boolean(row?.present);
+  }
+
+  beforeAll(async () => {
+    owner = new Client({ connectionString: getConfig().database.url });
+    await owner.connect();
+    await owner.query(
+      `CREATE ROLE ${owner.escapeIdentifier(verifierRole)} LOGIN PASSWORD ${owner.escapeLiteral(verifierPassword)}`,
+    );
+    await owner.query(`CREATE SCHEMA ${owner.escapeIdentifier(staleSchema)}`);
+    await owner.query(
+      `CREATE TABLE ${owner.escapeIdentifier(staleSchema)}.${owner.escapeIdentifier(staleTable)} (id text primary key)`,
+    );
+    await owner.query(
+      `CREATE SEQUENCE ${owner.escapeIdentifier(staleSchema)}.${owner.escapeIdentifier(staleSequence)}`,
+    );
+
+    const verifierIdentifier = owner.escapeIdentifier(verifierRole);
+    for (const table of [
+      "platform_application_registry_changes",
+      "platform_memberships",
+      "platform_applications",
+      "platform_installation_changes",
+      "platform_crm_customers",
+    ]) {
+      if (await tableExists(`public.${table}`)) {
+        await owner.query(
+          `GRANT SELECT, INSERT, UPDATE, DELETE ON public.${table} TO ${verifierIdentifier}`,
+        );
+      }
+    }
+    await owner.query(
+      `GRANT SELECT ON ${owner.escapeIdentifier(staleSchema)}.${owner.escapeIdentifier(staleTable)} TO ${verifierIdentifier}`,
+    );
+    await owner.query(
+      `GRANT USAGE ON SEQUENCE ${owner.escapeIdentifier(staleSchema)}.${owner.escapeIdentifier(staleSequence)} TO ${verifierIdentifier}`,
+    );
+
+    await provisionPlatformDeploymentVerifierRole(owner, {
+      roleName: verifierRole,
+      password: verifierPassword,
+    });
+
+    const url = new URL(getConfig().database.url);
+    url.username = verifierRole;
+    url.password = verifierPassword;
+    verifier = new Client({ connectionString: url.toString() });
+    await verifier.connect();
+  });
+
+  afterAll(async () => {
+    if (verifier) await verifier.end().catch(() => undefined);
+    if (owner) {
+      await owner
+        .query(`DROP SCHEMA IF EXISTS ${owner.escapeIdentifier(staleSchema)} CASCADE`)
+        .catch(() => undefined);
+      await owner
+        .query(`DROP OWNED BY ${owner.escapeIdentifier(verifierRole)}`)
+        .catch(() => undefined);
+      await owner
+        .query(`DROP ROLE IF EXISTS ${owner.escapeIdentifier(verifierRole)}`)
+        .catch(() => undefined);
+      await owner.end();
+    }
+  });
+
+  it("revokes stale public and non-public grants and allows only the three deployment relations", async () => {
+    const { rows: [effective] } = await verifier.query<{
+      installations_select: boolean;
+      registrations_select: boolean;
+      windows_select: boolean;
+      stale_public_select: boolean;
+      installations_write: boolean;
+    }>(
+      `SELECT
+         has_table_privilege(current_user, 'public.platform_installations', 'SELECT') AS installations_select,
+         has_table_privilege(current_user, 'public.platform_application_registrations', 'SELECT') AS registrations_select,
+         has_table_privilege(current_user, 'public.platform_deployment_rollout_windows', 'SELECT') AS windows_select,
+         (
+           SELECT bool_or(
+             CASE
+               WHEN to_regclass('public.' || allowed.table_name) IS NULL THEN false
+               ELSE has_table_privilege(current_user, 'public.' || allowed.table_name, 'SELECT')
+             END
+           )
+           FROM unnest($1::text[]) AS allowed(table_name)
+         ) AS stale_public_select,
+         (
+           has_table_privilege(current_user, 'public.platform_installations', 'INSERT')
+           OR has_table_privilege(current_user, 'public.platform_installations', 'UPDATE')
+           OR has_table_privilege(current_user, 'public.platform_installations', 'DELETE')
+         ) AS installations_write`,
+        [
+          [
+            "platform_application_registry_changes",
+            "platform_memberships",
+            "platform_applications",
+            "platform_installation_changes",
+            "platform_crm_customers",
+          ],
+        ],
+      );
+
+    expect(effective).toMatchObject({
+      installations_select: true,
+      registrations_select: true,
+      windows_select: true,
+      stale_public_select: false,
+      installations_write: false,
+    });
+
+    await expect(
+      verifier.query("SELECT id FROM public.platform_crm_customers LIMIT 0"),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      verifier.query(
+        "UPDATE public.platform_installations SET environment = environment WHERE false",
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      verifier.query(`SELECT id FROM ${staleSchema}.${staleTable} LIMIT 0`),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      verifier.query(`SELECT nextval('${staleSchema}.${staleSequence}')`),
+    ).rejects.toMatchObject({ code: "42501" });
+
+    const attributes = await assertSafePlatformDeploymentVerifierRole(verifier);
+    expect(attributes.currentUser).toBe(verifierRole);
   });
 });

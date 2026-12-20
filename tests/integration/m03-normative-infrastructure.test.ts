@@ -25,7 +25,7 @@ import {settleExperimentalDomains} from "../../packages/database/src/schema-oper
 import {moduleNamespaceName,reserveExperimentalModuleNamespace,verifyExperimentalModuleNamespace} from "../../packages/database/src/schema-operator-experimental-module-namespace";
 import {continueExperimentalOperation,inspectExperimentalOperations} from "../../packages/database/src/schema-operator-experimental-continuation";
 import {m03PhysicalCommand as physical} from "../fixtures/m03-recovery-fixture";
-import {createDefaultStudioDocument} from "../../packages/studio-core/src";
+import {createDefaultStudioDocument} from "@vibress/studio-core";
 import {getFallbackChain} from "../../packages/i18n/src";
 const url=process.env.DATABASE_URL??"postgresql://vibress:vibress@127.0.0.1:5433/vibress";
 const suffix=randomBytes(5).toString("hex");

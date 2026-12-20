@@ -126,7 +126,7 @@ describe("PostEditor network-acknowledgement integrity", () => {
       return Promise.resolve({});
     });
     await act(async () => {
-      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={false} onNavigate={vi.fn()} />);
+      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={false} enableCollaboration={false} onNavigate={vi.fn()} />);
       await Promise.resolve();
     });
   });
@@ -545,7 +545,7 @@ describe("PostEditor network-acknowledgement integrity", () => {
       await Promise.resolve();
     });
     await act(async () => {
-      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={false} onNavigate={vi.fn()} />);
+      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={false} enableCollaboration={false} onNavigate={vi.fn()} />);
       await Promise.resolve();
     });
     await click("feature-alt-b");
@@ -575,7 +575,7 @@ describe("PostEditor network-acknowledgement integrity", () => {
       return Promise.resolve({});
     });
     await act(async () => {
-      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={false} onNavigate={vi.fn()} />);
+      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={false} enableCollaboration={false} onNavigate={vi.fn()} />);
       await Promise.resolve();
     });
     expect(element.textContent).toContain("Published");
@@ -608,7 +608,7 @@ describe("PostEditor network-acknowledgement integrity", () => {
       return Promise.resolve({});
     });
     await act(async () => {
-      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={true} onNavigate={vi.fn()} />);
+      root.render(<PostEditor postId="post-1" currentUserId="author" canPublish={true} enableCollaboration={false} onNavigate={vi.fn()} />);
       await Promise.resolve();
     });
     expect(element.textContent).toContain("Publish");

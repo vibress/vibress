@@ -93,6 +93,19 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
     setSelectedType(allowedTypes?.[0] || "all");
   }, [allowedTypes]);
 
+  useEffect(() => {
+    if (!onClose) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [onClose]);
+
   const filterType =
     selectedType === "all"
       ? undefined

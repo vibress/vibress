@@ -307,7 +307,7 @@ test.describe("Post Feature Image & Body Collaboration Isolation Suite", () => {
       await loginUser(page);
       await page.goto(`http://localhost:7777/admin/posts/${TARGET_POST_ID}`);
       await waiting;
-      const editor = page.locator(".vibress-studio-content");
+      const editor = page.locator('div.vibress-studio-editor [aria-label="Editor content"]');
       await expect(editor).toBeVisible();
       // Exceed the old 2.5 s optimistic-ready timer without ever
       // acknowledging room state. Browser input must still be disabled.

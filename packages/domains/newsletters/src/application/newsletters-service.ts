@@ -183,12 +183,10 @@ export class NewslettersService {
 
   // ---------------- Preferences ----------------
 
-  async setSubscription(
-    memberId: string,
+  private async assertNewsletterInPublication(
     newsletterId: string,
-    subscribed: boolean,
     publicationId: string,
-  ): Promise<NewsletterPreference> {
+  ): Promise<Newsletter> {
     const newsletter = await this.deps.newsletterRepo.findById(
       newsletterId,
       publicationId,
@@ -199,10 +197,21 @@ export class NewslettersService {
         "Newsletter not found",
       );
     }
+    return newsletter;
+  }
+
+  async setSubscription(
+    memberId: string,
+    newsletterId: string,
+    subscribed: boolean,
+    publicationId: string,
+  ): Promise<NewsletterPreference> {
+    await this.assertNewsletterInPublication(newsletterId, publicationId);
     const pref = await this.deps.preferenceRepo.setSubscription(
       memberId,
       newsletterId,
       subscribed,
+      publicationId,
     );
     domainEvents.emit(
       subscribed
@@ -228,13 +237,20 @@ export class NewslettersService {
   async resolveAudience(
     memberId: string,
     newsletterId: string,
+    publicationId: string,
   ): Promise<NewsletterPreference> {
-    const pref = await this.deps.preferenceRepo.get(memberId, newsletterId);
+    await this.assertNewsletterInPublication(newsletterId, publicationId);
+    const pref = await this.deps.preferenceRepo.get(
+      memberId,
+      newsletterId,
+      publicationId,
+    );
     if (pref) return pref;
     return this.deps.preferenceRepo.setSubscription(
       memberId,
       newsletterId,
       true,
+      publicationId,
     );
   }
 
@@ -247,6 +263,7 @@ export class NewslettersService {
     definition: AudienceDefinition,
     publicationId: string,
   ): Promise<AudienceMember[]> {
+    await this.assertNewsletterInPublication(newsletterId, publicationId);
     const all = await this.deps.audienceRepo.listAudienceMembers(
       definition.filter,
       definition.productId,
@@ -263,7 +280,11 @@ export class NewslettersService {
         publicationId,
       );
       if (suppressed) continue;
-      const pref = await this.deps.preferenceRepo.get(member.id, newsletterId);
+      const pref = await this.deps.preferenceRepo.get(
+        member.id,
+        newsletterId,
+        publicationId,
+      );
       if (!pref || !pref.subscribed) continue;
       members.push(member);
     }
@@ -482,16 +503,19 @@ export class NewslettersService {
     if (!send)
       throw new NewsletterDomainError("SEND_NOT_FOUND", "Send not found");
     const newsletterId = send.newsletterId;
+    const publicationId = send.publicationId;
 
     const pref = await this.deps.preferenceRepo.get(
       claims.memberId,
       newsletterId,
+      publicationId,
     );
     if (!pref || pref.subscribed) {
       await this.deps.preferenceRepo.setSubscription(
         claims.memberId,
         newsletterId,
         false,
+        publicationId,
       );
       domainEvents.emit("member.newsletter_unsubscribed", {
         memberId: claims.memberId,

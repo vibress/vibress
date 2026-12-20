@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsc",
+    "build": "node ../../scripts/build-production-bundles.mjs --only worker",
     "start": "tsx src/main.ts",
     "start:prod": "node dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
@@ -38,7 +38,7 @@
     "@vibress/security": "workspace:*",
     "@vibress/tags": "workspace:*",
     "@vibress/settings": "workspace:*",
-    "@vibress/studio-renderer": "workspace:*",
+    "@vibress/studio-renderer": "0.1.0",
     "@vibress/plugins": "workspace:*",
     "@vibress/platform-kernel": "workspace:*",
     "@vibress/api-contracts": "workspace:*",

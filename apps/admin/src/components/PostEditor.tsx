@@ -12,12 +12,10 @@ import {
   generateAiCompletion,
   getActivePublicationId,
 } from "../lib/api";
-import {
-  VibressStudio,
-  WebSocketCollaborationProvider,
-  YDoc,
-  type CollaborationConfig,
-} from "@vibress/studio-react";
+import { Doc as YDoc } from "yjs";
+import { CollaborativeVibressStudio as VibressStudio } from "./editor/CollaborativeVibressStudio";
+import { WebSocketCollaborationProvider } from "../lib/collaboration/websocket-collaboration-provider";
+import type { CollaborationConfig } from "../lib/collaboration/types";
 import {
   StudioDocument,
   assertStudioDocumentEditable,

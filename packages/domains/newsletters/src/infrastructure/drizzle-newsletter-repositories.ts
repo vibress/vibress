@@ -15,6 +15,7 @@ import {
   CreateNewsletterData,
   UpdateNewsletterData,
   NewsletterPreference,
+  NewsletterPreferenceError,
   NewsletterPreferenceRepository,
 } from "../domain/newsletter";
 import {
@@ -157,16 +158,41 @@ export class DrizzleNewsletterPreferenceRepository implements NewsletterPreferen
     memberId: string,
     newsletterId: string,
     subscribed: boolean,
+    publicationId: string,
   ): Promise<NewsletterPreference> {
     const db = getDb();
     const now = new Date();
+
+    // Defense in depth: the newsletter must belong to the authoritative
+    // publication before any preference row can be read or written.
+    const newsletter = await db
+      .select({ id: newsletters.id })
+      .from(newsletters)
+      .where(
+        and(
+          eq(newsletters.id, newsletterId),
+          eq(newsletters.publicationId, publicationId),
+        ),
+      )
+      .limit(1);
+    if (!newsletter[0]) {
+      throw new NewsletterPreferenceError(
+        "Newsletter not found in publication",
+      );
+    }
+
     const existing = await db
-      .select()
+      .select({ preference: newsletterPreferences })
       .from(newsletterPreferences)
+      .innerJoin(
+        newsletters,
+        eq(newsletterPreferences.newsletterId, newsletters.id),
+      )
       .where(
         and(
           eq(newsletterPreferences.memberId, memberId),
           eq(newsletterPreferences.newsletterId, newsletterId),
+          eq(newsletters.publicationId, publicationId),
         ),
       )
       .limit(1);
@@ -177,12 +203,12 @@ export class DrizzleNewsletterPreferenceRepository implements NewsletterPreferen
         .set({
           subscribed,
           subscribedAt: subscribed
-            ? existing[0].subscribedAt || now
-            : existing[0].subscribedAt,
+            ? existing[0].preference.subscribedAt || now
+            : existing[0].preference.subscribedAt,
           unsubscribedAt: subscribed ? null : now,
           updatedAt: now,
         })
-        .where(eq(newsletterPreferences.id, existing[0].id))
+        .where(eq(newsletterPreferences.id, existing[0].preference.id))
         .returning();
       if (!row) throw new Error("Failed to update preference");
       return this.mapToDomain(row);
@@ -208,21 +234,27 @@ export class DrizzleNewsletterPreferenceRepository implements NewsletterPreferen
   async get(
     memberId: string,
     newsletterId: string,
+    publicationId: string,
   ): Promise<NewsletterPreference | null> {
     const db = getDb();
     const rows = await db
-      .select()
+      .select({ preference: newsletterPreferences })
       .from(newsletterPreferences)
+      .innerJoin(
+        newsletters,
+        eq(newsletterPreferences.newsletterId, newsletters.id),
+      )
       .where(
         and(
           eq(newsletterPreferences.memberId, memberId),
           eq(newsletterPreferences.newsletterId, newsletterId),
+          eq(newsletters.publicationId, publicationId),
         ),
       )
       .limit(1);
     const row = rows[0];
     if (!row) return null;
-    return this.mapToDomain(row);
+    return this.mapToDomain(row.preference);
   }
 
   async listForMember(
