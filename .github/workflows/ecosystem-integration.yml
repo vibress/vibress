@@ -286,17 +286,94 @@ jobs:
           name: ecosystem-candidate-evidence
           path: /tmp/eco-artifact
 
-      - name: Read pinned starter-theme SHA from manifest and checkout vibress/themes
+      - name: Read pinned companion SHAs from manifest and checkout themes, cli, installer
         run: |
           set -euo pipefail
+          checkout_pinned() {
+            local repo="$1" sha="$2" dir="$3"
+            test -n "$sha"
+            rm -rf "$dir"
+            git init "$dir" >/dev/null
+            git -C "$dir" remote add origin "https://github.com/${repo}.git"
+            git -C "$dir" fetch --depth 1 origin "$sha"
+            git -C "$dir" checkout --detach "$sha"
+            test "$(git -C "$dir" rev-parse HEAD)" = "$sha"
+          }
           THEMES_SHA="$(node -e 'const m=require("./docs/deployment/ecosystem-release-manifest.json"); console.log(m.repositories.find(r=>r.repository==="vibress/themes").sha);')"
-          test -n "$THEMES_SHA"
-          rm -rf .eco-themes
-          git init .eco-themes >/dev/null
-          git -C .eco-themes remote add origin https://github.com/vibress/themes.git
-          git -C .eco-themes fetch --depth 1 origin "$THEMES_SHA"
-          git -C .eco-themes checkout --detach "$THEMES_SHA"
-          test "$(git -C .eco-themes rev-parse HEAD)" = "$THEMES_SHA"
+          CLI_SHA="$(node -e 'const m=require("./docs/deployment/ecosystem-release-manifest.json"); console.log(m.repositories.find(r=>r.repository==="vibress/cli").sha);')"
+          INSTALLER_SHA="$(node -e 'const m=require("./docs/deployment/ecosystem-release-manifest.json"); console.log(m.repositories.find(r=>r.repository==="vibress/installer").sha);')"
+          checkout_pinned "vibress/themes" "$THEMES_SHA" ".eco-themes"
+          checkout_pinned "vibress/cli" "$CLI_SHA" ".eco-cli"
+          checkout_pinned "vibress/installer" "$INSTALLER_SHA" ".eco-installer"
+
+      - name: Team B — Isolated non-production distribution qualification & installer trust boundary check
+        run: |
+          set -euo pipefail
+          trap 'rm -rf /tmp/eco-qual-bundle /tmp/eco-qual-stage /tmp/eco-qual-prod-reject /tmp/eco-qual-install' EXIT
+          # 1. Core installer regression tests & prerequisite dry-run
+          bash scripts/test-install.sh
+          bash scripts/install.sh --dir /tmp/eco-qual-install --site-url http://localhost:8899 --dry-run --prerequisites-only --non-interactive
+          test ! -e /tmp/eco-qual-install
+          # 2. Real vibress/installer preflight (non-mutating)
+          bash .eco-installer/bin/vibress-preflight --dir /tmp/eco-qual-install --lang en --prepare-release >/tmp/eco-preflight.out 2>&1 || true
+          test -s /tmp/eco-preflight.out
+          echo "INSTALLER_PREFLIGHT_EXECUTED=true"
+          # 3. Assemble 7-file unpublished qualification bundle matching prepare_bootstrap.py FILES allowlist
+          mkdir -p /tmp/eco-qual-bundle/scripts /tmp/eco-qual-bundle/infrastructure
+          cp compose.dist.yml /tmp/eco-qual-bundle/
+          cp infrastructure/env.prod.example /tmp/eco-qual-bundle/infrastructure/
+          cp scripts/install.sh scripts/backup.sh scripts/restore.sh scripts/backup-database.sh scripts/restore-database.sh /tmp/eco-qual-bundle/scripts/
+          tar -C /tmp/eco-qual-bundle -czf /tmp/eco-qual-bundle.tar.gz .
+          mkdir -p -m 700 /tmp/eco-qual-stage /tmp/eco-qual-prod-reject
+          # 4. Disposable Ed25519 qualification sign + verify + negative tamper/wrong-key checks
+          #    AND prove production prepare_bootstrap.py rejects the qualification-signed bundle.
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import fs from "node:fs";
+            import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
+            const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+            const bundle = fs.readFileSync("/tmp/eco-qual-bundle.tar.gz");
+            const compose = fs.readFileSync("/tmp/eco-qual-bundle/compose.dist.yml");
+            const descriptor = Buffer.from(JSON.stringify({
+              schemaVersion: 1,
+              qualificationOnly: true,
+              repository: "vibress/vibress",
+              version: "0.2.0",
+              tag: "v0.2.0",
+              revision: process.env.GITHUB_SHA,
+              distBundleSha256: "sha256:" + sha256(bundle),
+              composeDistSha256: "sha256:" + sha256(compose),
+            }));
+            const qualKeys = generateKeyPairSync("ed25519");
+            const wrongKeys = generateKeyPairSync("ed25519");
+            const sig = sign(null, descriptor, qualKeys.privateKey);
+            assert.equal(verify(null, descriptor, qualKeys.publicKey, sig), true);
+            // Negative: wrong signer rejected
+            assert.equal(verify(null, descriptor, wrongKeys.publicKey, sig), false);
+            // Negative: tampered signature rejected
+            const badSig = Buffer.from(sig); badSig[0] ^= 0xff;
+            assert.equal(verify(null, descriptor, qualKeys.publicKey, badSig), false);
+            // Negative: modified descriptor rejected
+            const badDesc = Buffer.from(descriptor); badDesc[0] ^= 0x01;
+            assert.equal(verify(null, badDesc, qualKeys.publicKey, sig), false);
+            fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json", descriptor, { mode: 0o600 });
+            fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-dist-v0.2.0.tar.gz", bundle, { mode: 0o600 });
+            fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json.sig", sig, { mode: 0o600 });
+            fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json.pem", qualKeys.publicKey.export({ format: "pem", type: "spki" }), { mode: 0o600 });
+            console.log(JSON.stringify({ qualBundleSha256: sha256(bundle), qualComposeSha256: sha256(compose), qualNegativesPassed: true }));
+          '
+          # Negative isolation check: production prepare_bootstrap.py MUST reject the qualification-signed release
+          if python3 -I -B .eco-installer/scripts/prepare_bootstrap.py \
+            --staging-dir /tmp/eco-qual-prod-reject \
+            --version 0.2.0 \
+            --revision "$(git rev-parse HEAD)" \
+            --descriptor-sha256 "$(sha256sum /tmp/eco-qual-prod-reject/vibress-release-descriptor.json | awk '{print $1}')" \
+            --output-dir /tmp/eco-qual-stage >/dev/null 2>&1; then
+            echo "::error::Production prepare_bootstrap.py accepted a non-production qualification bundle!"
+            exit 1
+          fi
+          echo "PROD_TRUST_REJECTED_QUALIFICATION_BUNDLE=true"
+          rm -f /tmp/eco-qual-bundle.tar.gz /tmp/eco-preflight.out
 
       - name: Prepare disposable Ed25519-signed trusted plugin bundle (Team A)
         id: plugin_bundle
@@ -734,6 +811,85 @@ jobs:
           test "$SRC_CONTENT" = "$DST_CONTENT"
           echo "$DST_CONTENT" | grep -F "|Integrated Runtime Hello|integrated-runtime-hello|published|vibress-starter-theme|" >/dev/null
 
+          # Team B — Exercise real compiled vibress/cli against the live installed stack
+          (cd .eco-cli && npm ci --no-audit --no-fund >/dev/null && npm --prefix packages/cli run build >/dev/null)
+          rm -rf /tmp/eco-cli-install && mkdir -p /tmp/eco-cli-install
+          cp compose.setup-e2e.yml /tmp/eco-cli-install/compose.prod.yml
+          cat <<'EOF' > /tmp/eco-cli-install/.env
+          NODE_ENV=production
+          SITE_URL=http://localhost:8899
+          ADMIN_ORIGIN=http://localhost:8899
+          PORTAL_ORIGIN=http://localhost:8899
+          DATABASE_URL=postgresql://vibress:vibress@postgres:5432/vibress
+          REDIS_URL=redis://redis:6379
+          POSTGRES_PASSWORD=vibress
+          VIBRESS_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          NEWSLETTER_UNSUBSCRIBE_SECRET=setup-e2e-unsub-secret
+          EOF
+          CLI_BIN="node .eco-cli/packages/cli/dist/cli.js"
+          CLI_VER="$($CLI_BIN version --json)"
+          echo "CLI_VERSION=$CLI_VER"
+          echo "$CLI_VER" | grep -F '"0.2.0"' >/dev/null
+          $CLI_BIN doctor --dir /tmp/eco-cli-install --json > /tmp/cli-doctor.json || true
+          cat /tmp/cli-doctor.json
+          $CLI_BIN config validate --dir /tmp/eco-cli-install
+          $CLI_BIN status --dir /tmp/eco-cli-install
+          $CLI_BIN logs --dir /tmp/eco-cli-install --service api --tail 10
+          $CLI_BIN restart --dir /tmp/eco-cli-install
+          CLI_RESTART_OK=0
+          for i in $(seq 1 30); do
+            if curl -sf -o /dev/null "$BASE/nginx-health"; then
+              CLI_RESTART_OK=1
+              break
+            fi
+            sleep 2
+          done
+          test "$CLI_RESTART_OK" = "1"
+          echo "CLI_OPERATIONAL_LIFECYCLE_VERIFIED=true"
+
+          # Team D — Product-level scripts/backup.sh & scripts/restore.sh (HMAC-SHA256 signed + --with-content + tamper rejection)
+          docker volume rm -f vibress_eco_media_src vibress_eco_media_dst >/dev/null 2>&1 || true
+          docker volume create vibress_eco_media_src >/dev/null
+          docker volume create vibress_eco_media_dst >/dev/null
+          docker run --rm -v vibress_eco_media_src:/vol alpine:latest sh -c 'mkdir -p /vol/uploads && printf "vibress-media-integrity-payload-2026\n" > /vol/uploads/hello.txt'
+          MEDIA_SRC_SHA256="$(docker run --rm -v vibress_eco_media_src:/vol:ro alpine:latest sha256sum /vol/uploads/hello.txt | awk '{print $1}')"
+          echo "MEDIA_SRC_SHA256=$MEDIA_SRC_SHA256"
+          rm -rf /tmp/eco-backups && mkdir -p /tmp/eco-backups
+          DISPOSABLE_BACKUP_KEY="eco-disposable-hmac-key-0123456789abcdef0123456789abcdef"
+          BACKUP_SIGNING_KEY="$DISPOSABLE_BACKUP_KEY" \
+            bash scripts/backup.sh /tmp/eco-backups --with-content --compose-file compose.setup-e2e.yml --content-volume vibress_eco_media_src
+          DB_ARCHIVE="$(ls /tmp/eco-backups/vibress_backup_*.sql.gz)"
+          CONTENT_ARCHIVE="$(ls /tmp/eco-backups/vibress_content_*.tar.gz)"
+          BACKUP_MANIFEST="$(ls /tmp/eco-backups/vibress_backup_manifest_*.json)"
+          test -f "${BACKUP_MANIFEST}.sig"
+          # Negative tamper checks (must fail closed)
+          if bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>&1; then
+            echo "::error::restore.sh accepted signed backup without BACKUP_SIGNING_KEY!"
+            exit 1
+          fi
+          if BACKUP_SIGNING_KEY="wrong-key" bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>&1; then
+            echo "::error::restore.sh accepted signed backup with wrong BACKUP_SIGNING_KEY!"
+            exit 1
+          fi
+          cp "${BACKUP_MANIFEST}.sig" /tmp/eco-orig.sig
+          printf 'deadbeef\n' > "${BACKUP_MANIFEST}.sig"
+          if BACKUP_SIGNING_KEY="$DISPOSABLE_BACKUP_KEY" bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>&1; then
+            echo "::error::restore.sh accepted tampered manifest signature!"
+            exit 1
+          fi
+          mv /tmp/eco-orig.sig "${BACKUP_MANIFEST}.sig"
+          echo "BACKUP_TAMPER_REJECTIONS_VERIFIED=true"
+          # Real signed product restore into separate DB + separate content volume
+          BACKUP_SIGNING_KEY="$DISPOSABLE_BACKUP_KEY" \
+            bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --with-content "$CONTENT_ARCHIVE" --content-volume vibress_eco_media_dst --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm
+          MEDIA_DST_SHA256="$(docker run --rm -v vibress_eco_media_dst:/vol:ro alpine:latest sha256sum /vol/uploads/hello.txt | awk '{print $1}')"
+          echo "MEDIA_DST_SHA256=$MEDIA_DST_SHA256"
+          test "$MEDIA_SRC_SHA256" = "$MEDIA_DST_SHA256"
+          PROD_DST_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress_restore_product -Atqc "$QUERY")"
+          echo "PRODUCT_RESTORED_COUNTS=$PROD_DST_COUNTS"
+          test "$SRC_COUNTS" = "$PROD_DST_COUNTS"
+          echo "PRODUCT_BACKUP_RESTORE_VERIFIED=true"
+
           # Complete plugin deactivate + verify fail-closed removal guard (409 PLUGIN_HAS_PUBLICATIONS)
           curl -sfS -X POST "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/deactivate" \
             -H "Cookie: $COOKIE_HDR" \
@@ -805,4 +961,5 @@ jobs:
         if: always()
         run: |
           docker compose -f compose.setup-e2e.yml -f /tmp/compose.eco-plugin.yml down -v --remove-orphans || docker compose -f compose.setup-e2e.yml down -v --remove-orphans || true
-          rm -rf .eco-themes /tmp/eco-artifact /tmp/eco-trusted-plugins /tmp/compose.eco-plugin.yml /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt /tmp/search-rebuild.json
+          docker volume rm -f vibress_eco_media_src vibress_eco_media_dst >/dev/null 2>&1 || true
+          rm -rf .eco-themes .eco-cli .eco-installer /tmp/eco-artifact /tmp/eco-trusted-plugins /tmp/compose.eco-plugin.yml /tmp/eco-cli-install /tmp/eco-backups /tmp/cli-doctor.json /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt /tmp/search-rebuild.json /tmp/eco-orig.sig
