@@ -922,6 +922,9 @@ jobs:
             -e SMTP_HOST=127.0.0.1 \
             -e SMTP_PORT=1025 \
             -e SMTP_FROM="Vibress <no-reply@vibress.local>" \
+            -e VIBRESS_SETUP_TOKEN=setup-e2e-token-0123456789abcdef0123456789abcdef \
+            -e STORAGE_LOCAL_ROOT=/repo/content/media \
+            -e THEME_STORAGE_ROOT=/repo/content/themes \
             -e VIBRESS_TRUSTED_PLUGIN_ADMISSION_POLICY=strict \
             -e VIBRESS_TRUSTED_PLUGIN_LOCKFILE=/opt/vibress-trusted-plugins/trusted-plugins.json \
             -e VIBRESS_TRUSTED_PLUGIN_EXPECTED_LOCKFILE_SHA256="$LOCK_SHA" \
@@ -939,7 +942,11 @@ jobs:
             fi
             sleep 2
           done
-          test "$RESTORED_READY" = "1"
+          if [ "$RESTORED_READY" != "1" ]; then
+            echo "::error::Restored API did not become ready on $RBASE/health/ready"
+            docker logs vibress-restored-api-verify --tail=40 || true
+            exit 1
+          fi
           echo "RESTORED_API_READY=true"
           # Verify restored identity auth (wrong password -> 401, valid -> 200)
           BAD_LOGIN_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$RBASE/api/admin/v1/auth/login" -H "Origin: $RORIGIN" -H "Content-Type: application/json" -d '{"email":"eco-admin@vibress.local","password":"wrong-password"}')"
