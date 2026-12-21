@@ -262,7 +262,7 @@ jobs:
 
           STATUS_BEFORE="$(curl -sf "$BASE/api/setup/v1/status")"
           echo "STATUS_BEFORE=$STATUS_BEFORE"
-          PREFLIGHT="$(curl -sf "$BASE/api/setup/v1/preflight")"
+          PREFLIGHT="$(curl -sfS -H "Origin: $ORIGIN" -H "x-vibress-setup-token: $SETUP_TOKEN" "$BASE/api/setup/v1/preflight")"
           echo "PREFLIGHT=$PREFLIGHT"
           echo "$STATUS_BEFORE" | grep -F '"installed":false' >/dev/null
           echo "$PREFLIGHT" | grep -F '"ready":true' >/dev/null
@@ -322,40 +322,38 @@ jobs:
           test "$BAD_ORIGIN_CODE" = "403"
 
           # Scenario B — Create, read, publish, and SSR-render a Studio document
-          POST_RESP="$(curl -sfS -X POST "$BASE/api/admin/v1/posts" \
-            -H "Cookie: $COOKIE_HDR" \
-            -H "Origin: $ORIGIN" \
-            -H "Content-Type: application/json" \
-            -d '{
-              "title": "Integrated Runtime Hello",
-              "slug": "integrated-runtime-hello",
-              "excerpt": "Real runtime qualification post",
-              "contentJson": {
-                "root": {
-                  "type": "root",
+          OWNER_ID="$(python3 -c 'import json; d=json.load(open("/tmp/setup-body.json")); print((d.get("user") or {}).get("id",""))')"
+          echo "OWNER_ID=$OWNER_ID"
+          test -n "$OWNER_ID"
+          POST_PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({
+            "title": "Integrated Runtime Hello",
+            "slug": "integrated-runtime-hello",
+            "excerpt": "Real runtime qualification post",
+            "primaryAuthorId": sys.argv[1],
+            "visibility": "public",
+            "content": {
+              "root": {
+                "type": "root",
+                "format": "",
+                "indent": 0,
+                "version": 1,
+                "direction": "ltr",
+                "children": [{
+                  "type": "paragraph",
                   "format": "",
                   "indent": 0,
                   "version": 1,
                   "direction": "ltr",
-                  "children": [
-                    {
-                      "type": "paragraph",
-                      "format": "",
-                      "indent": 0,
-                      "version": 1,
-                      "direction": "ltr",
-                      "children": [
-                        {
-                          "type": "text",
-                          "text": "Hello from integrated Vibress runtime qualification.",
-                          "version": 1
-                        }
-                      ]
-                    }
-                  ]
-                }
+                  "children": [{"type": "text", "text": "Hello from integrated Vibress runtime qualification.", "version": 1}]
+                }]
               }
-            }')"
+            }
+          }))' "$OWNER_ID")"
+          POST_RESP="$(curl -sfS -X POST "$BASE/api/admin/v1/posts" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d "$POST_PAYLOAD")"
           POST_ID="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("post",d).get("id",""))' "$POST_RESP")"
           echo "CREATED_POST_ID=$POST_ID"
           test -n "$POST_ID"
