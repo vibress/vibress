@@ -898,6 +898,67 @@ jobs:
           test "$SRC_COUNTS" = "$PROD_DST_COUNTS"
           echo "PRODUCT_BACKUP_RESTORE_VERIFIED=true"
 
+          # Section 3 — Boot a separate isolated API container directly on the RESTORED DB & restored media volume
+          API_C="$(docker compose -f compose.setup-e2e.yml -f /tmp/compose.eco-plugin.yml ps -q api)"
+          API_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$API_C")"
+          API_NET="$(docker inspect --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$API_C")"
+          LOCK_SHA="$(sha256sum /tmp/eco-trusted-plugins/trusted-plugins.json | awk '{print $1}')"
+          KEY_FP="$(node --input-type=module -e 'import fs from "node:fs"; import { createHash, createPublicKey } from "node:crypto"; const pub = createPublicKey(fs.readFileSync("/tmp/eco-trusted-plugins/operator-public.pem")); console.log(createHash("sha256").update(pub.export({ format: "der", type: "spki" })).digest("hex"));')"
+          docker rm -f vibress-restored-api-verify >/dev/null 2>&1 || true
+          docker run -d --name vibress-restored-api-verify \
+            --network "$API_NET" \
+            -p 127.0.0.1:8900:7780 \
+            -v /tmp/eco-trusted-plugins:/opt/vibress-trusted-plugins:ro \
+            -v vibress_eco_media_dst:/repo/content:ro \
+            -e NODE_ENV=production \
+            -e DATABASE_URL=postgresql://vibress:vibress@postgres:5432/vibress_restore_product \
+            -e REDIS_URL=redis://redis:6379/1 \
+            -e SITE_URL=http://localhost:8900 \
+            -e ADMIN_ORIGIN=http://localhost:8900 \
+            -e PORTAL_ORIGIN=http://localhost:8900 \
+            -e CORS_ORIGINS=http://localhost:8900 \
+            -e VIBRESS_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
+            -e NEWSLETTER_UNSUBSCRIBE_SECRET=setup-e2e-unsub-secret \
+            -e SMTP_HOST=127.0.0.1 \
+            -e SMTP_PORT=1025 \
+            -e SMTP_FROM="Vibress <no-reply@vibress.local>" \
+            -e VIBRESS_TRUSTED_PLUGIN_ADMISSION_POLICY=strict \
+            -e VIBRESS_TRUSTED_PLUGIN_LOCKFILE=/opt/vibress-trusted-plugins/trusted-plugins.json \
+            -e VIBRESS_TRUSTED_PLUGIN_EXPECTED_LOCKFILE_SHA256="$LOCK_SHA" \
+            -e VIBRESS_TRUSTED_PLUGIN_PUBLIC_KEY_FILE=/opt/vibress-trusted-plugins/operator-public.pem \
+            -e VIBRESS_TRUSTED_PLUGIN_SIGNATURE_FILE=/opt/vibress-trusted-plugins/operator.sig \
+            -e VIBRESS_TRUSTED_PLUGIN_EXPECTED_PUBLIC_KEY_SHA256="$KEY_FP" \
+            "$API_IMAGE" >/dev/null
+          RBASE="http://127.0.0.1:8900"
+          RORIGIN="http://localhost:8900"
+          RESTORED_READY=0
+          for i in $(seq 1 30); do
+            if curl -sf -o /dev/null "$RBASE/health/ready"; then
+              RESTORED_READY=1
+              break
+            fi
+            sleep 2
+          done
+          test "$RESTORED_READY" = "1"
+          echo "RESTORED_API_READY=true"
+          # Verify restored identity auth (wrong password -> 401, valid -> 200)
+          BAD_LOGIN_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$RBASE/api/admin/v1/auth/login" -H "Origin: $RORIGIN" -H "Content-Type: application/json" -d '{"email":"eco-admin@vibress.local","password":"wrong-password"}')"
+          test "$BAD_LOGIN_CODE" = "401"
+          curl -sfS -D /tmp/restored-headers.txt -o /tmp/restored-login.json -X POST "$RBASE/api/admin/v1/auth/login" -H "Origin: $RORIGIN" -H "Content-Type: application/json" -d '{"email":"eco-admin@vibress.local","password":"Eco-Qualify-Strong-Password-2026!"}' >/dev/null
+          RCOOKIE="$(python3 -c 'import re; h=open("/tmp/restored-headers.txt").read(); m=re.search(r"(?im)^set-cookie:\s*([^;\r\n]+)", h); assert m; print(m.group(1))')"
+          # Verify restored authz, content, theme, search index, signed plugin (EN/AR), and media file SHA-256
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$RBASE/api/admin/v1/posts")" = "401"
+          curl -sfS -H "Cookie: $RCOOKIE" "$RBASE/api/admin/v1/posts" | grep -F "Integrated Runtime Hello" >/dev/null
+          curl -sfS -H "Cookie: $RCOOKIE" "$RBASE/api/admin/v1/themes/active" | grep -F '"themeId":"vibress-starter-theme"' >/dev/null
+          curl -sfS -H "Cookie: $RCOOKIE" "$RBASE/api/admin/v1/search/index-count" | grep -F '"count":1' >/dev/null
+          curl -sfS "$RBASE/api/content/v1/extensions/hello-public/v1/summary" | grep -F '"headline":"Hello, world"' >/dev/null
+          curl -sfS "$RBASE/api/content/v1/extensions/hello-public/views/overview/page?locale=ar" | grep -F '"headline":"مرحباً بالعالم"' >/dev/null
+          RESTORED_IN_CONTAINER_MEDIA_SHA="$(docker exec vibress-restored-api-verify sha256sum /repo/content/uploads/hello.txt | awk '{print $1}')"
+          test "$RESTORED_IN_CONTAINER_MEDIA_SHA" = "$MEDIA_SRC_SHA256"
+          docker rm -f vibress-restored-api-verify >/dev/null
+          rm -f /tmp/restored-headers.txt /tmp/restored-login.json
+          echo "RESTORED_PRODUCT_RUNTIME_VERIFIED=true"
+
           # Complete plugin deactivate + verify fail-closed removal guard (409 PLUGIN_HAS_PUBLICATIONS)
           curl -sfS -X POST "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/deactivate" \
             -H "Cookie: $COOKIE_HDR" \
@@ -968,6 +1029,7 @@ jobs:
       - name: Tear down disposable runtime stack
         if: always()
         run: |
+          docker rm -f vibress-restored-api-verify >/dev/null 2>&1 || true
           docker compose -f compose.setup-e2e.yml -f /tmp/compose.eco-plugin.yml down -v --remove-orphans || docker compose -f compose.setup-e2e.yml down -v --remove-orphans || true
           docker volume rm -f vibress_eco_media_src vibress_eco_media_dst >/dev/null 2>&1 || true
-          rm -rf .eco-themes .eco-cli .eco-installer /tmp/eco-artifact /tmp/eco-trusted-plugins /tmp/compose.eco-plugin.yml /tmp/eco-cli-install /tmp/eco-backups /tmp/cli-doctor.json /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt /tmp/search-rebuild.json /tmp/eco-orig.sig
+          rm -rf .eco-themes .eco-cli .eco-installer /tmp/eco-artifact /tmp/eco-trusted-plugins /tmp/compose.eco-plugin.yml /tmp/eco-cli-install /tmp/eco-backups /tmp/cli-doctor.json /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt /tmp/search-rebuild.json /tmp/eco-orig.sig /tmp/restored-headers.txt /tmp/restored-login.json
