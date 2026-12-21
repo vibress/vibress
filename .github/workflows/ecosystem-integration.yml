@@ -205,3 +205,254 @@ jobs:
           name: ecosystem-candidate-evidence
           path: .ecosystem-evidence/summary.json
           retention-days: 30
+
+  real-runtime-journey:
+    name: Real Integrated Runtime Journey (Docker + PG16 + Studio + External Theme)
+    needs: linux-ecosystem-qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Core candidate
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Read pinned starter-theme SHA from manifest and checkout vibress/themes
+        run: |
+          set -euo pipefail
+          THEMES_SHA="$(node -e 'const m=require("./docs/deployment/ecosystem-release-manifest.json"); console.log(m.repositories.find(r=>r.repository==="vibress/themes").sha);')"
+          test -n "$THEMES_SHA"
+          rm -rf .eco-themes
+          git init .eco-themes >/dev/null
+          git -C .eco-themes remote add origin https://github.com/vibress/themes.git
+          git -C .eco-themes fetch --depth 1 origin "$THEMES_SHA"
+          git -C .eco-themes checkout --detach "$THEMES_SHA"
+          test "$(git -C .eco-themes rev-parse HEAD)" = "$THEMES_SHA"
+
+      - name: Scenario A — Boot production-mode Docker stack & run setup wizard
+        id: runtime
+        run: |
+          set -euo pipefail
+          SETUP_TOKEN="setup-e2e-token-0123456789abcdef0123456789abcdef"
+          ORIGIN="http://localhost:8899"
+          BASE="http://127.0.0.1:8899"
+          mkdir -p .ecosystem-evidence
+
+          T0=$(date +%s)
+          docker compose -f compose.setup-e2e.yml up -d --build
+          READY=0
+          for i in $(seq 1 90); do
+            if curl -sf -o /dev/null "$BASE/nginx-health" &&
+               curl -sf -o /dev/null "$BASE/api/setup/v1/status"; then
+              READY=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$READY" != 1 ]; then
+            echo "::error::Production-mode stack did not become ready"
+            docker compose -f compose.setup-e2e.yml logs --tail=60
+            exit 1
+          fi
+          T1=$(date +%s)
+          STARTUP_SECONDS=$((T1 - T0))
+          echo "STARTUP_SECONDS=$STARTUP_SECONDS"
+
+          STATUS_BEFORE="$(curl -sf "$BASE/api/setup/v1/status")"
+          echo "STATUS_BEFORE=$STATUS_BEFORE"
+          PREFLIGHT="$(curl -sfS -H "Origin: $ORIGIN" -H "x-vibress-setup-token: $SETUP_TOKEN" "$BASE/api/setup/v1/preflight")"
+          echo "PREFLIGHT=$PREFLIGHT"
+          echo "$STATUS_BEFORE" | grep -F '"installed":false' >/dev/null
+          echo "$PREFLIGHT" | grep -F '"ready":true' >/dev/null
+
+          # Complete atomic first-run setup (bilingual en + ar locales)
+          curl -sfS -D /tmp/setup-headers.txt -o /tmp/setup-body.json \
+            -X POST "$BASE/api/setup/v1/complete" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -H "x-vibress-setup-token: $SETUP_TOKEN" \
+            -d '{
+              "site": {
+                "name": "Vibress Integrated Check",
+                "description": "Linux runtime qualification publication",
+                "locale": "en",
+                "enabledLocales": ["en", "ar"]
+              },
+              "owner": {
+                "name": "Eco Admin",
+                "email": "eco-admin@vibress.local",
+                "password": "Eco-Qualify-Strong-Password-2026!"
+              }
+            }'
+          cat /tmp/setup-body.json
+          COOKIE_HDR="$(python3 -c '
+          import re
+          hdr = open("/tmp/setup-headers.txt").read()
+          m = re.search(r"(?im)^set-cookie:\s*([^;\r\n]+)", hdr)
+          assert m, "missing session cookie"
+          print(m.group(1))
+          ')"
+          echo "cookie_acquired=true"
+
+          STATUS_AFTER="$(curl -sf "$BASE/api/setup/v1/status")"
+          echo "STATUS_AFTER=$STATUS_AFTER"
+          echo "$STATUS_AFTER" | grep -F '"installed":true' >/dev/null
+
+          # Re-run setup must fail closed (409)
+          REPLAY_CODE="$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST "$BASE/api/setup/v1/complete" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -H "x-vibress-setup-token: $SETUP_TOKEN" \
+            -d '{"site":{"name":"X","locale":"en"},"owner":{"name":"X","email":"x@vibress.local","password":"Another-Long-Password-2026!"}}')"
+          echo "SETUP_REPLAY_HTTP=$REPLAY_CODE"
+          test "$REPLAY_CODE" = "409"
+
+          # Security negative checks
+          UNAUTH_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/themes")"
+          echo "UNAUTH_THEMES_HTTP=$UNAUTH_CODE"
+          test "$UNAUTH_CODE" = "401"
+          BAD_ORIGIN_CODE="$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST "$BASE/api/admin/v1/themes/vibress-default/activate" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: https://evil.example")"
+          echo "BAD_ORIGIN_HTTP=$BAD_ORIGIN_CODE"
+          test "$BAD_ORIGIN_CODE" = "403"
+
+          # Scenario B — Create, read, publish, and SSR-render a Studio document
+          OWNER_ID="$(python3 -c 'import json; d=json.load(open("/tmp/setup-body.json")); print((d.get("user") or {}).get("id",""))')"
+          echo "OWNER_ID=$OWNER_ID"
+          test -n "$OWNER_ID"
+          POST_PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({
+            "title": "Integrated Runtime Hello",
+            "slug": "integrated-runtime-hello",
+            "excerpt": "Real runtime qualification post",
+            "primaryAuthorId": sys.argv[1],
+            "visibility": "public",
+            "content": {
+              "root": {
+                "type": "root",
+                "format": "",
+                "indent": 0,
+                "version": 1,
+                "direction": "ltr",
+                "children": [{
+                  "type": "paragraph",
+                  "format": "",
+                  "indent": 0,
+                  "version": 1,
+                  "direction": "ltr",
+                  "children": [{"type": "text", "text": "Hello from integrated Vibress runtime qualification.", "version": 1}]
+                }]
+              }
+            }
+          }))' "$OWNER_ID")"
+          POST_RESP="$(curl -sfS -X POST "$BASE/api/admin/v1/posts" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d "$POST_PAYLOAD")"
+          POST_ID="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("post",d).get("id",""))' "$POST_RESP")"
+          echo "CREATED_POST_ID=$POST_ID"
+          test -n "$POST_ID"
+          curl -sfS -X POST "$BASE/api/admin/v1/posts/$POST_ID/publish" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{}' >/dev/null
+          POST_HTTP="$(curl -s -o /tmp/rendered-post.html -w '%{http_code}' "$BASE/posts/integrated-runtime-hello")"
+          echo "PUBLIC_POST_HTTP=$POST_HTTP"
+          test "$POST_HTTP" = "200"
+          grep -F "Integrated Runtime Hello" /tmp/rendered-post.html >/dev/null
+
+          # Scenario D — Package, upload, activate & render REAL external starter-theme
+          (cd .eco-themes/VIBRESS_THEME_DESIGNER_PACKAGE/starter-theme && zip -rq /tmp/vibress-starter-theme.zip .)
+          THEME_ZIP_SHA256="$(sha256sum /tmp/vibress-starter-theme.zip | awk '{print $1}')"
+          echo "THEME_ZIP_SHA256=$THEME_ZIP_SHA256"
+          UPLOAD_RESP="$(curl -sfS -X POST "$BASE/api/admin/v1/themes/upload" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -F "file=@/tmp/vibress-starter-theme.zip;type=application/zip")"
+          echo "THEME_UPLOAD_RESP=$UPLOAD_RESP"
+          curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/themes" | grep -F "vibress-starter-theme" >/dev/null
+          curl -sfS -X POST "$BASE/api/admin/v1/themes/vibress-starter-theme/activate" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{}' >/dev/null
+          HOME_AFTER_THEME_HTTP="$(curl -s -o /tmp/home-theme.html -w '%{http_code}' "$BASE/")"
+          POST_AFTER_THEME_HTTP="$(curl -s -o /tmp/post-theme.html -w '%{http_code}' "$BASE/posts/integrated-runtime-hello")"
+          echo "HOME_AFTER_THEME_HTTP=$HOME_AFTER_THEME_HTTP POST_AFTER_THEME_HTTP=$POST_AFTER_THEME_HTTP"
+          test "$HOME_AFTER_THEME_HTTP" = "200"
+          test "$POST_AFTER_THEME_HTTP" = "200"
+
+          # Scenario G — Real PG16 backup & restore into isolated database with row-count parity
+          PG_C="$(docker compose -f compose.setup-e2e.yml ps -q postgres)"
+          TB0=$(date +%s)
+          docker exec "$PG_C" pg_dump -U vibress -d vibress -Fc > /tmp/vibress-eco.dump
+          TB1=$(date +%s)
+          DUMP_SHA256="$(sha256sum /tmp/vibress-eco.dump | awk '{print $1}')"
+          DUMP_BYTES="$(wc -c < /tmp/vibress-eco.dump | tr -d ' ')"
+          docker exec "$PG_C" psql -v ON_ERROR_STOP=1 -U vibress -d postgres -c "CREATE DATABASE vibress_restore_verify;" >/dev/null
+          TR0=$(date +%s)
+          docker exec -i "$PG_C" pg_restore -U vibress -d vibress_restore_verify --exit-on-error --no-owner < /tmp/vibress-eco.dump
+          TR1=$(date +%s)
+          QUERY="SELECT 'users='||(SELECT count(*) FROM users)||',publications='||(SELECT count(*) FROM publications)||',posts='||(SELECT count(*) FROM posts)||',themes='||(SELECT count(*) FROM theme_configurations);"
+          SRC_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "$QUERY")"
+          DST_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress_restore_verify -Atqc "$QUERY")"
+          echo "SRC_COUNTS=$SRC_COUNTS"
+          echo "DST_COUNTS=$DST_COUNTS"
+          test "$SRC_COUNTS" = "$DST_COUNTS"
+
+          # Scenario H — Bounded operational measurements
+          HEALTH_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/nginx-health")"
+          STATUS_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/api/setup/v1/status")"
+          SSR_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/posts/integrated-runtime-hello")"
+          docker stats --no-stream --format '{{.Name}}: CPU={{.CPUPerc}} MEM={{.MemUsage}}' > /tmp/docker-stats.txt
+          cat /tmp/docker-stats.txt
+
+          cat <<EOF > .ecosystem-evidence/runtime-journey.json
+          {
+            "coreHead": "$(git rev-parse HEAD)",
+            "coreTree": "$(git rev-parse HEAD^{tree})",
+            "startupSeconds": $STARTUP_SECONDS,
+            "setupReplayHttp": $REPLAY_CODE,
+            "unauthThemesHttp": $UNAUTH_CODE,
+            "badOriginHttp": $BAD_ORIGIN_CODE,
+            "publicPostHttp": $POST_HTTP,
+            "themeId": "vibress-starter-theme",
+            "themeZipSha256": "$THEME_ZIP_SHA256",
+            "homeAfterThemeHttp": $HOME_AFTER_THEME_HTTP,
+            "postAfterThemeHttp": $POST_AFTER_THEME_HTTP,
+            "backupSeconds": $((TB1 - TB0)),
+            "restoreSeconds": $((TR1 - TR0)),
+            "dumpBytes": $DUMP_BYTES,
+            "dumpSha256": "$DUMP_SHA256",
+            "sourceCounts": "$SRC_COUNTS",
+            "restoredCounts": "$DST_COUNTS",
+            "latencySeconds": {
+              "nginxHealth": "$HEALTH_MS",
+              "setupStatus": "$STATUS_MS",
+              "publicPostSsr": "$SSR_MS"
+            },
+            "publicationAuthorized": false,
+            "productionAuthorized": false
+          }
+          EOF
+          cat .ecosystem-evidence/runtime-journey.json
+
+      - name: Upload real runtime journey evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ecosystem-runtime-evidence
+          path: .ecosystem-evidence/runtime-journey.json
+          retention-days: 30
+
+      - name: Tear down disposable runtime stack
+        if: always()
+        run: |
+          docker compose -f compose.setup-e2e.yml down -v --remove-orphans || true
+          rm -rf .eco-themes /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json
