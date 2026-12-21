@@ -148,6 +148,23 @@ jobs:
         run: |
           set -euo pipefail
           (cd .ecosystem-deps/plugins && python3 scripts/check_catalog.py && python3 -m unittest discover -s tests -v)
+          # Fail-closed cross-repository capability registry parity guard:
+          # Core @vibress/plugin-sdk SUPPORTED_CAPABILITIES must exactly match
+          # vibress/plugins/scripts/check_catalog.py CAPABILITIES.
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { SUPPORTED_CAPABILITIES } from "./packages/plugin-sdk/dist/index.js";
+            const pyOut = execFileSync("python3", [
+              "-c",
+              "import json, sys; sys.path.insert(0, \".ecosystem-deps/plugins/scripts\"); import check_catalog as c; print(json.dumps(sorted(c.CAPABILITIES)))",
+            ], { encoding: "utf8" });
+            const coreCaps = [...new Set(SUPPORTED_CAPABILITIES)].sort();
+            const catalogCaps = JSON.parse(pyOut);
+            const missing = coreCaps.filter((x) => !catalogCaps.includes(x));
+            const extra = catalogCaps.filter((x) => !coreCaps.includes(x));
+            console.log(JSON.stringify({ coreCount: coreCaps.length, catalogCount: catalogCaps.length, missing, extra }));
+            if (missing.length > 0 || extra.length > 0) process.exit(1);
+          '
 
       - name: Run vibress/themes starter-theme & catalog verification
         run: |

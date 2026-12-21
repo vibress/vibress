@@ -66,11 +66,11 @@
       "repository": "vibress/plugins",
       "classification": "optional_ecosystem",
       "branch": "main",
-      "sha": "fff17fb659fdcb760334898de9a55e9529ef6f47",
-      "tree": "6be0d2aaa07662081030f7ad5e47b2d42a817d1d",
+      "sha": "cc7443382d1f78f8bf540e6c1b033ac3ad209d13",
+      "tree": "8d0d3959a1c089da376ac04dd95a7e52533d5415",
       "version": "catalog-v1",
       "dependsOn": ["vibress/vibress"],
-      "notes": "Catalog currently sets coreTag=main, sdkApiVersion=1.0.0, sdkPackageVersion=1.1.0, candidates=[]; do not repoint until DEC-10 authorizes SDK publish."
+      "notes": "PR #5 synced all 27 Core @vibress/plugin-sdk capabilities. Catalog currently sets coreTag=main, sdkApiVersion=1.0.0, sdkPackageVersion=1.1.0, candidates=[]; do not repoint until DEC-10 authorizes SDK publish."
     },
     {
       "repository": "vibress/themes",
