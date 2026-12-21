@@ -6,6 +6,10 @@ import { createHash } from 'node:crypto';
 const SHA_RE = /^[0-9a-f]{40}$/;
 const SEMVER_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const CORE_RC_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.[1-9]\d*$/;
+// Owner-approved Option B (2026-12-21): narrowly scoped initial Core v0.2.0
+// Release Candidate identity on the restricted core-rc channel only.
+const APPROVED_INITIAL_CORE_RC_TAG = 'v0.2.0';
+const APPROVED_INITIAL_CORE_RC_VERSION = '0.2.0';
 const RELEASE_CHANNELS = new Set(['ga', 'core-rc']);
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
 const COMPONENTS = ['api', 'worker', 'web', 'admin', 'portal', 'gateway'];
@@ -42,7 +46,11 @@ export function verifyPublishAdmission({
   requireCondition(githubSha === expectedSha, 'githubSha != expectedSha');
   requireCondition(SEMVER_TAG_RE.test(releaseTag ?? ''), 'invalid semver releaseTag');
 
-  if (isCoreRc) {
+  const isApprovedInitialCoreRc =
+    isCoreRc &&
+    releaseTag === APPROVED_INITIAL_CORE_RC_TAG &&
+    packageVersion === APPROVED_INITIAL_CORE_RC_VERSION;
+  if (isCoreRc && !isApprovedInitialCoreRc) {
     requireCondition(
       CORE_RC_TAG_RE.test(releaseTag ?? ''),
       `core-rc channel requires a prerelease -rc.N tag (got ${releaseTag})`,
@@ -66,7 +74,7 @@ export function verifyPublishAdmission({
     requireCondition(environmentSha === githubSha, 'GHCR_ENVIRONMENT_APPROVED_SHA mismatch');
   }
 
-  const isPrerelease = releaseTag.includes('-');
+  const isPrerelease = releaseTag.includes('-') || isCoreRc;
   return {
     schemaVersion: 1,
     mode: dryRun ? 'rehearsal' : isCoreRc ? 'core-rc' : 'production',
@@ -75,6 +83,7 @@ export function verifyPublishAdmission({
     repository,
     revision: githubSha,
     releaseTag,
+    releaseAsPrerelease: isPrerelease,
     updateLatestTag: !isPrerelease && !isCoreRc && !dryRun,
     components: COMPONENTS,
     architectures: ARCHITECTURES,

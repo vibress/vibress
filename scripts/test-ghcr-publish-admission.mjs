@@ -78,6 +78,89 @@ test('core-rc channel rejects stable GA tags and requires separate RC enablement
   );
 });
 
+test('Option B: admits exact approved initial v0.2.0 identity to core-rc without latest promotion or blanket exception', () => {
+  const res = verifyPublishAdmission({
+    ...BASE_ENV,
+    publishEnabled: 'false',
+    rcPublishEnabled: 'true',
+    releaseChannel: 'core-rc',
+    releaseTag: 'v0.2.0',
+    packageVersion: '0.2.0',
+  });
+  assert.equal(res.mode, 'core-rc');
+  assert.equal(res.releaseChannel, 'core-rc');
+  assert.equal(res.requiredGateScope, '1_core_cms_framework_ga_m00_m08');
+  assert.equal(res.updateLatestTag, false);
+  assert.equal(res.releaseAsPrerelease, true);
+
+  // Version mismatch rejected even for v0.2.0
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'false',
+        rcPublishEnabled: 'true',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v0.2.0',
+        packageVersion: '0.2.1',
+      }),
+    /prerelease -rc\.N|does not match package\.json/,
+  );
+
+  // Arbitrary other stable-form versions remain rejected from core-rc
+  for (const tag of ['v0.2.1', 'v0.3.0', 'v1.0.0']) {
+    assert.throws(
+      () =>
+        verifyPublishAdmission({
+          ...BASE_ENV,
+          publishEnabled: 'false',
+          rcPublishEnabled: 'true',
+          releaseChannel: 'core-rc',
+          releaseTag: tag,
+          packageVersion: tag.slice(1),
+        }),
+      /prerelease -rc\.N/,
+    );
+  }
+
+  // Protected environment & RC enablement remain mandatory for v0.2.0
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'true',
+        rcPublishEnabled: 'false',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v0.2.0',
+        packageVersion: '0.2.0',
+      }),
+    /GHCR_CORE_RC_PUBLISH_ENABLED/,
+  );
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'false',
+        rcPublishEnabled: 'true',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v0.2.0',
+        packageVersion: '0.2.0',
+        environmentSha: 'b'.repeat(40),
+      }),
+    /ENVIRONMENT_APPROVED_SHA/,
+  );
+
+  // GA gate scope remains unchanged (M00-M12)
+  const ga = verifyPublishAdmission({
+    ...BASE_ENV,
+    releaseTag: 'v0.2.0',
+    packageVersion: '0.2.0',
+    releaseChannel: 'ga',
+  });
+  assert.equal(ga.requiredGateScope, '4_complete_universal_platform_m00_m12');
+  assert.equal(ga.updateLatestTag, true);
+});
+
 test('verifyCoreRcAcceptance fails closed without explicit RC evidence and passes with complete CI+M03+Agent06 evidence', () => {
   const baseResult = {
     selectedScope: '1_core_cms_framework_ga_m00_m08',

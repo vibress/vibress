@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildReleaseDescriptor } from './release-descriptor.mjs';
-import { expectedAssetNames, lookupTagCommitSha, reconcileAndPublishRelease, resolveTagCommitSha } from './release-publisher.mjs';
+import { expectedAssetNames, getReleaseCreateFlags, lookupTagCommitSha, reconcileAndPublishRelease, resolveTagCommitSha } from './release-publisher.mjs';
 
 const REV = 'a'.repeat(40);
 const OTHER_REV = 'b'.repeat(40);
@@ -285,4 +285,10 @@ test('DIST-R01/R02: rejects missing asset without recoveryDir, tampered existing
       }),
     /resolves to b{40}, expected a{40}/,
   );
+});
+
+test('core-rc channel marks v0.2.0 as prerelease and never promotes latest', () => {
+  assert.deepEqual(getReleaseCreateFlags('v0.2.0', 'core-rc'), ['--prerelease', '--latest=false']);
+  assert.deepEqual(getReleaseCreateFlags('v1.2.0-rc.1', 'ga'), ['--prerelease', '--latest=false']);
+  assert.deepEqual(getReleaseCreateFlags('v1.2.0', 'ga'), []);
 });
