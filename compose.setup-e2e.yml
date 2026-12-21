@@ -81,6 +81,24 @@ services:
       retries: 30
       start_period: 10s
 
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    restart: unless-stopped
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7782/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
   admin:
     build:
       context: .

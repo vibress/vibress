@@ -277,6 +277,23 @@ jobs:
           STARTUP_SECONDS=$((T1 - T0))
           echo "STARTUP_SECONDS=$STARTUP_SECONDS"
 
+          WORKER_C="$(docker compose -f compose.setup-e2e.yml ps -q worker)"
+          test -n "$WORKER_C"
+          WORKER_READY=0
+          for i in $(seq 1 30); do
+            if docker exec "$WORKER_C" wget -qO- http://127.0.0.1:7782/health/ready >/dev/null 2>&1; then
+              WORKER_READY=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$WORKER_READY" != 1 ]; then
+            echo "::error::Worker did not become ready on :7782/health/ready"
+            docker compose -f compose.setup-e2e.yml logs --tail=40 worker || true
+            exit 1
+          fi
+          echo "WORKER_READY=true"
+
           STATUS_BEFORE="$(curl -sf "$BASE/api/setup/v1/status")"
           echo "STATUS_BEFORE=$STATUS_BEFORE"
           PREFLIGHT="$(curl -sfS -H "Origin: $ORIGIN" -H "x-vibress-setup-token: $SETUP_TOKEN" "$BASE/api/setup/v1/preflight")"
@@ -453,6 +470,7 @@ jobs:
             "coreHead": "$(git rev-parse HEAD)",
             "coreTree": "$(git rev-parse HEAD^{tree})",
             "startupSeconds": $STARTUP_SECONDS,
+            "workerReady": true,
             "setupReplayHttp": $REPLAY_CODE,
             "unauthThemesHttp": $UNAUTH_CODE,
             "badOriginHttp": $BAD_ORIGIN_CODE,
