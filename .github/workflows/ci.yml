@@ -523,14 +523,28 @@ jobs:
           test "$(docker inspect -f '{{.Name}}' "$REDIS_CONTAINER")" = "/$REDIS_CONTAINER"
           test "$(docker inspect -f '{{.Config.Image}}' "$REDIS_CONTAINER")" = redis:7-alpine
           test "$(docker port "$REDIS_CONTAINER" 6379/tcp)" = 127.0.0.1:56379
+          # postgres:16.16-alpine runs a temporary initdb server on the Unix
+          # socket only before restarting for real connections. Verify readiness
+          # over TCP loopback with a real query so we never race the restart.
+          SERVICES_READY=0
           for attempt in $(seq 1 60); do
-            if docker exec "$PG_CONTAINER" pg_isready -U vibress -d postgres >/dev/null 2>&1 &&
-               [ "$(docker exec "$REDIS_CONTAINER" redis-cli ping 2>/dev/null || true)" = PONG ]; then break; fi
+            if docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -p 5432 -U vibress -d postgres >/dev/null 2>&1 &&
+               docker exec "$PG_CONTAINER" psql -h 127.0.0.1 -U vibress -d postgres -Atqc 'SELECT 1' >/dev/null 2>&1 &&
+               [ "$(docker exec "$REDIS_CONTAINER" redis-cli ping 2>/dev/null || true)" = PONG ]; then
+              SERVICES_READY=1
+              break
+            fi
             sleep 1
           done
-          PG_VERSION="$(docker exec "$PG_CONTAINER" psql -U vibress -d postgres -Atqc 'SHOW server_version_num')"
+          if [ "$SERVICES_READY" != 1 ]; then
+            echo "::error::M05 disposable PostgreSQL/Redis did not become ready within 60s"
+            docker logs --tail 50 "$PG_CONTAINER" || true
+            docker logs --tail 20 "$REDIS_CONTAINER" || true
+            exit 1
+          fi
+          PG_VERSION="$(docker exec "$PG_CONTAINER" psql -h 127.0.0.1 -U vibress -d postgres -Atqc 'SHOW server_version_num')"
           test "$PG_VERSION" -eq 160016
-          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U vibress -d postgres \
+          docker exec "$PG_CONTAINER" psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -U vibress -d postgres \
             -c 'CREATE DATABASE m05_e01_disposable' >/dev/null
           APP_PASSWORD="$(openssl rand -hex 24)"
           WORKER_PASSWORD="$(openssl rand -hex 24)"
