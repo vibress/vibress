@@ -362,7 +362,7 @@ jobs:
             -H "Origin: $ORIGIN" \
             -H "Content-Type: application/json" \
             -d '{}' >/dev/null
-          POST_HTTP="$(curl -s -o /tmp/rendered-post.html -w '%{http_code}' "$BASE/integrated-runtime-hello")"
+          POST_HTTP="$(curl -s -o /tmp/rendered-post.html -w '%{http_code}' "$BASE/posts/integrated-runtime-hello")"
           echo "PUBLIC_POST_HTTP=$POST_HTTP"
           test "$POST_HTTP" = "200"
           grep -F "Integrated Runtime Hello" /tmp/rendered-post.html >/dev/null
@@ -383,7 +383,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}' >/dev/null
           HOME_AFTER_THEME_HTTP="$(curl -s -o /tmp/home-theme.html -w '%{http_code}' "$BASE/")"
-          POST_AFTER_THEME_HTTP="$(curl -s -o /tmp/post-theme.html -w '%{http_code}' "$BASE/integrated-runtime-hello")"
+          POST_AFTER_THEME_HTTP="$(curl -s -o /tmp/post-theme.html -w '%{http_code}' "$BASE/posts/integrated-runtime-hello")"
           echo "HOME_AFTER_THEME_HTTP=$HOME_AFTER_THEME_HTTP POST_AFTER_THEME_HTTP=$POST_AFTER_THEME_HTTP"
           test "$HOME_AFTER_THEME_HTTP" = "200"
           test "$POST_AFTER_THEME_HTTP" = "200"
@@ -409,7 +409,7 @@ jobs:
           # Scenario H — Bounded operational measurements
           HEALTH_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/nginx-health")"
           STATUS_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/api/setup/v1/status")"
-          SSR_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/integrated-runtime-hello")"
+          SSR_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/posts/integrated-runtime-hello")"
           docker stats --no-stream --format '{{.Name}}: CPU={{.CPUPerc}} MEM={{.MemUsage}}' > /tmp/docker-stats.txt
           cat /tmp/docker-stats.txt
 
