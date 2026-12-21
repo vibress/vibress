@@ -105,7 +105,11 @@ jobs:
           (cd packages/plugin-sdk && pnpm pack --pack-destination /tmp/eco-sdk >/dev/null)
           TARBALL="$(ls /tmp/eco-sdk/vibress-plugin-sdk-*.tgz)"
           TAR_SHA256="$(sha256sum "$TARBALL" | awk '{print $1}')"
-          tar -tzf "$TARBALL" | grep -q '__tests__' && { echo "::error::SDK tarball leaked __tests__"; exit 1; } || true
+          TAR_ENTRIES="$(tar -tzf "$TARBALL")"
+          if printf '%s\n' "$TAR_ENTRIES" | grep -F '__tests__' >/dev/null; then
+            echo "::error::SDK tarball leaked __tests__"
+            exit 1
+          fi
           echo "tarball_sha256=$TAR_SHA256" >> "$GITHUB_OUTPUT"
           echo "tarball_name=$(basename "$TARBALL")" >> "$GITHUB_OUTPUT"
           cat <<'EOF' > /tmp/eco-sdk/consumer/package.json
