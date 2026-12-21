@@ -86,11 +86,11 @@
       "repository": "vibress/cli",
       "classification": "supporting_development",
       "branch": "main",
-      "sha": "dae66096434f3f46bb2bacf3b3519b51af48d801",
-      "tree": "7ecb872c0aa13e35357c3f081fb09b7c690d2f0c",
+      "sha": "53abed4f94c4a67d40a8b8326d09263612c185be",
+      "tree": "752276c1ba29d829de52bad7168e6e4e9e034ea9",
       "version": "0.2.0",
       "dependsOn": ["vibress/vibress"],
-      "notes": "Operator CLI distribution contract; Node >=24.0.0; no independently published artifact yet."
+      "notes": "Operator CLI distribution contract (PR #9 fixed rollback DB-only archive selection + update .env forwarding); Node >=24.0.0; no independently published artifact yet."
     },
     {
       "repository": "vibress/installer",
