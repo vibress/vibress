@@ -655,7 +655,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}' >/dev/null
           # Before publication enablement, public route must fail closed (404)
-          PRE_PUB_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary?locale=en")"
+          PRE_PUB_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
           echo "PLUGIN_PRE_PUB_ENABLE_HTTP=$PRE_PUB_CODE"
           test "$PRE_PUB_CODE" = "404"
           curl -sfS -X PATCH "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/publication-state" \
@@ -663,10 +663,17 @@ jobs:
             -H "Origin: $ORIGIN" \
             -H "Content-Type: application/json" \
             -d '{"enabled":true}' >/dev/null
-          # Real public HTTP route in EN and AR
-          PUB_EN="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/v1/summary?locale=en")"
-          PUB_AR="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/v1/summary?locale=ar")"
-          echo "PLUGIN_PUBLIC_EN=$PUB_EN PLUGIN_PUBLIC_AR=$PUB_AR"
+          # Real public extension route (no undeclared query params) + localized public view in EN and AR
+          PUB_ROOT="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
+          echo "PLUGIN_PUBLIC_ROOT=$PUB_ROOT"
+          echo "$PUB_ROOT" | grep -F '"headline":"Hello, world"' >/dev/null
+          # Undeclared query key must fail closed (400)
+          UNDECLARED_Q_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary?locale=ar")"
+          echo "PLUGIN_UNDECLARED_QUERY_HTTP=$UNDECLARED_Q_CODE"
+          test "$UNDECLARED_Q_CODE" = "400"
+          PUB_EN="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/views/overview/page?locale=en")"
+          PUB_AR="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/views/overview/page?locale=ar")"
+          echo "PLUGIN_PUBLIC_VIEW_EN=$PUB_EN PLUGIN_PUBLIC_VIEW_AR=$PUB_AR"
           echo "$PUB_EN" | grep -F '"headline":"Hello, world"' >/dev/null
           echo "$PUB_AR" | grep -F '"headline":"مرحباً بالعالم"' >/dev/null
           # Real admin HTTP routes + auth/origin denial
@@ -688,7 +695,7 @@ jobs:
             -H "Origin: $ORIGIN" \
             -H "Content-Type: application/json" \
             -d '{"enabled":false}' >/dev/null
-          ISOLATED_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary?locale=en")"
+          ISOLATED_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
           echo "PLUGIN_DISABLED_PUB_HTTP=$ISOLATED_CODE"
           test "$ISOLATED_CODE" = "404"
           # Re-enable so active plugin state is included in Scenario G backup/restore parity
@@ -727,20 +734,23 @@ jobs:
           test "$SRC_CONTENT" = "$DST_CONTENT"
           echo "$DST_CONTENT" | grep -F "|Integrated Runtime Hello|integrated-runtime-hello|published|vibress-starter-theme|" >/dev/null
 
-          # Complete plugin deactivate + remove lifecycle after backup/restore parity check
+          # Complete plugin deactivate + verify fail-closed removal guard (409 PLUGIN_HAS_PUBLICATIONS)
           curl -sfS -X POST "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/deactivate" \
             -H "Cookie: $COOKIE_HDR" \
             -H "Origin: $ORIGIN" \
             -H "Content-Type: application/json" \
             -d '{}' >/dev/null
-          DEACT_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary?locale=en")"
+          DEACT_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
           echo "PLUGIN_DEACTIVATED_PUB_HTTP=$DEACT_CODE"
           test "$DEACT_CODE" = "404"
-          DEL_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID" \
+          DEL_RESP="$(curl -s -w '\n%{http_code}' -X DELETE "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID" \
             -H "Cookie: $COOKIE_HDR" \
             -H "Origin: $ORIGIN")"
-          echo "PLUGIN_DELETE_HTTP=$DEL_CODE"
-          test "$DEL_CODE" = "200"
+          DEL_CODE="$(echo "$DEL_RESP" | tail -n1)"
+          DEL_BODY="$(echo "$DEL_RESP" | sed '$d')"
+          echo "PLUGIN_DELETE_HTTP=$DEL_CODE BODY=$DEL_BODY"
+          test "$DEL_CODE" = "409"
+          echo "$DEL_BODY" | grep -F "PLUGIN_HAS_PUBLICATIONS" >/dev/null
 
           # Scenario H — Bounded operational measurements
           HEALTH_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/nginx-health")"
