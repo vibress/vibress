@@ -377,7 +377,8 @@ if [ "${WITH_CONTENT}" -eq 1 ]; then
     docker run --rm \
       -v "${RESOLVED_VOLUME}:/volume:ro" \
       -v "${BACKUP_DIR_ABS}:/backup" \
-      alpine:latest tar -czf "/backup/${CONTENT_FILENAME}.tmp.$$" -C /volume .
+      alpine:latest sh -c 'tar -czf "/backup/$1" -C /volume . && chown "$2:$3" "/backup/$1" && chmod 600 "/backup/$1"' \
+      -- "${CONTENT_FILENAME}.tmp.$$" "$(id -u)" "$(id -g)"
 
     if [ -f "${CONTENT_TARGET_TMP}" ]; then
       mv "${CONTENT_TARGET_TMP}" "${CONTENT_TARGET}"
