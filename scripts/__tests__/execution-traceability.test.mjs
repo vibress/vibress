@@ -5,12 +5,14 @@ import {
   TOTAL_EPICS,
   buildRegistry,
   loadRegistry,
+  parseImmutableGitEvidenceRef,
   parseMilestoneDocs,
   parseWaveDocs,
   renderMarkdownLedger,
   repoRootFromModule,
   summarize,
   validateLedger,
+  verifyEvidenceRef,
 } from "../platform/execution/epic-ledger.mjs";
 
 const repoRoot = repoRootFromModule();
@@ -169,5 +171,23 @@ describe("Epic execution traceability ledger (M00-E06)", () => {
     expect(markdown).toContain("| [M12-E09](./WAVE-05-M11-M12.md) | M12 |");
     expect(markdown).toContain("Integration ancestry records inclusion");
     expect(markdown).not.toMatch(/\d+\s*%/);
+  });
+
+  it("parses and verifies immutable git evidence references and fails closed on invalid or missing refs", () => {
+    const recoverySha = "2eb18190a7759cdd5c278e5e0ec402fe7321dffc";
+    const validRef = `git:${recoverySha}:docs/platform-roadmap/execution/universal-platform-2026-11-21/COMPATIBILITY-AND-UPGRADE-REPORT.md`;
+    expect(parseImmutableGitEvidenceRef(validRef)).toEqual({
+      sha: recoverySha,
+      path: "docs/platform-roadmap/execution/universal-platform-2026-11-21/COMPATIBILITY-AND-UPGRADE-REPORT.md",
+    });
+    expect(verifyEvidenceRef(validRef, repoRoot)).toMatchObject({ ok: true, kind: "git", sha: recoverySha });
+    expect(verifyEvidenceRef(`git:${recoverySha}:does/not/exist.md`, repoRoot).ok).toBe(false);
+    expect(parseImmutableGitEvidenceRef(`git:5144f27a~1:docs/a.md`)).toBeNull();
+    expect(parseImmutableGitEvidenceRef(`git:${recoverySha}:../secret`)).toBeNull();
+    expect(parseImmutableGitEvidenceRef(`git:${recoverySha}:/abs/path`)).toBeNull();
+    expect(verifyEvidenceRef(`5144f27a~1:docs/a.md`, repoRoot).ok).toBe(false);
+    expect(verifyEvidenceRef("package.json", repoRoot)).toMatchObject({ ok: true, kind: "local" });
+    expect(verifyEvidenceRef("does-not-exist-anywhere.md", repoRoot).ok).toBe(false);
+    expect(verifyEvidenceRef("../outside-repo.md", repoRoot).ok).toBe(false);
   });
 });

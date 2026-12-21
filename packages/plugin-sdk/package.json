@@ -19,7 +19,7 @@
   },
   "files": [
     "dist",
-    "src"
+    "!dist/__tests__"
   ],
   "exports": {
     ".": {
