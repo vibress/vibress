@@ -14,6 +14,12 @@ const CORE_RC_SIGNER_REGEX = '^https://github.com/vibress/vibress/.github/workfl
 const SIGNER_REGEX = process.env.RELEASE_CHANNEL === 'core-rc' ? CORE_RC_SIGNER_REGEX : GA_SIGNER_REGEX;
 const OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
 
+export function getReleaseCreateFlags(releaseTag, releaseChannel = process.env.RELEASE_CHANNEL) {
+  return releaseTag.includes('-') || releaseChannel === 'core-rc'
+    ? ['--prerelease', '--latest=false']
+    : [];
+}
+
 function sha256Hex(filePath) {
   return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
@@ -173,7 +179,9 @@ export function reconcileAndPublishRelease({
     resolvedTagCommit === expectedSha,
     `existing release tag ${releaseTag} resolves to ${resolvedTagCommit}, expected ${expectedSha}`,
   );
-  if (releaseTag.includes('-') && existing.isPrerelease === false) {
+  const isPrereleaseChannel =
+    releaseTag.includes('-') || process.env.RELEASE_CHANNEL === 'core-rc';
+  if (isPrereleaseChannel && existing.isPrerelease === false) {
     throw new Error(`Release publisher error: existing prerelease tag ${releaseTag} is marked as non-prerelease`);
   }
   if (SHA_RE.test(existing.targetCommitish ?? '')) {
@@ -330,7 +338,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
         execFileSync('gh', ['release', 'download', tag, '--pattern', name, '--dir', dir], { stdio: 'inherit' });
       },
       createRelease: (tag, assetPaths) => {
-        const prereleaseFlags = tag.includes('-') ? ['--prerelease', '--latest=false'] : [];
+        const prereleaseFlags = getReleaseCreateFlags(tag, process.env.RELEASE_CHANNEL);
         execFileSync(
           'gh',
           [
