@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { verifyEvidenceRef } from "../execution/epic-ledger.mjs";
 
 export const SCHEMA_VERSION = 1;
 export const INDEX_PATH =
@@ -124,7 +125,8 @@ export function validateEvidenceIndex(index, root) {
     if (!CI_URL.test(url)) errors.push(`bad CI run URL: ${url}`);
   }
   for (const source of index.attribution.referencedSourcePaths) {
-    if (!fs.existsSync(path.join(root, source))) errors.push(`referenced source missing: ${source}`);
+    const verified = verifyEvidenceRef(source, root);
+    if (!verified.ok) errors.push(`referenced source missing: ${source}`);
   }
   if (!/documentation-only/i.test(index.certificationNotice)) {
     errors.push("certification notice must state that docs CI is not runtime certification");
