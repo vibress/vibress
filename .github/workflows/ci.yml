@@ -138,6 +138,10 @@ jobs:
         if: always() && !cancelled()
         run: pnpm docs:validate-links
 
+      - name: Validate ecosystem release manifest
+        if: always() && !cancelled()
+        run: pnpm verify:ecosystem-manifest
+
       - name: Enforce production dependency audit
         if: always()
         run: test "${{ steps.production_audit.outcome }}" = "success"
