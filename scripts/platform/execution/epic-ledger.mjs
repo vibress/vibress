@@ -10,6 +10,7 @@
  * It deliberately contains no percentages, dates or inferred approvals. It
  * checks structure and evidence completeness only; it cannot certify code.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,8 +97,79 @@ const EPIC_HEADER =
   /^- \[( |x)\] \*\*(M\d{2}-E\d{2}) — (.+?)\*\* · `([A-Z_0-9]+)` · ([A-Za-z0-9/]+)\./;
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/;
+// Immutable Git evidence reference: git:<full-40-hex-sha>:<repo-relative-path>.
+// Relative expressions (e.g. HEAD~1 or short SHAs) are intentionally rejected.
+const GIT_EVIDENCE_REF_PATTERN = /^git:([0-9a-f]{40}):(.+)$/;
 // Existing evidence keeps its original URL; new records can use the canonical repo.
 const URL_PATTERN = /^https:\/\/github\.com\/(?:AbdullahZaher|vibress)\/vibress\//;
+
+/**
+ * Parse and validate an immutable `git:<40-hex-sha>:<path>` evidence reference.
+ * Rejects short/relative SHAs, leading slashes, backslashes, and `..` traversal.
+ */
+export function parseImmutableGitEvidenceRef(ref) {
+  if (typeof ref !== "string") return null;
+  const match = GIT_EVIDENCE_REF_PATTERN.exec(ref);
+  if (!match) return null;
+  const [, sha, relPath] = match;
+  if (
+    !relPath ||
+    relPath.startsWith("/") ||
+    relPath.includes("\\") ||
+    relPath.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+  ) {
+    return null;
+  }
+  return { sha, path: relPath };
+}
+
+/**
+ * Verify that an evidence reference resolves either on disk (local path) or in
+ * the repository's Git object database (`git:<40-hex-sha>:<path>`). Fails closed
+ * when the file, commit, or blob cannot be resolved.
+ */
+export function verifyEvidenceRef(ref, repoRoot, { gitObjectExists } = {}) {
+  if (typeof ref !== "string" || ref.trim().length === 0) {
+    return { ok: false, reason: "empty evidence reference" };
+  }
+  if (ref.startsWith("git:")) {
+    const parsed = parseImmutableGitEvidenceRef(ref);
+    if (!parsed) {
+      return {
+        ok: false,
+        reason: "invalid immutable git evidence reference (expected git:<40-hex-sha>:<repo-relative-path>)",
+      };
+    }
+    const spec = `${parsed.sha}:${parsed.path}`;
+    if (gitObjectExists) {
+      return gitObjectExists(spec)
+        ? { ok: true, kind: "git", ...parsed }
+        : { ok: false, reason: `git evidence object not found: ${spec}` };
+    }
+    try {
+      execFileSync("git", ["cat-file", "-e", spec], {
+        cwd: repoRoot,
+        stdio: "ignore",
+      });
+      return { ok: true, kind: "git", ...parsed };
+    } catch {
+      return { ok: false, reason: `git evidence object not found: ${spec}` };
+    }
+  }
+  if (ref.includes("~") && /^[0-9a-f]{7,40}~[0-9]*:/i.test(ref)) {
+    return {
+      ok: false,
+      reason: "relative git revision expressions are forbidden; use git:<40-hex-sha>:<path>",
+    };
+  }
+  const abs = path.resolve(repoRoot, ref);
+  if (!abs.startsWith(path.resolve(repoRoot) + path.sep) && abs !== path.resolve(repoRoot)) {
+    return { ok: false, reason: `evidence path escapes repository root: ${ref}` };
+  }
+  return fs.existsSync(abs)
+    ? { ok: true, kind: "local", path: ref }
+    : { ok: false, reason: `local evidence path not found: ${ref}` };
+}
 
 export function repoRootFromModule() {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
