@@ -170,24 +170,26 @@ jobs:
         id: hello_public
         run: |
           set -euo pipefail
+          trap 'rm -rf /tmp/eco-hello-public /tmp/eco-hello-public-npm.log /tmp/eco-hello-consumer' EXIT
           TARBALL="$(ls /tmp/eco-sdk/vibress-plugin-sdk-*.tgz)"
-          rm -rf /tmp/eco-hello-public
+          rm -rf /tmp/eco-hello-public /tmp/eco-hello-consumer
           cp -r .ecosystem-deps/plugins/examples/hello-public /tmp/eco-hello-public
-          PEER_STATUS="pass"
-          if ! (cd /tmp/eco-hello-public && npm install --no-audit --no-fund --save-dev "$TARBALL" typescript @types/node 2>&1 | tee /tmp/eco-hello-public-npm.log); then
-            PEER_STATUS="fail"
-            echo "::warning::npm strict peer-dependency check failed for hello-public (^1.0.0) vs local @vibress/plugin-sdk tarball"
-            cat /tmp/eco-hello-public-npm.log
-            echo "hello_public_peer_status=$PEER_STATUS" >> "$GITHUB_OUTPUT"
-            echo "hello_public_build_verified=false" >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
+          mkdir -p /tmp/eco-hello-consumer
+          # Build hello-public with dev tools (no --force / --legacy-peer-deps)
+          (cd /tmp/eco-hello-public && npm install --no-audit --no-fund --save-dev "$TARBALL" typescript @types/node 2>&1 | tee /tmp/eco-hello-public-npm.log)
           (cd /tmp/eco-hello-public && npm run typecheck && npm run build)
           test -f /tmp/eco-hello-public/dist/index.mjs
           test -f /tmp/eco-hello-public/dist/index.d.ts
+          # Pack hello-public and install BOTH tarballs as consumer dependencies (strict SemVer peer check, no bypasses)
+          (cd /tmp/eco-hello-public && npm pack --pack-destination /tmp/eco-hello-consumer >/dev/null)
+          PLUGIN_TARBALL="$(ls /tmp/eco-hello-consumer/vibress-plugin-hello-public-*.tgz)"
+          cat <<'EOF' > /tmp/eco-hello-consumer/package.json
+          {"name":"vibress-eco-hello-consumer","private":true,"type":"module"}
+          EOF
+          (cd /tmp/eco-hello-consumer && npm install --no-audit --no-fund "$TARBALL" "$PLUGIN_TARBALL" 2>&1 | tee -a /tmp/eco-hello-public-npm.log)
           node --input-type=module -e '
             import assert from "node:assert/strict";
-            const mod = await import("/tmp/eco-hello-public/dist/index.mjs");
+            const mod = await import("/tmp/eco-hello-consumer/node_modules/vibress-plugin-hello-public/dist/index.mjs");
             assert.equal(mod.manifest.id, "hello-public");
             assert.equal(mod.manifest.entrypoint, "dist/index.mjs");
             assert.ok(Array.isArray(mod.plugin.routes) && mod.plugin.routes.length === 3);
@@ -195,11 +197,14 @@ jobs:
             assert.ok(pubRoute);
             assert.deepEqual(pubRoute.handle({ query: {}, body: {} }, { locale: "en", principal: { kind: "public" } }), { headline: "Hello, world", count: 1 });
             assert.deepEqual(pubRoute.handle({ query: {}, body: {} }, { locale: "ar", principal: { kind: "public" } }), { headline: "مرحباً بالعالم", count: 1 });
-            console.log("HELLO_PUBLIC_BUILT_AND_VERIFIED=true");
+            console.log("HELLO_PUBLIC_CONSUMER_PEER_AND_BUILD_OK=true");
           '
-          echo "hello_public_peer_status=$PEER_STATUS" >> "$GITHUB_OUTPUT"
+          # Stage built dist/index.mjs for Team A live signed mounting in real-runtime-journey
+          mkdir -p .ecosystem-evidence/hello-public/dist
+          cp /tmp/eco-hello-public/dist/index.mjs .ecosystem-evidence/hello-public/dist/index.mjs
+          echo "hello_public_sha256=$(sha256sum .ecosystem-evidence/hello-public/dist/index.mjs | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "hello_public_peer_status=pass" >> "$GITHUB_OUTPUT"
           echo "hello_public_build_verified=true" >> "$GITHUB_OUTPUT"
-          rm -rf /tmp/eco-hello-public /tmp/eco-hello-public-npm.log
 
       - name: Run vibress/themes starter-theme & catalog verification
         run: |
@@ -257,7 +262,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ecosystem-candidate-evidence
-          path: .ecosystem-evidence/summary.json
+          path: |
+            .ecosystem-evidence/summary.json
+            .ecosystem-evidence/hello-public/dist/index.mjs
           retention-days: 30
 
   real-runtime-journey:
@@ -273,6 +280,12 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Download built hello-public artifact from qualification job
+        uses: actions/download-artifact@v7
+        with:
+          name: ecosystem-candidate-evidence
+          path: /tmp/eco-artifact
+
       - name: Read pinned starter-theme SHA from manifest and checkout vibress/themes
         run: |
           set -euo pipefail
@@ -285,6 +298,97 @@ jobs:
           git -C .eco-themes checkout --detach "$THEMES_SHA"
           test "$(git -C .eco-themes rev-parse HEAD)" = "$THEMES_SHA"
 
+      - name: Prepare disposable Ed25519-signed trusted plugin bundle (Team A)
+        id: plugin_bundle
+        run: |
+          set -euo pipefail
+          PLUGIN_SRC="/tmp/eco-artifact/hello-public/dist/index.mjs"
+          test -f "$PLUGIN_SRC"
+          rm -rf /tmp/eco-trusted-plugins
+          mkdir -p /tmp/eco-trusted-plugins/dist
+          cp "$PLUGIN_SRC" /tmp/eco-trusted-plugins/dist/index.mjs
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            import { createHash, generateKeyPairSync, sign } from "node:crypto";
+            const dir = "/tmp/eco-trusted-plugins";
+            const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+            const modBytes = fs.readFileSync(path.join(dir, "dist/index.mjs"));
+            const modSha = sha256(modBytes);
+            const sbom = JSON.stringify({ packages: [] });
+            const prov = JSON.stringify({ buildType: "ci-disposable-qualification" });
+            const review = JSON.stringify({
+              schemaVersion: 1,
+              artifactSha256: modSha,
+              reviewer: "Ecosystem CI Qualification",
+              scanner: "CI offline preflight",
+              scannedAt: new Date().toISOString(),
+              criticalFindings: 0,
+              highFindings: 0,
+              decision: "approved",
+            });
+            fs.writeFileSync(path.join(dir, "sbom.json"), sbom);
+            fs.writeFileSync(path.join(dir, "provenance.json"), prov);
+            fs.writeFileSync(path.join(dir, "security-review.json"), review);
+            const manifest = {
+              id: "hello-public",
+              name: "Hello Public",
+              version: "1.0.0",
+              vibressApiVersion: "1.0.0",
+              description: "A safe reference for the external extension contribution ABI.",
+              entrypoint: "dist/index.mjs",
+              capabilities: ["extension.routes.public", "extension.routes.admin", "admin.navigation"],
+            };
+            const lockfile = {
+              schemaVersion: 1,
+              plugins: [{
+                manifest,
+                sha256: modSha,
+                release: {
+                  schemaVersion: 1,
+                  releaseId: `${manifest.id}@${manifest.version}:${modSha}`,
+                  publisher: { id: "ci-disposable", name: "CI Disposable Test Signer" },
+                  compatibility: {
+                    minVibressApiVersion: "1.0.0",
+                    maxVibressApiVersion: "1.0.0",
+                    sdkAbiVersion: "1.0.0",
+                  },
+                  capabilities: manifest.capabilities,
+                  sbom: { path: "sbom.json", sha256: sha256(sbom) },
+                  provenance: { path: "provenance.json", sha256: sha256(prov) },
+                  securityReview: { path: "security-review.json", sha256: sha256(review) },
+                },
+              }],
+            };
+            const lockBytes = Buffer.from(JSON.stringify(lockfile));
+            const keys = generateKeyPairSync("ed25519");
+            const pubPem = keys.publicKey.export({ format: "pem", type: "spki" });
+            const keyFp = sha256(keys.publicKey.export({ format: "der", type: "spki" }));
+            const sigB64 = sign(null, lockBytes, keys.privateKey).toString("base64") + "\n";
+            fs.writeFileSync(path.join(dir, "trusted-plugins.json"), lockBytes);
+            fs.writeFileSync(path.join(dir, "operator-public.pem"), pubPem);
+            fs.writeFileSync(path.join(dir, "operator.sig"), sigB64);
+            const lockSha = sha256(lockBytes);
+            const override = [
+              "services:",
+              "  api:",
+              "    volumes:",
+              "      - /tmp/eco-trusted-plugins:/opt/vibress-trusted-plugins:ro",
+              "    environment:",
+              "      VIBRESS_TRUSTED_PLUGIN_ADMISSION_POLICY: strict",
+              "      VIBRESS_TRUSTED_PLUGIN_LOCKFILE: /opt/vibress-trusted-plugins/trusted-plugins.json",
+              `      VIBRESS_TRUSTED_PLUGIN_EXPECTED_LOCKFILE_SHA256: "${lockSha}"`,
+              "      VIBRESS_TRUSTED_PLUGIN_PUBLIC_KEY_FILE: /opt/vibress-trusted-plugins/operator-public.pem",
+              "      VIBRESS_TRUSTED_PLUGIN_SIGNATURE_FILE: /opt/vibress-trusted-plugins/operator.sig",
+              `      VIBRESS_TRUSTED_PLUGIN_EXPECTED_PUBLIC_KEY_SHA256: "${keyFp}"`,
+              "",
+            ].join("\n");
+            fs.writeFileSync("/tmp/compose.eco-plugin.yml", override);
+            console.log(JSON.stringify({ helloPublicSha256: modSha, lockfileSha256: lockSha, keyFingerprint: keyFp }));
+          '
+          # Non-root container user (node) must be able to read mounted read-only bundle
+          chmod -R a+rX /tmp/eco-trusted-plugins
+
       - name: Scenario A — Boot production-mode Docker stack & run setup wizard
         id: runtime
         run: |
@@ -295,7 +399,7 @@ jobs:
           mkdir -p .ecosystem-evidence
 
           T0=$(date +%s)
-          docker compose -f compose.setup-e2e.yml up -d --build
+          docker compose -f compose.setup-e2e.yml -f /tmp/compose.eco-plugin.yml up -d --build
           READY=0
           for i in $(seq 1 90); do
             if curl -sf -o /dev/null "$BASE/nginx-health" &&
@@ -469,7 +573,9 @@ jobs:
           done
           echo "SEARCH_INDEX_COUNT_AFTER_WORKER=$SEARCH_COUNT"
           test "$SEARCH_COUNT" -ge 1
-          # Idempotency: second rebuild must not duplicate search_documents rows
+          # Idempotency: capture max updated_at BEFORE second rebuild, poll deterministically until updated
+          PG_C="$(docker compose -f compose.setup-e2e.yml -f /tmp/compose.eco-plugin.yml ps -q postgres)"
+          BEFORE_TS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "SELECT coalesce(extract(epoch from max(updated_at))::text,'0') FROM search_documents WHERE slug='integrated-runtime-hello';")"
           REBUILD2_CODE="$(curl -s -o /dev/null -w '%{http_code}' \
             -X POST "$BASE/api/admin/v1/search/rebuild" \
             -H "Cookie: $COOKIE_HDR" \
@@ -477,12 +583,21 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}')"
           test "$REBUILD2_CODE" = "202"
-          sleep 3
+          REBUILD2_DONE=0
+          for i in $(seq 1 30); do
+            AFTER_TS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "SELECT coalesce(extract(epoch from max(updated_at))::text,'0') FROM search_documents WHERE slug='integrated-runtime-hello';")"
+            if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) > float(sys.argv[2]) else 1)' "$AFTER_TS" "$BEFORE_TS"; then
+              REBUILD2_DONE=1
+              break
+            fi
+            sleep 1
+          done
+          echo "REBUILD2_DONE=$REBUILD2_DONE BEFORE_TS=$BEFORE_TS AFTER_TS=$AFTER_TS"
+          test "$REBUILD2_DONE" = "1"
           RESP2="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count")"
           SEARCH_COUNT_2="$(python3 -c 'import json,sys; print(int(json.loads(sys.argv[1]).get("count",0)))' "$RESP2")"
           echo "SEARCH_INDEX_COUNT_AFTER_SECOND_REBUILD=$SEARCH_COUNT_2"
           test "$SEARCH_COUNT" = "$SEARCH_COUNT_2"
-          PG_C="$(docker compose -f compose.setup-e2e.yml ps -q postgres)"
           SEARCH_ROW="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "SELECT entity_type||'|'||slug||'|'||title||'|'||searchable FROM search_documents WHERE slug='integrated-runtime-hello' ORDER BY id LIMIT 1;")"
           echo "SEARCH_DOC_ROW=$SEARCH_ROW"
           echo "$SEARCH_ROW" | grep -F "post|integrated-runtime-hello|Integrated Runtime Hello|t" >/dev/null
@@ -516,6 +631,84 @@ jobs:
           grep -F "Hello from integrated Vibress runtime qualification." /tmp/post-theme.html >/dev/null
           echo "THEME_RENDER_CONTENT_VERIFIED=true"
 
+          # Team A — Live signed external hello-public plugin mounting & full HTTP lifecycle
+          PLUGIN_CAT="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/plugins/trusted-available")"
+          echo "TRUSTED_PLUGINS_CATALOG=$PLUGIN_CAT"
+          echo "$PLUGIN_CAT" | grep -F '"id":"hello-public"' >/dev/null
+          echo "$PLUGIN_CAT" | grep -F '"signatureVerified":true' >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/plugins/register-trusted" -H "Content-Type: application/json" -d '{"manifestId":"hello-public"}')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/plugins/register-trusted" -H "Cookie: $COOKIE_HDR" -H "Origin: https://evil.example" -H "Content-Type: application/json" -d '{"manifestId":"hello-public"}')" = "403"
+          REG_RESP="$(curl -sfS -w '\n%{http_code}' -X POST "$BASE/api/admin/v1/plugins/register-trusted" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{"manifestId":"hello-public"}')"
+          REG_CODE="$(echo "$REG_RESP" | tail -n1)"
+          REG_BODY="$(echo "$REG_RESP" | sed '$d')"
+          echo "PLUGIN_REGISTER_HTTP=$REG_CODE"
+          test "$REG_CODE" = "201"
+          PLUGIN_DB_ID="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("plugin",d).get("id",""))' "$REG_BODY")"
+          test -n "$PLUGIN_DB_ID"
+          curl -sfS -X POST "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/activate" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{}' >/dev/null
+          # Before publication enablement, public route must fail closed (404)
+          PRE_PUB_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
+          echo "PLUGIN_PRE_PUB_ENABLE_HTTP=$PRE_PUB_CODE"
+          test "$PRE_PUB_CODE" = "404"
+          curl -sfS -X PATCH "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/publication-state" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{"enabled":true}' >/dev/null
+          # Real public extension route (no undeclared query params) + localized public view in EN and AR
+          PUB_ROOT="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
+          echo "PLUGIN_PUBLIC_ROOT=$PUB_ROOT"
+          echo "$PUB_ROOT" | grep -F '"headline":"Hello, world"' >/dev/null
+          # Undeclared query key must fail closed (400)
+          UNDECLARED_Q_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary?locale=ar")"
+          echo "PLUGIN_UNDECLARED_QUERY_HTTP=$UNDECLARED_Q_CODE"
+          test "$UNDECLARED_Q_CODE" = "400"
+          PUB_EN="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/views/overview/page?locale=en")"
+          PUB_AR="$(curl -sfS "$BASE/api/content/v1/extensions/hello-public/views/overview/page?locale=ar")"
+          echo "PLUGIN_PUBLIC_VIEW_EN=$PUB_EN PLUGIN_PUBLIC_VIEW_AR=$PUB_AR"
+          echo "$PUB_EN" | grep -F '"headline":"Hello, world"' >/dev/null
+          echo "$PUB_AR" | grep -F '"headline":"مرحباً بالعالم"' >/dev/null
+          # Real admin HTTP routes + auth/origin denial
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/extensions/hello-public/v1/summary-admin")" = "401"
+          ADM_GET="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/extensions/hello-public/v1/summary-admin")"
+          echo "PLUGIN_ADMIN_GET=$ADM_GET"
+          echo "$ADM_GET" | grep -F '"installed":true' >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/extensions/hello-public/v1/summary-admin" -H "Cookie: $COOKIE_HDR" -H "Origin: https://evil.example" -H "Content-Type: application/json" -d '{"label":"test"}')" = "403"
+          ADM_POST="$(curl -sfS -X POST "$BASE/api/admin/v1/extensions/hello-public/v1/summary-admin" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{"label":"eco-check"}')"
+          echo "PLUGIN_ADMIN_POST=$ADM_POST"
+          echo "$ADM_POST" | grep -F '"accepted":true' >/dev/null
+          # Publication isolation toggle
+          curl -sfS -X PATCH "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/publication-state" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{"enabled":false}' >/dev/null
+          ISOLATED_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
+          echo "PLUGIN_DISABLED_PUB_HTTP=$ISOLATED_CODE"
+          test "$ISOLATED_CODE" = "404"
+          # Re-enable so active plugin state is included in Scenario G backup/restore parity
+          curl -sfS -X PATCH "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/publication-state" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{"enabled":true}' >/dev/null
+          # Coexistence with external starter-theme
+          COEXIST_POST_HTTP="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/posts/integrated-runtime-hello")"
+          test "$COEXIST_POST_HTTP" = "200"
+          echo "HELLO_PUBLIC_LIVE_LIFECYCLE_VERIFIED=true"
+
           # Scenario G — Real PG16 backup & restore into isolated database with row-count parity
           TB0=$(date +%s)
           docker exec "$PG_C" pg_dump -U vibress -d vibress -Fc > /tmp/vibress-eco.dump
@@ -526,7 +719,7 @@ jobs:
           TR0=$(date +%s)
           docker exec -i "$PG_C" pg_restore -U vibress -d vibress_restore_verify --exit-on-error --no-owner < /tmp/vibress-eco.dump
           TR1=$(date +%s)
-          QUERY="SELECT 'users='||(SELECT count(*) FROM users)||',publications='||(SELECT count(*) FROM publications)||',posts='||(SELECT count(*) FROM posts)||',themes='||(SELECT count(*) FROM theme_configurations)||',search_docs='||(SELECT count(*) FROM search_documents);"
+          QUERY="SELECT 'users='||(SELECT count(*) FROM users)||',publications='||(SELECT count(*) FROM publications)||',posts='||(SELECT count(*) FROM posts)||',themes='||(SELECT count(*) FROM theme_configurations)||',search_docs='||(SELECT count(*) FROM search_documents)||',plugins='||(SELECT count(*) FROM plugins);"
           SRC_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "$QUERY")"
           DST_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress_restore_verify -Atqc "$QUERY")"
           echo "SRC_COUNTS=$SRC_COUNTS"
@@ -540,6 +733,24 @@ jobs:
           test -n "$SRC_CONTENT"
           test "$SRC_CONTENT" = "$DST_CONTENT"
           echo "$DST_CONTENT" | grep -F "|Integrated Runtime Hello|integrated-runtime-hello|published|vibress-starter-theme|" >/dev/null
+
+          # Complete plugin deactivate + verify fail-closed removal guard (409 PLUGIN_HAS_PUBLICATIONS)
+          curl -sfS -X POST "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID/deactivate" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{}' >/dev/null
+          DEACT_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/content/v1/extensions/hello-public/v1/summary")"
+          echo "PLUGIN_DEACTIVATED_PUB_HTTP=$DEACT_CODE"
+          test "$DEACT_CODE" = "404"
+          DEL_RESP="$(curl -s -w '\n%{http_code}' -X DELETE "$BASE/api/admin/v1/plugins/$PLUGIN_DB_ID" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN")"
+          DEL_CODE="$(echo "$DEL_RESP" | tail -n1)"
+          DEL_BODY="$(echo "$DEL_RESP" | sed '$d')"
+          echo "PLUGIN_DELETE_HTTP=$DEL_CODE BODY=$DEL_BODY"
+          test "$DEL_CODE" = "409"
+          echo "$DEL_BODY" | grep -F "PLUGIN_HAS_PUBLICATIONS" >/dev/null
 
           # Scenario H — Bounded operational measurements
           HEALTH_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/nginx-health")"
@@ -593,5 +804,5 @@ jobs:
       - name: Tear down disposable runtime stack
         if: always()
         run: |
-          docker compose -f compose.setup-e2e.yml down -v --remove-orphans || true
-          rm -rf .eco-themes /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt /tmp/search-rebuild.json
+          docker compose -f compose.setup-e2e.yml -f /tmp/compose.eco-plugin.yml down -v --remove-orphans || docker compose -f compose.setup-e2e.yml down -v --remove-orphans || true
+          rm -rf .eco-themes /tmp/eco-artifact /tmp/eco-trusted-plugins /tmp/compose.eco-plugin.yml /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt /tmp/search-rebuild.json
