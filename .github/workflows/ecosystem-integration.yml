@@ -306,10 +306,13 @@ jobs:
           checkout_pinned "vibress/cli" "$CLI_SHA" ".eco-cli"
           checkout_pinned "vibress/installer" "$INSTALLER_SHA" ".eco-installer"
 
+      - name: Install cosign (pinned) for negative production trust boundary check
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Team B — Isolated non-production distribution qualification & installer trust boundary check
         run: |
           set -euo pipefail
-          trap 'rm -rf /tmp/eco-qual-bundle /tmp/eco-qual-stage /tmp/eco-qual-prod-reject /tmp/eco-qual-install' EXIT
+          trap 'rm -rf /tmp/eco-qual-bundle /tmp/eco-qual-stage /tmp/eco-qual-prod-reject /tmp/eco-qual-install /tmp/eco-qual-bundle.tar.gz /tmp/eco-preflight.out /tmp/eco-bootstrap-reject.err' EXIT
           # 1. Core installer regression tests & prerequisite dry-run
           bash scripts/test-install.sh
           bash scripts/install.sh --dir /tmp/eco-qual-install --site-url http://localhost:8899 --dry-run --prerequisites-only --non-interactive
@@ -326,7 +329,7 @@ jobs:
           tar -C /tmp/eco-qual-bundle -czf /tmp/eco-qual-bundle.tar.gz .
           mkdir -p -m 700 /tmp/eco-qual-stage /tmp/eco-qual-prod-reject
           # 4. Disposable Ed25519 qualification sign + verify + negative tamper/wrong-key checks
-          #    AND prove production prepare_bootstrap.py rejects the qualification-signed bundle.
+          #    AND prove production prepare_bootstrap.py rejects the qualification-signed bundle at cosign verify-blob.
           node --input-type=module -e '
             import assert from "node:assert/strict";
             import fs from "node:fs";
@@ -341,19 +344,17 @@ jobs:
               version: "0.2.0",
               tag: "v0.2.0",
               revision: process.env.GITHUB_SHA,
+              composeFile: "compose.dist.yml",
               distBundleSha256: "sha256:" + sha256(bundle),
-              composeDistSha256: "sha256:" + sha256(compose),
+              composeSha256: "sha256:" + sha256(compose),
             }));
             const qualKeys = generateKeyPairSync("ed25519");
             const wrongKeys = generateKeyPairSync("ed25519");
             const sig = sign(null, descriptor, qualKeys.privateKey);
             assert.equal(verify(null, descriptor, qualKeys.publicKey, sig), true);
-            // Negative: wrong signer rejected
             assert.equal(verify(null, descriptor, wrongKeys.publicKey, sig), false);
-            // Negative: tampered signature rejected
             const badSig = Buffer.from(sig); badSig[0] ^= 0xff;
             assert.equal(verify(null, descriptor, qualKeys.publicKey, badSig), false);
-            // Negative: modified descriptor rejected
             const badDesc = Buffer.from(descriptor); badDesc[0] ^= 0x01;
             assert.equal(verify(null, badDesc, qualKeys.publicKey, sig), false);
             fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json", descriptor, { mode: 0o600 });
@@ -362,18 +363,23 @@ jobs:
             fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json.pem", qualKeys.publicKey.export({ format: "pem", type: "spki" }), { mode: 0o600 });
             console.log(JSON.stringify({ qualBundleSha256: sha256(bundle), qualComposeSha256: sha256(compose), qualNegativesPassed: true }));
           '
-          # Negative isolation check: production prepare_bootstrap.py MUST reject the qualification-signed release
-          if python3 -I -B .eco-installer/scripts/prepare_bootstrap.py \
-            --staging-dir /tmp/eco-qual-prod-reject \
+          # Negative isolation check: production prepare_bootstrap.py MUST reach cosign verify-blob and reject the qualification-signed release
+          set +e
+          python3 -I -B .eco-installer/scripts/prepare_bootstrap.py \
+            --stage /tmp/eco-qual-prod-reject \
+            --output-parent /tmp/eco-qual-stage \
             --version 0.2.0 \
             --revision "$(git rev-parse HEAD)" \
             --descriptor-sha256 "$(sha256sum /tmp/eco-qual-prod-reject/vibress-release-descriptor.json | awk '{print $1}')" \
-            --output-dir /tmp/eco-qual-stage >/dev/null 2>&1; then
-            echo "::error::Production prepare_bootstrap.py accepted a non-production qualification bundle!"
-            exit 1
-          fi
+            >/dev/null 2>/tmp/eco-bootstrap-reject.err
+          BOOT_RC=$?
+          set -e
+          echo "PROD_BOOTSTRAP_REJECT_RC=$BOOT_RC"
+          cat /tmp/eco-bootstrap-reject.err
+          test "$BOOT_RC" -ne 0
+          test "$BOOT_RC" -ne 2
+          grep -Eqi 'cosign|certificate|signature|verify' /tmp/eco-bootstrap-reject.err
           echo "PROD_TRUST_REJECTED_QUALIFICATION_BUNDLE=true"
-          rm -f /tmp/eco-qual-bundle.tar.gz /tmp/eco-preflight.out
 
       - name: Prepare disposable Ed25519-signed trusted plugin bundle (Team A)
         id: plugin_bundle
@@ -826,6 +832,7 @@ jobs:
           VIBRESS_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           NEWSLETTER_UNSUBSCRIBE_SECRET=setup-e2e-unsub-secret
           EOF
+          chmod 600 /tmp/eco-cli-install/.env
           CLI_BIN="node .eco-cli/packages/cli/dist/cli.js"
           CLI_VER="$($CLI_BIN version --json)"
           echo "CLI_VERSION=$CLI_VER"
@@ -848,6 +855,7 @@ jobs:
           echo "CLI_OPERATIONAL_LIFECYCLE_VERIFIED=true"
 
           # Team D — Product-level scripts/backup.sh & scripts/restore.sh (HMAC-SHA256 signed + --with-content + tamper rejection)
+          SRC_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "$QUERY")"
           docker volume rm -f vibress_eco_media_src vibress_eco_media_dst >/dev/null 2>&1 || true
           docker volume create vibress_eco_media_src >/dev/null
           docker volume create vibress_eco_media_dst >/dev/null
@@ -862,22 +870,22 @@ jobs:
           CONTENT_ARCHIVE="$(ls /tmp/eco-backups/vibress_content_*.tar.gz)"
           BACKUP_MANIFEST="$(ls /tmp/eco-backups/vibress_backup_manifest_*.json)"
           test -f "${BACKUP_MANIFEST}.sig"
-          # Negative tamper checks (must fail closed)
-          if bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>&1; then
-            echo "::error::restore.sh accepted signed backup without BACKUP_SIGNING_KEY!"
-            exit 1
-          fi
-          if BACKUP_SIGNING_KEY="wrong-key" bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>&1; then
-            echo "::error::restore.sh accepted signed backup with wrong BACKUP_SIGNING_KEY!"
-            exit 1
-          fi
+          # Negative tamper checks (must fail closed with expected HMAC/key error)
+          set +e
+          bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>/tmp/eco-r1.err
+          R1=$?
+          BACKUP_SIGNING_KEY="wrong-key" bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>/tmp/eco-r2.err
+          R2=$?
           cp "${BACKUP_MANIFEST}.sig" /tmp/eco-orig.sig
           printf 'deadbeef\n' > "${BACKUP_MANIFEST}.sig"
-          if BACKUP_SIGNING_KEY="$DISPOSABLE_BACKUP_KEY" bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>&1; then
-            echo "::error::restore.sh accepted tampered manifest signature!"
-            exit 1
-          fi
+          BACKUP_SIGNING_KEY="$DISPOSABLE_BACKUP_KEY" bash scripts/restore.sh "$DB_ARCHIVE" vibress_restore_product --manifest "$BACKUP_MANIFEST" --compose-file compose.setup-e2e.yml --confirm >/dev/null 2>/tmp/eco-r3.err
+          R3=$?
           mv /tmp/eco-orig.sig "${BACKUP_MANIFEST}.sig"
+          set -e
+          test "$R1" -ne 0 && grep -F "BACKUP_SIGNING_KEY is not configured" /tmp/eco-r1.err >/dev/null
+          test "$R2" -ne 0 && grep -F "verification FAILED" /tmp/eco-r2.err >/dev/null
+          test "$R3" -ne 0 && grep -F "verification FAILED" /tmp/eco-r3.err >/dev/null
+          rm -f /tmp/eco-r1.err /tmp/eco-r2.err /tmp/eco-r3.err
           echo "BACKUP_TAMPER_REJECTIONS_VERIFIED=true"
           # Real signed product restore into separate DB + separate content volume
           BACKUP_SIGNING_KEY="$DISPOSABLE_BACKUP_KEY" \
