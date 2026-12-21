@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-21",
+  "organization": "vibress",
+  "publicationAuthorized": false,
+  "productionAuthorized": false,
+  "backupErasureClaim": "NOT_CLAIMED",
+  "holds": [
+    "PRODUCTION_NO_GO",
+    "RISK_ACCEPTANCE_NONE",
+    "RELEASE_AUTHORIZATION_PENDING",
+    "CORE_RELEASE_PUBLICATION_FROZEN",
+    "ECOSYSTEM_PUBLICATION_FROZEN",
+    "M09_M12_DEVELOPMENT_FROZEN"
+  ],
+  "deferredOwnerDecisions": [
+    "DEC-01",
+    "DEC-02/R40",
+    "DEC-03",
+    "R26/R35/F-012",
+    "M03-D-01",
+    "M03-D-02",
+    "M03-D-03",
+    "DEC-10",
+    "DEC-11",
+    "G7"
+  ],
+  "featureHolds": [
+    "M04_BATCH_03_RUNTIME",
+    "DELTA-08",
+    "P07-RC-C"
+  ],
+  "compatibility": {
+    "coreVersion": "0.2.0",
+    "studioVersion": "0.1.0",
+    "pluginSdkPackage": "@vibress/plugin-sdk",
+    "pluginSdkVersion": "1.2.0-rc.2",
+    "pluginSdkPublishedOnNpm": false,
+    "nodeEngine": ">=24.22.3 <25",
+    "packageManager": "pnpm@11.22.0",
+    "postgresMajor": 16,
+    "redisMajor": 7
+  },
+  "repositories": [
+    {
+      "repository": "vibress/vibress",
+      "classification": "required_production",
+      "branch": "main",
+      "sha": "6b112120d1142cadb1d4b55acd0eabcc5c193e23",
+      "tree": "c2a8059acabf8c95bd1a06bfa998ecc0a893c9ff",
+      "version": "0.2.0",
+      "dependsOn": ["vibress/studio"],
+      "notes": "Core CMS, API, Worker, Admin, Web, Portal, Database, and @vibress/plugin-sdk (1.2.0-rc.2, unpublished)."
+    },
+    {
+      "repository": "vibress/studio",
+      "classification": "required_production",
+      "branch": "main",
+      "sha": "8191a94b6e4ba65b896301a3c73da5ed838c789b",
+      "tree": "7471450d506633c62ab9e4bc98c528eae5e34464",
+      "version": "0.1.0",
+      "dependsOn": [],
+      "notes": "13 published Studio packages; 12 consumed by Core across 19 exact 0.1.0 dependency pins."
+    },
+    {
+      "repository": "vibress/plugins",
+      "classification": "optional_ecosystem",
+      "branch": "main",
+      "sha": "fff17fb659fdcb760334898de9a55e9529ef6f47",
+      "tree": "6be0d2aaa07662081030f7ad5e47b2d42a817d1d",
+      "version": "catalog-v1",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Catalog currently sets coreTag=main, sdkApiVersion=1.0.0, sdkPackageVersion=1.1.0, candidates=[]; do not repoint until DEC-10 authorizes SDK publish."
+    },
+    {
+      "repository": "vibress/themes",
+      "classification": "optional_ecosystem",
+      "branch": "main",
+      "sha": "8ec8d22e3c2132898e4756372bee97caf84f1d7d",
+      "tree": "25c560e066f926ee30464d1c56da8919e56b84c5",
+      "version": "1.1.0",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Theme catalog metadata (candidates=[]); decoupled from historical Core v1.1.0 tag."
+    },
+    {
+      "repository": "vibress/cli",
+      "classification": "supporting_development",
+      "branch": "main",
+      "sha": "dae66096434f3f46bb2bacf3b3519b51af48d801",
+      "tree": "7ecb872c0aa13e35357c3f081fb09b7c690d2f0c",
+      "version": "0.2.0",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Operator CLI distribution contract; Node >=24.0.0; no independently published artifact yet."
+    },
+    {
+      "repository": "vibress/installer",
+      "classification": "supporting_development",
+      "branch": "main",
+      "sha": "88ee57259a09f8ea33a539cb6340ec69567fc8b5",
+      "tree": "255e4299bc47e94e0fb236970e2122a41a9be8f3",
+      "version": "preflight-foundation",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Official installer entrypoint and preflight verification; no independently published artifact yet."
+    },
+    {
+      "repository": "vibress/docs",
+      "classification": "supporting_development",
+      "branch": "main",
+      "sha": "171208efe0ffca72187ce5e59dd747fce616bcca",
+      "tree": "c5667c56143b9ecdc985edb31ac1f81dd652e3df",
+      "version": "main-guides",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Public documentation site deployed via GitHub Pages; guides aligned with main."
+    },
+    {
+      "repository": "vibress/examples",
+      "classification": "optional_ecosystem",
+      "branch": "main",
+      "sha": "e62572177028d6d911a392197722614edb32d1e8",
+      "tree": "d0c9c3b620e2377d4ab4d58f081d652349ed90d2",
+      "version": "unreleased",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Public API examples; decoupled from historical Core v1.1.0 tag."
+    },
+    {
+      "repository": "vibress/helm-charts",
+      "classification": "optional_ecosystem",
+      "branch": "main",
+      "sha": "b6c121a84de6f28f3ebf81f0e440b8e1f2212a2e",
+      "tree": "dc8baf521653cb19e565a771ab6544785be1d6be",
+      "version": "planning",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Kubernetes/Helm contracts and planning; no published chart."
+    },
+    {
+      "repository": "vibress/translations",
+      "classification": "optional_ecosystem",
+      "branch": "main",
+      "sha": "ea3a268596da4ac4f1b2b668e80794544275bb0a",
+      "tree": "29c99956125cb4242480cd479a0a2832e620bb55",
+      "version": "unreleased",
+      "dependsOn": ["vibress/vibress", "vibress/docs"],
+      "notes": "Localization and Arabic/RTL translation assets."
+    },
+    {
+      "repository": "vibress/lms",
+      "classification": "supporting_development",
+      "branch": "main",
+      "sha": "f756a92e1b6cb79b296c9b6fc1540302dd0451e7",
+      "tree": "941a5ac5e5a8136c14bb67a75366e912da2bd425",
+      "version": "fixture",
+      "dependsOn": ["vibress/vibress"],
+      "notes": "Pinned external application fixture verified by Core CI Pinned LMS fixtures job."
+    },
+    {
+      "repository": "vibress/marketplace",
+      "classification": "frozen_future",
+      "branch": "main",
+      "sha": "16925bf52ecd351daefc3aafd4e1340675a5173b",
+      "tree": "50ceb2d6d0ab64a7df3ef3460684f168614d3250",
+      "version": "frozen",
+      "dependsOn": [],
+      "notes": "M12 scope; frozen under M09_M12_DEVELOPMENT_FROZEN."
+    },
+    {
+      "repository": "vibress/.github",
+      "classification": "supporting_development",
+      "branch": "main",
+      "sha": "48574aa2ac7307f62099709c1de488e8852a6afe",
+      "tree": "b7191d302c84227159be6f8bcb6e0918d8eaef62",
+      "version": "org-profile",
+      "dependsOn": [],
+      "notes": "Organization profile and community health defaults."
+    },
+    {
+      "repository": "vibress/website",
+      "classification": "out_of_scope_separate_track",
+      "branch": "main",
+      "sha": "34360edc6660c957128e082e950e566cc1b90051",
+      "tree": "6418e6818b9c95ee82d17c90de5597ba7230f803",
+      "version": "draft",
+      "dependsOn": [],
+      "notes": "Separate public marketing website track (open PR #1)."
+    }
+  ],
+  "publicationOrder": [
+    "1. Owner ratifies deferred decisions (DEC-01, DEC-02/R40, DEC-03, R26/R35/F-012, M03 D-01/D-02/D-03, DEC-10, DEC-11, G7).",
+    "2. Publish @vibress/plugin-sdk via gated npm-sdk-rc-publish.yml with explicit NPM_APPROVED_SHA and provenance verification.",
+    "3. Update vibress/plugins/catalog/plugins.json to reference the newly published SDK version.",
+    "4. Publish Core 0.2.0 OCI images (linux/amd64, linux/arm64) via gated ghcr-publish.yml and record digests/SBOMs.",
+    "5. Create Core v0.2.0 release notes referencing verified Core/Studio/SDK SHAs and digests (Studio remains 0.1.0).",
+    "6. Align vibress/cli, vibress/installer, vibress/themes, and vibress/docs to published digests and run post-publish smoke."
+  ]
+}
