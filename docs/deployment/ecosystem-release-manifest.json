@@ -66,11 +66,11 @@
       "repository": "vibress/plugins",
       "classification": "optional_ecosystem",
       "branch": "main",
-      "sha": "43b31b58014b9810792d55c20c25c67df2352716",
-      "tree": "e325203a7dc251921acc012d78c5737110bfa72d",
+      "sha": "d896ec5f9788626e19ba4eb634fbf197f7fc959d",
+      "tree": "ac7e7da43bfd9c12c930bdb7ab411b5bc23a1694",
       "version": "catalog-v1",
       "dependsOn": ["vibress/vibress"],
-      "notes": "PR #5 synced all 27 Core @vibress/plugin-sdk capabilities; PR #6 added examples/hello-public package.json & tsconfig.json. Catalog currently sets coreTag=main, sdkApiVersion=1.0.0, sdkPackageVersion=1.1.0, candidates=[]; do not repoint until DEC-10 authorizes SDK publish."
+      "notes": "PR #5 synced all 27 Core @vibress/plugin-sdk capabilities; PR #6 added examples/hello-public package.json & tsconfig.json; PR #7 added 1.2.0-rc.2 to hello-public peerDependencies. Catalog currently sets coreTag=main, sdkApiVersion=1.0.0, sdkPackageVersion=1.1.0, candidates=[]; do not repoint until DEC-10 authorizes SDK publish."
     },
     {
       "repository": "vibress/themes",
