@@ -1,0 +1,207 @@
+name: Ecosystem Integration (Linux)
+
+# Non-publishing integrated qualification workflow driven by
+# docs/deployment/ecosystem-release-manifest.json.
+# Preserves PRODUCTION_NO_GO and all publication freezes: zero secrets,
+# contents: read only, no npm publish, no OCI push, no release/tag creation.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/ecosystem-integration.yml"
+      - "docs/deployment/ecosystem-release-manifest.json"
+      - "scripts/verify-ecosystem-manifest.mjs"
+      - "packages/plugin-sdk/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ecosystem-integration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-ecosystem-qualification:
+    name: Integrated Ecosystem Qualification (Ubuntu Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout Core candidate
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.22.0
+
+      - name: Setup Node.js 24.22.3
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.3"
+          cache: "pnpm"
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Verify Core candidate and validate ecosystem manifest
+        id: manifest
+        run: |
+          set -euo pipefail
+          pnpm verify:ecosystem-manifest
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const m = JSON.parse(fs.readFileSync("docs/deployment/ecosystem-release-manifest.json","utf8"));
+            if (m.publicationAuthorized !== false || m.productionAuthorized !== false) process.exit(1);
+            const pin = (name) => m.repositories.find((r) => r.repository === name)?.sha ?? "";
+            const lines = [
+              `plugins_sha=${pin("vibress/plugins")}`,
+              `themes_sha=${pin("vibress/themes")}`,
+              `cli_sha=${pin("vibress/cli")}`,
+              `installer_sha=${pin("vibress/installer")}`,
+              `studio_sha=${pin("vibress/studio")}`,
+              `core_version=${m.compatibility.coreVersion}`,
+              `studio_version=${m.compatibility.studioVersion}`,
+              `sdk_version=${m.compatibility.pluginSdkVersion}`,
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join("\n") + "\n");
+          '
+          echo "core_head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "core_tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+          bash --version | head -n 1
+
+      - name: Checkout pinned companion repositories (read-only)
+        run: |
+          set -euo pipefail
+          rm -rf .ecosystem-deps
+          mkdir -p .ecosystem-deps
+          checkout_pinned() {
+            local repo="$1" sha="$2" dir="$3"
+            test -n "$sha"
+            git init "$dir" >/dev/null
+            git -C "$dir" remote add origin "https://github.com/${repo}.git"
+            git -C "$dir" fetch --depth 1 origin "$sha"
+            git -C "$dir" checkout --detach "$sha"
+            test "$(git -C "$dir" rev-parse HEAD)" = "$sha"
+          }
+          checkout_pinned "vibress/plugins" "${{ steps.manifest.outputs.plugins_sha }}" ".ecosystem-deps/plugins"
+          checkout_pinned "vibress/themes" "${{ steps.manifest.outputs.themes_sha }}" ".ecosystem-deps/themes"
+          checkout_pinned "vibress/cli" "${{ steps.manifest.outputs.cli_sha }}" ".ecosystem-deps/cli"
+          checkout_pinned "vibress/installer" "${{ steps.manifest.outputs.installer_sha }}" ".ecosystem-deps/installer"
+
+      - name: Build & pack @vibress/plugin-sdk and verify strict TS external consumer
+        id: sdk
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --filter @vibress/plugin-sdk...
+          pnpm --filter @vibress/plugin-sdk build
+          rm -rf /tmp/eco-sdk && mkdir -p /tmp/eco-sdk/consumer
+          (cd packages/plugin-sdk && pnpm pack --pack-destination /tmp/eco-sdk >/dev/null)
+          TARBALL="$(ls /tmp/eco-sdk/vibress-plugin-sdk-*.tgz)"
+          TAR_SHA256="$(sha256sum "$TARBALL" | awk '{print $1}')"
+          TAR_ENTRIES="$(tar -tzf "$TARBALL")"
+          if printf '%s\n' "$TAR_ENTRIES" | grep -F '__tests__' >/dev/null; then
+            echo "::error::SDK tarball leaked __tests__"
+            exit 1
+          fi
+          echo "tarball_sha256=$TAR_SHA256" >> "$GITHUB_OUTPUT"
+          echo "tarball_name=$(basename "$TARBALL")" >> "$GITHUB_OUTPUT"
+          cat <<'EOF' > /tmp/eco-sdk/consumer/package.json
+          {"name":"vibress-eco-sdk-consumer","private":true,"type":"module"}
+          EOF
+          (cd /tmp/eco-sdk/consumer && npm install --no-audit --no-fund "$TARBALL" typescript @types/node >/dev/null)
+          cat <<'EOF' > /tmp/eco-sdk/consumer/tsconfig.json
+          {
+            "compilerOptions": {
+              "target": "ES2022",
+              "module": "NodeNext",
+              "moduleResolution": "NodeNext",
+              "strict": true,
+              "noEmit": true,
+              "skipLibCheck": false
+            },
+            "include": ["index.ts"]
+          }
+          EOF
+          cat <<'EOF' > /tmp/eco-sdk/consumer/index.ts
+          import { SDK_VERSION, definePlugin, type PluginDefinition } from "@vibress/plugin-sdk";
+          export const plugin = definePlugin({
+            manifest: {
+              id: "hello-public-eco-check",
+              name: "Hello Public Eco Check",
+              version: "0.1.0",
+              vibressApiVersion: SDK_VERSION,
+              entrypoint: "./dist/index.js",
+              capabilities: []
+            }
+          }) satisfies PluginDefinition;
+          EOF
+          (cd /tmp/eco-sdk/consumer && npx tsc --noEmit && node -e "import('@vibress/plugin-sdk').then(m => { console.log('SDK_EXPORTS=' + Object.keys(m).length); if (Object.keys(m).length < 20) process.exit(1); })")
+
+      - name: Run vibress/plugins catalog & reference plugin verification
+        run: |
+          set -euo pipefail
+          (cd .ecosystem-deps/plugins && python3 scripts/check_catalog.py && python3 -m unittest discover -s tests -v)
+
+      - name: Run vibress/themes starter-theme & catalog verification
+        run: |
+          set -euo pipefail
+          (cd .ecosystem-deps/themes && node VIBRESS_THEME_DESIGNER_PACKAGE/scripts/validate-theme.mjs VIBRESS_THEME_DESIGNER_PACKAGE/starter-theme && python3 -m unittest discover -s tests -v)
+
+      - name: Run vibress/cli TypeScript & Linux distribution/lifecycle/smoke suites
+        run: |
+          set -euo pipefail
+          (cd .ecosystem-deps/cli && npm ci --no-audit --no-fund >/dev/null && npm --prefix packages/cli test && python3 -m unittest discover -s tests -v)
+
+      - name: Run vibress/installer Linux preflight/fetch/bootstrap/rehearsal suites
+        run: |
+          set -euo pipefail
+          (cd .ecosystem-deps/installer && python3 -m unittest discover -s tests -v)
+
+      - name: Record candidate evidence summary
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p .ecosystem-evidence
+          cat <<EOF > .ecosystem-evidence/summary.json
+          {
+            "coreHead": "${{ steps.manifest.outputs.core_head }}",
+            "coreTree": "${{ steps.manifest.outputs.core_tree }}",
+            "coreVersion": "${{ steps.manifest.outputs.core_version }}",
+            "studioSha": "${{ steps.manifest.outputs.studio_sha }}",
+            "studioVersion": "${{ steps.manifest.outputs.studio_version }}",
+            "sdkVersion": "${{ steps.manifest.outputs.sdk_version }}",
+            "sdkTarball": "${{ steps.sdk.outputs.tarball_name }}",
+            "sdkTarballSha256": "${{ steps.sdk.outputs.tarball_sha256 }}",
+            "pluginsSha": "${{ steps.manifest.outputs.plugins_sha }}",
+            "themesSha": "${{ steps.manifest.outputs.themes_sha }}",
+            "cliSha": "${{ steps.manifest.outputs.cli_sha }}",
+            "installerSha": "${{ steps.manifest.outputs.installer_sha }}",
+            "publicationAuthorized": false,
+            "productionAuthorized": false,
+            "holds": [
+              "PRODUCTION_NO_GO",
+              "RISK_ACCEPTANCE_NONE",
+              "RELEASE_AUTHORIZATION_PENDING",
+              "CORE_RELEASE_PUBLICATION_FROZEN",
+              "ECOSYSTEM_PUBLICATION_FROZEN",
+              "M09_M12_DEVELOPMENT_FROZEN"
+            ]
+          }
+          EOF
+          cat .ecosystem-evidence/summary.json
+          rm -rf .ecosystem-deps /tmp/eco-sdk
+
+      - name: Upload non-publishing candidate evidence artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ecosystem-candidate-evidence
+          path: .ecosystem-evidence/summary.json
+          retention-days: 30
