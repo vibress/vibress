@@ -166,6 +166,41 @@ jobs:
             if (missing.length > 0 || extra.length > 0) process.exit(1);
           '
 
+      - name: Build external hello-public plugin against local SDK tarball (strict peer check)
+        id: hello_public
+        run: |
+          set -euo pipefail
+          TARBALL="$(ls /tmp/eco-sdk/vibress-plugin-sdk-*.tgz)"
+          rm -rf /tmp/eco-hello-public
+          cp -r .ecosystem-deps/plugins/examples/hello-public /tmp/eco-hello-public
+          PEER_STATUS="pass"
+          if ! (cd /tmp/eco-hello-public && npm install --no-audit --no-fund --save-dev "$TARBALL" typescript @types/node 2>&1 | tee /tmp/eco-hello-public-npm.log); then
+            PEER_STATUS="fail"
+            echo "::warning::npm strict peer-dependency check failed for hello-public (^1.0.0) vs local @vibress/plugin-sdk tarball"
+            cat /tmp/eco-hello-public-npm.log
+            echo "hello_public_peer_status=$PEER_STATUS" >> "$GITHUB_OUTPUT"
+            echo "hello_public_build_verified=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          (cd /tmp/eco-hello-public && npm run typecheck && npm run build)
+          test -f /tmp/eco-hello-public/dist/index.mjs
+          test -f /tmp/eco-hello-public/dist/index.d.ts
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            const mod = await import("/tmp/eco-hello-public/dist/index.mjs");
+            assert.equal(mod.manifest.id, "hello-public");
+            assert.equal(mod.manifest.entrypoint, "dist/index.mjs");
+            assert.ok(Array.isArray(mod.plugin.routes) && mod.plugin.routes.length === 3);
+            const pubRoute = mod.plugin.routes.find((r) => r.id === "summary" && r.audience === "public");
+            assert.ok(pubRoute);
+            assert.deepEqual(pubRoute.handle({ query: {}, body: {} }, { locale: "en", principal: { kind: "public" } }), { headline: "Hello, world", count: 1 });
+            assert.deepEqual(pubRoute.handle({ query: {}, body: {} }, { locale: "ar", principal: { kind: "public" } }), { headline: "مرحباً بالعالم", count: 1 });
+            console.log("HELLO_PUBLIC_BUILT_AND_VERIFIED=true");
+          '
+          echo "hello_public_peer_status=$PEER_STATUS" >> "$GITHUB_OUTPUT"
+          echo "hello_public_build_verified=true" >> "$GITHUB_OUTPUT"
+          rm -rf /tmp/eco-hello-public /tmp/eco-hello-public-npm.log
+
       - name: Run vibress/themes starter-theme & catalog verification
         run: |
           set -euo pipefail
@@ -196,6 +231,8 @@ jobs:
             "sdkVersion": "${{ steps.manifest.outputs.sdk_version }}",
             "sdkTarball": "${{ steps.sdk.outputs.tarball_name }}",
             "sdkTarballSha256": "${{ steps.sdk.outputs.tarball_sha256 }}",
+            "helloPublicPeerStatus": "${{ steps.hello_public.outputs.hello_public_peer_status }}",
+            "helloPublicBuildVerified": "${{ steps.hello_public.outputs.hello_public_build_verified }}",
             "pluginsSha": "${{ steps.manifest.outputs.plugins_sha }}",
             "themesSha": "${{ steps.manifest.outputs.themes_sha }}",
             "cliSha": "${{ steps.manifest.outputs.cli_sha }}",
@@ -403,6 +440,53 @@ jobs:
           test "$POST_HTTP" = "200"
           grep -F "Integrated Runtime Hello" /tmp/rendered-post.html >/dev/null
 
+          # Scenario C — Real Worker durable execution (API -> Redis/BullMQ -> Worker -> PG16 search_documents)
+          SEARCH_UNAUTH_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/search/rebuild")"
+          echo "SEARCH_REBUILD_UNAUTH_HTTP=$SEARCH_UNAUTH_CODE"
+          test "$SEARCH_UNAUTH_CODE" = "401"
+          SEARCH_BAD_ORIGIN_CODE="$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST "$BASE/api/admin/v1/search/rebuild" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: https://evil.example")"
+          echo "SEARCH_REBUILD_BAD_ORIGIN_HTTP=$SEARCH_BAD_ORIGIN_CODE"
+          test "$SEARCH_BAD_ORIGIN_CODE" = "403"
+          REBUILD_CODE="$(curl -s -o /tmp/search-rebuild.json -w '%{http_code}' \
+            -X POST "$BASE/api/admin/v1/search/rebuild" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{}')"
+          echo "SEARCH_REBUILD_HTTP=$REBUILD_CODE BODY=$(cat /tmp/search-rebuild.json)"
+          test "$REBUILD_CODE" = "202"
+          SEARCH_COUNT=0
+          for i in $(seq 1 30); do
+            RESP="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count")"
+            SEARCH_COUNT="$(python3 -c 'import json,sys; print(int(json.loads(sys.argv[1]).get("count",0)))' "$RESP")"
+            if [ "$SEARCH_COUNT" -ge 1 ]; then
+              break
+            fi
+            sleep 2
+          done
+          echo "SEARCH_INDEX_COUNT_AFTER_WORKER=$SEARCH_COUNT"
+          test "$SEARCH_COUNT" -ge 1
+          # Idempotency: second rebuild must not duplicate search_documents rows
+          REBUILD2_CODE="$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST "$BASE/api/admin/v1/search/rebuild" \
+            -H "Cookie: $COOKIE_HDR" \
+            -H "Origin: $ORIGIN" \
+            -H "Content-Type: application/json" \
+            -d '{}')"
+          test "$REBUILD2_CODE" = "202"
+          sleep 3
+          RESP2="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count")"
+          SEARCH_COUNT_2="$(python3 -c 'import json,sys; print(int(json.loads(sys.argv[1]).get("count",0)))' "$RESP2")"
+          echo "SEARCH_INDEX_COUNT_AFTER_SECOND_REBUILD=$SEARCH_COUNT_2"
+          test "$SEARCH_COUNT" = "$SEARCH_COUNT_2"
+          PG_C="$(docker compose -f compose.setup-e2e.yml ps -q postgres)"
+          SEARCH_ROW="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "SELECT entity_type||'|'||slug||'|'||title||'|'||searchable FROM search_documents WHERE slug='integrated-runtime-hello' ORDER BY id LIMIT 1;")"
+          echo "SEARCH_DOC_ROW=$SEARCH_ROW"
+          echo "$SEARCH_ROW" | grep -F "post|integrated-runtime-hello|Integrated Runtime Hello|t" >/dev/null
+
           # Scenario D — Package, upload, activate & render REAL external starter-theme
           (cd .eco-themes/VIBRESS_THEME_DESIGNER_PACKAGE/starter-theme && zip -rq /tmp/vibress-starter-theme.zip .)
           THEME_ZIP_SHA256="$(sha256sum /tmp/vibress-starter-theme.zip | awk '{print $1}')"
@@ -433,7 +517,6 @@ jobs:
           echo "THEME_RENDER_CONTENT_VERIFIED=true"
 
           # Scenario G — Real PG16 backup & restore into isolated database with row-count parity
-          PG_C="$(docker compose -f compose.setup-e2e.yml ps -q postgres)"
           TB0=$(date +%s)
           docker exec "$PG_C" pg_dump -U vibress -d vibress -Fc > /tmp/vibress-eco.dump
           TB1=$(date +%s)
@@ -443,7 +526,7 @@ jobs:
           TR0=$(date +%s)
           docker exec -i "$PG_C" pg_restore -U vibress -d vibress_restore_verify --exit-on-error --no-owner < /tmp/vibress-eco.dump
           TR1=$(date +%s)
-          QUERY="SELECT 'users='||(SELECT count(*) FROM users)||',publications='||(SELECT count(*) FROM publications)||',posts='||(SELECT count(*) FROM posts)||',themes='||(SELECT count(*) FROM theme_configurations);"
+          QUERY="SELECT 'users='||(SELECT count(*) FROM users)||',publications='||(SELECT count(*) FROM publications)||',posts='||(SELECT count(*) FROM posts)||',themes='||(SELECT count(*) FROM theme_configurations)||',search_docs='||(SELECT count(*) FROM search_documents);"
           SRC_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "$QUERY")"
           DST_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress_restore_verify -Atqc "$QUERY")"
           echo "SRC_COUNTS=$SRC_COUNTS"
@@ -471,6 +554,9 @@ jobs:
             "coreTree": "$(git rev-parse HEAD^{tree})",
             "startupSeconds": $STARTUP_SECONDS,
             "workerReady": true,
+            "workerSearchRebuildHttp": $REBUILD_CODE,
+            "workerSearchIndexCount": $SEARCH_COUNT,
+            "workerSearchIndexIdempotent": true,
             "setupReplayHttp": $REPLAY_CODE,
             "unauthThemesHttp": $UNAUTH_CODE,
             "badOriginHttp": $BAD_ORIGIN_CODE,
@@ -508,4 +594,4 @@ jobs:
         if: always()
         run: |
           docker compose -f compose.setup-e2e.yml down -v --remove-orphans || true
-          rm -rf .eco-themes /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt
+          rm -rf .eco-themes /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt /tmp/search-rebuild.json
