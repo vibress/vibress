@@ -312,8 +312,10 @@ jobs:
 
           # Security negative checks
           UNAUTH_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/themes")"
-          echo "UNAUTH_THEMES_HTTP=$UNAUTH_CODE"
+          UNAUTH_POSTS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/posts")"
+          echo "UNAUTH_THEMES_HTTP=$UNAUTH_CODE UNAUTH_POSTS_HTTP=$UNAUTH_POSTS_CODE"
           test "$UNAUTH_CODE" = "401"
+          test "$UNAUTH_POSTS_CODE" = "401"
           BAD_ORIGIN_CODE="$(curl -s -o /dev/null -w '%{http_code}' \
             -X POST "$BASE/api/admin/v1/themes/vibress-default/activate" \
             -H "Cookie: $COOKIE_HDR" \
@@ -382,11 +384,19 @@ jobs:
             -H "Origin: $ORIGIN" \
             -H "Content-Type: application/json" \
             -d '{}' >/dev/null
+          ACTIVE_THEME="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/themes/active")"
+          echo "ACTIVE_THEME=$ACTIVE_THEME"
+          echo "$ACTIVE_THEME" | grep -F '"themeId":"vibress-starter-theme"' >/dev/null
           HOME_AFTER_THEME_HTTP="$(curl -s -o /tmp/home-theme.html -w '%{http_code}' "$BASE/")"
           POST_AFTER_THEME_HTTP="$(curl -s -o /tmp/post-theme.html -w '%{http_code}' "$BASE/posts/integrated-runtime-hello")"
           echo "HOME_AFTER_THEME_HTTP=$HOME_AFTER_THEME_HTTP POST_AFTER_THEME_HTTP=$POST_AFTER_THEME_HTTP"
           test "$HOME_AFTER_THEME_HTTP" = "200"
           test "$POST_AFTER_THEME_HTTP" = "200"
+          grep -F "Vibress Integrated Check" /tmp/home-theme.html >/dev/null
+          grep -F "Integrated Runtime Hello" /tmp/home-theme.html >/dev/null
+          grep -F "Integrated Runtime Hello" /tmp/post-theme.html >/dev/null
+          grep -F "Hello from integrated Vibress runtime qualification." /tmp/post-theme.html >/dev/null
+          echo "THEME_RENDER_CONTENT_VERIFIED=true"
 
           # Scenario G — Real PG16 backup & restore into isolated database with row-count parity
           PG_C="$(docker compose -f compose.setup-e2e.yml ps -q postgres)"
@@ -405,6 +415,14 @@ jobs:
           echo "SRC_COUNTS=$SRC_COUNTS"
           echo "DST_COUNTS=$DST_COUNTS"
           test "$SRC_COUNTS" = "$DST_COUNTS"
+          CONTENT_Q="SELECT p.id||'|'||p.title||'|'||p.slug||'|'||p.status||'|'||tc.theme_id||'|'||tc.theme_version FROM posts p CROSS JOIN theme_configurations tc WHERE p.slug='integrated-runtime-hello' ORDER BY p.id, tc.theme_id;"
+          SRC_CONTENT="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "$CONTENT_Q")"
+          DST_CONTENT="$(docker exec "$PG_C" psql -U vibress -d vibress_restore_verify -Atqc "$CONTENT_Q")"
+          echo "SRC_CONTENT=$SRC_CONTENT"
+          echo "DST_CONTENT=$DST_CONTENT"
+          test -n "$SRC_CONTENT"
+          test "$SRC_CONTENT" = "$DST_CONTENT"
+          echo "$DST_CONTENT" | grep -F "|Integrated Runtime Hello|integrated-runtime-hello|published|vibress-starter-theme|" >/dev/null
 
           # Scenario H — Bounded operational measurements
           HEALTH_MS="$(curl -s -o /dev/null -w '%{time_total}' "$BASE/nginx-health")"
@@ -455,4 +473,4 @@ jobs:
         if: always()
         run: |
           docker compose -f compose.setup-e2e.yml down -v --remove-orphans || true
-          rm -rf .eco-themes /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json
+          rm -rf .eco-themes /tmp/vibress-starter-theme.zip /tmp/vibress-eco.dump /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/home-theme.html /tmp/post-theme.html /tmp/docker-stats.txt
