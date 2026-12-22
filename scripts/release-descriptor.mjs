@@ -27,8 +27,12 @@ export function buildReleaseDescriptor({
   readBackDigests,
   bundlePath,
   cliArchivePath,
+  cliReleaseTag,
 }) {
   requireCondition(SEMVER_TAG_RE.test(releaseTag ?? ''), 'invalid semver releaseTag');
+  if (cliReleaseTag !== undefined && cliReleaseTag !== '') {
+    requireCondition(SEMVER_TAG_RE.test(cliReleaseTag), 'invalid semver cliReleaseTag');
+  }
   const plan = JSON.parse(fs.readFileSync(planPath, 'utf8'));
   const sbom = JSON.parse(fs.readFileSync(sbomEvidencePath, 'utf8'));
   requireCondition(plan.schemaVersion === 1 && SHA_RE.test(plan.revision ?? ''), 'invalid promotion plan');
@@ -58,6 +62,7 @@ export function buildReleaseDescriptor({
     ...(cliArchivePath
       ? { cliArchive: path.basename(cliArchivePath), cliArchiveSha256: sha256File(cliArchivePath) }
       : {}),
+    ...(cliReleaseTag ? { cliReleaseTag } : {}),
     promotionPlanSha256: sha256File(planPath),
     supplyChainEvidenceSha256: sha256File(sbomEvidencePath),
     images,
@@ -85,6 +90,9 @@ export function verifyReleaseDescriptor({ descriptorPath, composePath, expectedV
     requireCondition(DIGEST_RE.test(desc.cliArchiveSha256 ?? ''), 'invalid cliArchiveSha256');
     requireCondition(sha256File(cliArchivePath) === desc.cliArchiveSha256, 'CLI archive SHA-256 mismatch');
   }
+  if (desc.cliReleaseTag !== undefined) {
+    requireCondition(SEMVER_TAG_RE.test(desc.cliReleaseTag), 'invalid descriptor cliReleaseTag');
+  }
   for (const component of COMPONENTS) {
     requireCondition(DIGEST_RE.test(desc.images?.[component] ?? ''), `missing/invalid image digest for ${component}`);
   }
@@ -103,9 +111,18 @@ function isMainModule(metaUrl, entryArg) {
 if (isMainModule(import.meta.url, process.argv[1])) {
   const cmd = process.argv[2];
   if (cmd === 'build') {
-    const [, , , planPath, sbomEvidencePath, composePath, releaseTag, outPath, readBackJsonPath, bundlePath, cliArchivePath] = process.argv;
+    const [, , , planPath, sbomEvidencePath, composePath, releaseTag, outPath, readBackJsonPath, bundlePath, cliArchivePath, cliReleaseTag] = process.argv;
     const readBackDigests = readBackJsonPath ? JSON.parse(fs.readFileSync(readBackJsonPath, 'utf8')) : undefined;
-    const desc = buildReleaseDescriptor({ planPath, sbomEvidencePath, composePath, releaseTag, readBackDigests, bundlePath, cliArchivePath });
+    const desc = buildReleaseDescriptor({
+      planPath,
+      sbomEvidencePath,
+      composePath,
+      releaseTag,
+      readBackDigests,
+      bundlePath,
+      cliArchivePath,
+      cliReleaseTag: cliReleaseTag || undefined,
+    });
     fs.writeFileSync(outPath, `${JSON.stringify(desc, null, 2)}\n`, { flag: 'wx' });
     console.log(`Release descriptor written: ${outPath}`);
   } else if (cmd === 'verify') {

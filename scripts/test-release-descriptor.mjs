@@ -94,3 +94,73 @@ test('release-descriptor CLI executes from paths with spaces and Arabic characte
   }
   assert.equal(exitCode, 1);
 });
+
+test('supports optional additive cliReleaseTag for independent CLI versioning', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rel-desc-cli-tag-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const composePath = path.join(dir, 'compose.dist.yml');
+  fs.writeFileSync(composePath, 'services:\n  api:\n    image: ghcr.io/vibress/api@sha256:...\n');
+  const planPath = path.join(dir, 'promotion-plan.json');
+  const readBack = Object.fromEntries(COMPONENTS.map((c, i) => [c, `sha256:${String(i).repeat(64)}`]));
+  fs.writeFileSync(
+    planPath,
+    JSON.stringify({
+      schemaVersion: 1,
+      revision: REV,
+      version: '0.2.1',
+      images: COMPONENTS.map((c) => ({ component: c, index: readBack[c] })),
+    }),
+  );
+  const sbomPath = path.join(dir, 'supply-chain-evidence.json');
+  fs.writeFileSync(sbomPath, JSON.stringify({ schemaVersion: 1, revision: REV }));
+  const bundlePath = path.join(dir, 'vibress-dist-v0.2.1.tar.gz');
+  fs.writeFileSync(bundlePath, 'fake-dist');
+  const cliArchivePath = path.join(dir, 'vibress-cli-v0.2.0.zip');
+  fs.writeFileSync(cliArchivePath, 'fake-cli-v020');
+
+  const desc = buildReleaseDescriptor({
+    planPath,
+    sbomEvidencePath: sbomPath,
+    composePath,
+    releaseTag: 'v0.2.1',
+    readBackDigests: readBack,
+    bundlePath,
+    cliArchivePath,
+    cliReleaseTag: 'v0.2.0',
+  });
+  assert.equal(desc.schemaVersion, 1);
+  assert.equal(desc.tag, 'v0.2.1');
+  assert.equal(desc.version, '0.2.1');
+  assert.equal(desc.cliReleaseTag, 'v0.2.0');
+  assert.equal(desc.cliArchive, 'vibress-cli-v0.2.0.zip');
+
+  const descPath = path.join(dir, 'vibress-release-descriptor.json');
+  fs.writeFileSync(descPath, JSON.stringify(desc, null, 2));
+  const verified = verifyReleaseDescriptor({
+    descriptorPath: descPath,
+    composePath,
+    expectedVersion: '0.2.1',
+    bundlePath,
+    cliArchivePath,
+  });
+  assert.equal(verified.cliReleaseTag, 'v0.2.0');
+
+  // Invalid or path-traversal cliReleaseTag must fail closed
+  for (const badTag of ['../v0.2.0', '0.2.0', 'v0.2.0;rm', 'v0.2.0/extra']) {
+    assert.throws(
+      () =>
+        buildReleaseDescriptor({
+          planPath,
+          sbomEvidencePath: sbomPath,
+          composePath,
+          releaseTag: 'v0.2.1',
+          readBackDigests: readBack,
+          bundlePath,
+          cliArchivePath,
+          cliReleaseTag: badTag,
+        }),
+      /invalid semver cliReleaseTag/,
+    );
+  }
+});

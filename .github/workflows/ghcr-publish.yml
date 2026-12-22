@@ -34,6 +34,11 @@ on:
         required: false
         type: string
         default: ""
+      cli_release_tag:
+        description: Optional vibress/cli release tag when reusing an independently versioned CLI release (defaults to release_tag)
+        required: false
+        type: string
+        default: ""
       reuse_oci_run_id:
         description: Optional prior ghcr-publish run ID whose already-published immutable OCI images are verified and reused (no rebuild/push)
         required: false
@@ -368,6 +373,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
+          CLI_RELEASE_TAG: ${{ inputs.cli_release_tag }}
           CLI_ARCHIVE_SHA256: ${{ inputs.cli_archive_sha256 }}
           REUSE_OCI_RUN_ID: ${{ inputs.reuse_oci_run_id }}
         run: |
@@ -375,22 +381,24 @@ jobs:
           if [ "$RELEASE_CHANNEL" = "core-rc" ]; then
             CERT_REF_PATTERN='^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$'
           fi
+          CLI_TAG="${CLI_RELEASE_TAG:-$RELEASE_TAG}"
+          printf '%s' "$CLI_TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
           printf '%s' "$CLI_ARCHIVE_SHA256" | grep -Eq '^[0-9a-f]{64}$'
-          gh release download "$RELEASE_TAG" \
+          gh release download "$CLI_TAG" \
             --repo vibress/cli \
-            --pattern "vibress-cli-${RELEASE_TAG}.zip" \
+            --pattern "vibress-cli-${CLI_TAG}.zip" \
             --dir "${{ runner.temp }}"
-          printf '%s  %s\n' "$CLI_ARCHIVE_SHA256" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip" | sha256sum -c -
+          printf '%s  %s\n' "$CLI_ARCHIVE_SHA256" "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip" | sha256sum -c -
           cosign sign-blob --yes --new-bundle-format=false --use-signing-config=false \
-            --output-certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
-            --output-signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
-            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+            --output-certificate "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip.pem" \
+            --output-signature "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip.sig" \
+            "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip"
           cosign verify-blob --new-bundle-format=false \
-            --certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
-            --signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
+            --certificate "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip.pem" \
+            --signature "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip.sig" \
             --certificate-identity-regexp "$CERT_REF_PATTERN" \
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+            "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip"
 
           SRC_ROOT="."
           if [ -n "${REUSE_OCI_RUN_ID:-}" ]; then
@@ -409,15 +417,16 @@ jobs:
             "${{ runner.temp }}/vibress-release-descriptor.json" \
             "${{ runner.temp }}/read-back-digests.json" \
             "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" \
-            "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
+            "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip" \
+            "$CLI_TAG"
           cosign sign-blob --yes --new-bundle-format=false --use-signing-config=false \
             --output-certificate "${{ runner.temp }}/vibress-release-descriptor.json.pem" \
             --output-signature "${{ runner.temp }}/vibress-release-descriptor.json.sig" \
             "${{ runner.temp }}/vibress-release-descriptor.json"
           (cd "${{ runner.temp }}" && sha256sum "vibress-dist-${RELEASE_TAG}.tar.gz" "vibress-release-descriptor.json" > SHA256SUMS)
-          (cd "${{ runner.temp }}" && sha256sum "vibress-cli-${RELEASE_TAG}.zip" > "vibress-cli-${RELEASE_TAG}.zip.sha256")
+          (cd "${{ runner.temp }}" && sha256sum "vibress-cli-${CLI_TAG}.zip" > "vibress-cli-${CLI_TAG}.zip.sha256")
           mkdir -p "${{ runner.temp }}/recovery"
-          cp "${{ runner.temp }}/vibress-release-descriptor.json"* "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" "${{ runner.temp }}/SHA256SUMS" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"* "${{ runner.temp }}/recovery/"
+          cp "${{ runner.temp }}/vibress-release-descriptor.json"* "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" "${{ runner.temp }}/SHA256SUMS" "${{ runner.temp }}/vibress-cli-${CLI_TAG}.zip"* "${{ runner.temp }}/recovery/"
       - name: Attest build provenance (release descriptor)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -425,7 +434,7 @@ jobs:
       - name: Attest build provenance (CLI archive)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip
+          subject-path: ${{ runner.temp }}/vibress-cli-${{ inputs.cli_release_tag != '' && inputs.cli_release_tag || inputs.release_tag }}.zip
       - name: Persist immutable signed asset set before external publication
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -438,15 +447,16 @@ jobs:
             ${{ runner.temp }}/vibress-release-descriptor.json.sig
             ${{ runner.temp }}/vibress-dist-${{ inputs.release_tag }}.tar.gz
             ${{ runner.temp }}/SHA256SUMS
-            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip
-            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.pem
-            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.sig
-            ${{ runner.temp }}/vibress-cli-${{ inputs.release_tag }}.zip.sha256
+            ${{ runner.temp }}/vibress-cli-${{ inputs.cli_release_tag != '' && inputs.cli_release_tag || inputs.release_tag }}.zip
+            ${{ runner.temp }}/vibress-cli-${{ inputs.cli_release_tag != '' && inputs.cli_release_tag || inputs.release_tag }}.zip.pem
+            ${{ runner.temp }}/vibress-cli-${{ inputs.cli_release_tag != '' && inputs.cli_release_tag || inputs.release_tag }}.zip.sig
+            ${{ runner.temp }}/vibress-cli-${{ inputs.cli_release_tag != '' && inputs.cli_release_tag || inputs.release_tag }}.zip.sha256
       - name: Publish or resume signed assets on GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
+          CLI_RELEASE_TAG: ${{ inputs.cli_release_tag }}
           REUSE_OCI_RUN_ID: ${{ inputs.reuse_oci_run_id }}
           PRODUCT_SHA: ${{ inputs.product_sha != '' && inputs.product_sha || inputs.expected_sha }}
         run: |
@@ -456,9 +466,11 @@ jobs:
             SRC_ROOT="product-src"
             TARGET_SHA="$PRODUCT_SHA"
           fi
+          CLI_TAG="${CLI_RELEASE_TAG:-$RELEASE_TAG}"
           node scripts/release-publisher.mjs publish \
             "$RELEASE_TAG" \
             "$TARGET_SHA" \
             "${SRC_ROOT}/compose.dist.yml" \
             "${{ runner.temp }}" \
-            "${{ runner.temp }}/recovery"
+            "${{ runner.temp }}/recovery" \
+            "$CLI_TAG"

@@ -108,7 +108,7 @@ test('Option B: admits exact approved initial v0.2.0 identity to core-rc without
   );
 
   // Arbitrary other stable-form versions remain rejected from core-rc
-  for (const tag of ['v0.2.1', 'v0.3.0', 'v1.0.0']) {
+  for (const tag of ['v0.2.2', 'v0.3.0', 'v1.0.0']) {
     assert.throws(
       () =>
         verifyPublishAdmission({
@@ -122,6 +122,59 @@ test('Option B: admits exact approved initial v0.2.0 identity to core-rc without
       /prerelease -rc\.N/,
     );
   }
+
+  // Decision 02: admits exact approved corrective v0.2.1 identity to core-rc without latest promotion
+  const v021 = verifyPublishAdmission({
+    ...BASE_ENV,
+    publishEnabled: 'false',
+    rcPublishEnabled: 'true',
+    releaseChannel: 'core-rc',
+    releaseTag: 'v0.2.1',
+    packageVersion: '0.2.1',
+  });
+  assert.equal(v021.mode, 'core-rc');
+  assert.equal(v021.releaseChannel, 'core-rc');
+  assert.equal(v021.requiredGateScope, '1_core_cms_framework_ga_m00_m08');
+  assert.equal(v021.updateLatestTag, false);
+  assert.equal(v021.releaseAsPrerelease, true);
+
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'false',
+        rcPublishEnabled: 'true',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v0.2.1',
+        packageVersion: '0.2.0',
+      }),
+    /prerelease -rc\.N|does not match package\.json/,
+  );
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'true',
+        rcPublishEnabled: 'false',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v0.2.1',
+        packageVersion: '0.2.1',
+      }),
+    /GHCR_CORE_RC_PUBLISH_ENABLED/,
+  );
+  assert.throws(
+    () =>
+      verifyPublishAdmission({
+        ...BASE_ENV,
+        publishEnabled: 'false',
+        rcPublishEnabled: 'true',
+        releaseChannel: 'core-rc',
+        releaseTag: 'v0.2.1',
+        packageVersion: '0.2.1',
+        environmentSha: 'b'.repeat(40),
+      }),
+    /ENVIRONMENT_APPROVED_SHA/,
+  );
 
   // Protected environment & RC enablement remain mandatory for v0.2.0
   assert.throws(
