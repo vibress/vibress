@@ -31,7 +31,7 @@
     "P07-RC-C"
   ],
   "compatibility": {
-    "coreVersion": "0.2.0",
+    "coreVersion": "0.2.1",
     "studioVersion": "0.1.0",
     "pluginSdkPackage": "@vibress/plugin-sdk",
     "pluginSdkVersion": "1.2.0-rc.2",
@@ -46,9 +46,9 @@
       "repository": "vibress/vibress",
       "classification": "required_production",
       "branch": "main",
-      "sha": "6b112120d1142cadb1d4b55acd0eabcc5c193e23",
-      "tree": "c2a8059acabf8c95bd1a06bfa998ecc0a893c9ff",
-      "version": "0.2.0",
+      "sha": "ef36dd6092945e9169c2c26fb90e511015383ff0",
+      "tree": "85dffbf378ef49108c0088259a969e169265dbec",
+      "version": "0.2.1",
       "dependsOn": ["vibress/studio"],
       "notes": "Core CMS, API, Worker, Admin, Web, Portal, Database, and @vibress/plugin-sdk (1.2.0-rc.2, unpublished)."
     },
