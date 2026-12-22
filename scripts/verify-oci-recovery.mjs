@@ -60,7 +60,15 @@ export function verifyRecoveryRunMetadata({ run, jobs, artifacts, expected }) {
   }
 
   req(Array.isArray(artifacts) && artifacts.length > 0, 'missing run artifacts');
-  const attempt = String(run.run_attempt ?? 1);
+  const maxAttempt = Number(run.run_attempt ?? 1);
+  const planPrefix = `promotion-plan-${expected.productSha}-`;
+  const matchingAttempts = artifacts
+    .filter((a) => a && a.expired === false && typeof a.name === 'string' && a.name.startsWith(planPrefix))
+    .map((a) => a.name.slice(planPrefix.length))
+    .filter((s) => /^[1-9][0-9]*$/.test(s) && Number(s) <= maxAttempt)
+    .sort((a, b) => Number(b) - Number(a));
+  const attempt = matchingAttempts[0];
+  req(Boolean(attempt), `missing or expired required artifact: promotion-plan-${expected.productSha}-${maxAttempt}`);
   const requiredArtifacts = [
     `promotion-plan-${expected.productSha}-${attempt}`,
     ...COMPONENTS.flatMap((c) => ARCHITECTURES.map((a) => `sbom-${c}-${a}-${expected.productSha}-${attempt}`)),
