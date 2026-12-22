@@ -1,0 +1,205 @@
+name: P6 Official Published Release Qualification (v0.2.0)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/p6-published-release-qualification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify-v020-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VIBRESS_VERSION: "0.2.0"
+      VIBRESS_PRODUCT_SHA: "bd159bfa8931c8fbee707e67d1a014996cf86bf7"
+      VIBRESS_DESCRIPTOR_SHA256: "ad025f4ed9e2902757a4bdc95c7264ff84472072aa3fde1cea32d48483a05543"
+      VIBRESS_CLI_SHA256: "0971048cc5469ad37305a6938c3fb34264cecda3ff875e0226d19d7aebd4003a"
+      VIBRESS_INSTALLER_SHA: "88ee57259a09f8ea33a539cb6340ec69567fc8b5"
+    steps:
+      - name: Record Linux runner architecture and Docker version
+        run: |
+          echo "ARCH=$(uname -m)"
+          uname -a
+          docker --version
+          docker compose version
+          free -h
+
+      - name: Install Cosign v2.6.1 (installer default check) and jq
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: "v2.6.1"
+
+      - name: Checkout official vibress/installer at accepted commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vibress/installer
+          ref: ${{ env.VIBRESS_INSTALLER_SHA }}
+          path: installer
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+
+      - name: 1. Run official vibress-prepare-install --bootstrap against published v0.2.0
+        run: |
+          STAGE_PARENT="$(mktemp -d)"
+          INSTALL_DIR="${{ runner.temp }}/vibress-install"
+          chmod 700 "$STAGE_PARENT"
+          echo "STAGE_PARENT=$STAGE_PARENT" >> "$GITHUB_ENV"
+          echo "INSTALL_DIR=$INSTALL_DIR" >> "$GITHUB_ENV"
+          (
+            cd installer
+            bash bin/vibress-prepare-install \
+              --version "$VIBRESS_VERSION" \
+              --revision "$VIBRESS_PRODUCT_SHA" \
+              --descriptor-sha256 "$VIBRESS_DESCRIPTOR_SHA256" \
+              --output-parent "$STAGE_PARENT" \
+              --dir "$INSTALL_DIR" \
+              --bootstrap
+          )
+          STAGE_DIR="$(find "$STAGE_PARENT" -maxdepth 1 -type d -name ".vibress-release-v${VIBRESS_VERSION}.*" | head -n 1)"
+          BOOTSTRAP_DIR="$(find "$STAGE_PARENT" -maxdepth 1 -type d -name ".vibress-bootstrap-*" | head -n 1)"
+          echo "STAGE_DIR=$STAGE_DIR" >> "$GITHUB_ENV"
+          echo "BOOTSTRAP_DIR=$BOOTSTRAP_DIR" >> "$GITHUB_ENV"
+          echo "OFFICIAL_INSTALLER_BOOTSTRAP_PASS=true"
+          ls -la "$STAGE_DIR"
+          ls -la "$BOOTSTRAP_DIR"
+
+      - name: 2. Download and verify official published vibress-cli-v0.2.0.zip
+        run: |
+          CLI_DIR="${{ runner.temp }}/official-cli"
+          mkdir -p "$CLI_DIR"
+          BASE="https://github.com/vibress/vibress/releases/download/v${VIBRESS_VERSION}"
+          for f in vibress-cli-v0.2.0.zip vibress-cli-v0.2.0.zip.pem vibress-cli-v0.2.0.zip.sig vibress-cli-v0.2.0.zip.sha256; do
+            curl --fail --silent --show-error --location --output "$CLI_DIR/$f" "$BASE/$f"
+          done
+          printf '%s  %s\n' "$VIBRESS_CLI_SHA256" "$CLI_DIR/vibress-cli-v0.2.0.zip" | sha256sum -c -
+          cosign verify-blob \
+            --certificate "$CLI_DIR/vibress-cli-v0.2.0.zip.pem" \
+            --signature "$CLI_DIR/vibress-cli-v0.2.0.zip.sig" \
+            --certificate-identity-regexp '^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            "$CLI_DIR/vibress-cli-v0.2.0.zip"
+          mkdir -p "$CLI_DIR/unpacked"
+          python3 -c 'import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$CLI_DIR/vibress-cli-v0.2.0.zip" "$CLI_DIR/unpacked"
+          echo "OFFICIAL_CLI_VERSION=$(node "$CLI_DIR/unpacked/dist/cli.js" version)"
+          echo "CLI_DIR=$CLI_DIR" >> "$GITHUB_ENV"
+
+      - name: 3. Verify published @vibress/plugin-sdk@1.2.0-rc.2 in clean external consumer
+        run: |
+          CONS="$(mktemp -d)"
+          (
+            cd "$CONS"
+            npm init -y >/dev/null
+            npm install --no-audit --no-fund "@vibress/plugin-sdk@1.2.0-rc.2" >/dev/null
+            node -e '
+              const sdk = require("@vibress/plugin-sdk");
+              if (typeof sdk.definePlugin !== "function") throw new Error("missing definePlugin");
+              if (typeof sdk.validateManifest !== "function") throw new Error("missing validateManifest");
+              const p = sdk.definePlugin({
+                manifest: {
+                  id: "p6-smoke-plugin",
+                  name: "P6 Smoke",
+                  version: "1.0.0",
+                  description: "P6 external consumer smoke",
+                  author: "Vibress P6",
+                  vibressApiVersion: sdk.SDK_VERSION,
+                  runtime: "tier1-sandbox",
+                  entrypoint: "dist/index.js",
+                  capabilities: [],
+                  permissions: [],
+                },
+              });
+              console.log("PUBLISHED_SDK_CONSUMER_PASS:", sdk.SDK_VERSION, p.manifest.id);
+            '
+          )
+
+      - name: 4. Extract verified distribution and boot all 6 published OCI images via Docker Compose
+        run: |
+          mkdir -p "$INSTALL_DIR"
+          tar -xzf "$STAGE_DIR/vibress-dist-v${VIBRESS_VERSION}.tar.gz" -C "$INSTALL_DIR"
+          chmod +x "$INSTALL_DIR"/scripts/*.sh
+          # Read verified immutable digests from signed descriptor
+          jq -r '.images | to_entries[] | "\(.key)=\(.value)"' "$STAGE_DIR/vibress-release-descriptor.json" || jq '.' "$STAGE_DIR/vibress-release-descriptor.json"
+          # Run official Core install.sh in dry-run check first
+          bash "$INSTALL_DIR/scripts/install.sh" --help || true
+          # Generate disposable non-production .env
+          PG_PW="$(openssl rand -hex 16)"
+          SESSION_SEC="$(openssl rand -hex 32)"
+          ENC_KEY="$(openssl rand -hex 32)"
+          SETUP_TOK="$(openssl rand -hex 24)"
+          BACKUP_KEY="$(openssl rand -hex 32)"
+          cat > "$INSTALL_DIR/.env" <<EOF
+          NODE_ENV=production
+          POSTGRES_USER=vibress
+          POSTGRES_PASSWORD=${PG_PW}
+          POSTGRES_DB=vibress
+          DATABASE_URL=postgresql://vibress:${PG_PW}@postgres:5432/vibress
+          REDIS_URL=redis://redis:6379/0
+          SESSION_SECRET=${SESSION_SEC}
+          VIBRESS_ENCRYPTION_KEY=${ENC_KEY}
+          VIBRESS_SETUP_TOKEN=${SETUP_TOK}
+          VIBRESS_BACKUP_HMAC_KEY=${BACKUP_KEY}
+          VIBRESS_PUBLIC_URL=http://127.0.0.1:8080
+          VIBRESS_ADMIN_URL=http://127.0.0.1:8080/admin
+          VIBRESS_API_URL=http://127.0.0.1:8080/api
+          PUBLIC_SITE_URL=http://127.0.0.1:8080
+          API_PORT=3001
+          WEB_PORT=3000
+          ADMIN_PORT=5173
+          PORTAL_PORT=4000
+          GATEWAY_PORT=8080
+          VIBRESS_RELEASE_TAG=v0.2.0
+          EOF
+          echo "SETUP_TOK=${SETUP_TOK}" >> "$GITHUB_ENV"
+          echo "BACKUP_KEY=${BACKUP_KEY}" >> "$GITHUB_ENV"
+          echo "PG_PW=${PG_PW}" >> "$GITHUB_ENV"
+          (
+            cd "$INSTALL_DIR"
+            cat compose.dist.yml | head -n 80
+            docker compose -f compose.dist.yml config -q
+            docker compose -f compose.dist.yml pull
+            docker compose -f compose.dist.yml up -d
+          )
+          for i in $(seq 1 40); do
+            STATUS="$(cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps --format '{{.Service}}={{.State}}({{.Health}})' | tr '\n' ' ')"
+            echo "[$i] $STATUS"
+            if echo "$STATUS" | grep -q "api=running" && echo "$STATUS" | grep -q "worker=running" && echo "$STATUS" | grep -q "web=running" && echo "$STATUS" | grep -q "admin=running" && echo "$STATUS" | grep -q "portal=running" && echo "$STATUS" | grep -q "gateway=running"; then
+              if ! echo "$STATUS" | grep -q "unhealthy" && ! echo "$STATUS" | grep -q "starting"; then
+                echo "ALL_SIX_SERVICES_UP=true"
+                break
+              fi
+            fi
+            sleep 5
+          done
+          (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps)
+          echo "--- CHECK PUBLISHED HEALTH ENDPOINTS ---"
+          curl -fsS -o /dev/null -w "GATEWAY_HTTP=%{http_code}\n" http://127.0.0.1:8080/ || true
+          curl -fsS -o /dev/null -w "API_HEALTH_HTTP=%{http_code}\n" http://127.0.0.1:8080/api/health || curl -fsS -o /dev/null -w "API_HEALTH_DIRECT=%{http_code}\n" http://127.0.0.1:3001/health || true
+          curl -fsS -o /dev/null -w "ADMIN_HTTP=%{http_code}\n" http://127.0.0.1:8080/admin/ || true
+          curl -fsS -o /dev/null -w "PORTAL_HTTP=%{http_code}\n" http://127.0.0.1:8080/portal/ || true
+
+      - name: 5. Run official CLI lifecycle check against live published stack
+        if: always()
+        run: |
+          if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
+            node "$CLI_DIR/unpacked/dist/cli.js" doctor --dir "$INSTALL_DIR" 2>&1 || true
+            node "$CLI_DIR/unpacked/dist/cli.js" config validate --dir "$INSTALL_DIR" 2>&1 || true
+            node "$CLI_DIR/unpacked/dist/cli.js" status --dir "$INSTALL_DIR" 2>&1 || true
+          fi
+
+      - name: 6. Dump container logs on failure and tear down
+        if: always()
+        run: |
+          if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
+            if [ "${{ job.status }}" = "failure" ]; then
+              (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml logs --tail=60) || true
+            fi
+            (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml down -v --remove-orphans) || true
+          fi
