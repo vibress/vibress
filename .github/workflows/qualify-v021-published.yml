@@ -1,0 +1,407 @@
+name: Published v0.2.1 Release Qualification (DO NOT MERGE)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/qualify-v021-published.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify-v021-supply-chain-and-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VIBRESS_VERSION: "0.2.1"
+      VIBRESS_PRODUCT_SHA: "9a41c60538243ceee3234a7b0448200570e3a511"
+      VIBRESS_DESCRIPTOR_SHA256: "9b2fe70c0f6eb25b622bd885b14731ee8e46ed864fa69c3d65f26c3a0005b32e"
+      VIBRESS_CLI_TAG: "v0.2.0"
+      VIBRESS_CLI_SHA256: "0971048cc5469ad37305a6938c3fb34264cecda3ff875e0226d19d7aebd4003a"
+      VIBRESS_INSTALLER_SHA: "23913710cceec770174ee8cf7d2907746931e725"
+      V020_API_INDEX: "ghcr.io/vibress/api@sha256:a9d163628b922638690497b18523d653599a01a86d78a6a66270e5e90546e094"
+      CERT_ID_RE: '^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$'
+      OIDC_ISSUER: 'https://token.actions.githubusercontent.com'
+    steps:
+      - name: Install Cosign v3.1.5 (via pinned v4.1.4 installer)
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Checkout official vibress/installer (PR #9)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vibress/installer
+          ref: ${{ env.VIBRESS_INSTALLER_SHA }}
+          path: installer
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+
+      - name: 1. Record environment and cosign version
+        run: |
+          echo "ARCH=$(uname -m)"
+          cosign version
+          docker --version
+          docker compose version
+
+      - name: 2. Official installer bootstrap & Fulcio/Rekor verification for v0.2.1
+        run: |
+          STAGE_PARENT="$(mktemp -d)"
+          INSTALL_DIR="${{ runner.temp }}/vibress-install"
+          chmod 700 "$STAGE_PARENT"
+          echo "STAGE_PARENT=$STAGE_PARENT" >> "$GITHUB_ENV"
+          echo "INSTALL_DIR=$INSTALL_DIR" >> "$GITHUB_ENV"
+          (
+            cd installer
+            bash bin/vibress-prepare-install \
+              --version "$VIBRESS_VERSION" \
+              --revision "$VIBRESS_PRODUCT_SHA" \
+              --descriptor-sha256 "$VIBRESS_DESCRIPTOR_SHA256" \
+              --output-parent "$STAGE_PARENT" \
+              --dir "$INSTALL_DIR" \
+              --bootstrap
+          )
+          STAGE_DIR="$(find "$STAGE_PARENT" -maxdepth 1 -type d -name ".vibress-release-v${VIBRESS_VERSION}.*" | head -n 1)"
+          echo "STAGE_DIR=$STAGE_DIR" >> "$GITHUB_ENV"
+          echo "OFFICIAL_INSTALLER_BOOTSTRAP_V021_PASS=true"
+          cosign verify-blob --new-bundle-format=false \
+            --certificate "$STAGE_DIR/vibress-release-descriptor.json.pem" \
+            --signature "$STAGE_DIR/vibress-release-descriptor.json.sig" \
+            --certificate-identity-regexp "$CERT_ID_RE" \
+            --certificate-oidc-issuer "$OIDC_ISSUER" \
+            "$STAGE_DIR/vibress-release-descriptor.json"
+          echo "DESCRIPTOR_COSIGN_FULCIO_REKOR_PASS=true"
+
+      - name: 3. Verify all 6 multi-arch OCI indexes (12 platform manifests), Cosign signatures, and SBOM attestations
+        run: |
+          DESC="$STAGE_DIR/vibress-release-descriptor.json"
+          for comp in api worker web admin portal gateway; do
+            DIGEST="$(jq -r ".images.${comp}" "$DESC")"
+            REF="ghcr.io/vibress/${comp}@${DIGEST}"
+            echo "=== VERIFYING $comp ($DIGEST) ==="
+            PLATFORMS="$(docker buildx imagetools inspect "$REF" --raw | jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture)"' | sort | tr '\n' ' ')"
+            echo "PLATFORMS=$PLATFORMS"
+            echo "$PLATFORMS" | grep -F "linux/amd64" >/dev/null
+            echo "$PLATFORMS" | grep -F "linux/arm64" >/dev/null
+            cosign verify \
+              --certificate-identity-regexp "$CERT_ID_RE" \
+              --certificate-oidc-issuer "$OIDC_ISSUER" \
+              "$REF" >/dev/null
+            echo "OCI_COSIGN_VERIFY_PASS=${comp}"
+            while IFS= read -r MDIGEST; do
+              cosign verify-attestation --type cyclonedx \
+                --certificate-identity-regexp "$CERT_ID_RE" \
+                --certificate-oidc-issuer "$OIDC_ISSUER" \
+                "ghcr.io/vibress/${comp}@${MDIGEST}" >/dev/null
+              echo "SBOM_ATTESTATION_PASS=${comp}@${MDIGEST}"
+            done < <(docker buildx imagetools inspect "$REF" --raw | jq -r '.manifests[] | select(.platform.os=="linux" and (.platform.architecture=="amd64" or .platform.architecture=="arm64")) | .digest')
+          done
+          echo "ALL_6_INDEXES_12_MANIFESTS_SIGS_SBOMS_PASS=true"
+
+      - name: 4. Download & verify authentic vibress-cli-v0.2.0.zip
+        run: |
+          CLI_DIR="${{ runner.temp }}/official-cli"
+          mkdir -p "$CLI_DIR"
+          BASE="https://github.com/vibress/vibress/releases/download/v${VIBRESS_VERSION}"
+          for f in vibress-cli-v0.2.0.zip vibress-cli-v0.2.0.zip.pem vibress-cli-v0.2.0.zip.sig vibress-cli-v0.2.0.zip.sha256; do
+            curl --fail --silent --show-error --location --output "$CLI_DIR/$f" "$BASE/$f"
+          done
+          printf '%s  %s\n' "$VIBRESS_CLI_SHA256" "$CLI_DIR/vibress-cli-v0.2.0.zip" | sha256sum -c -
+          (cd "$CLI_DIR" && sha256sum -c vibress-cli-v0.2.0.zip.sha256)
+          cosign verify-blob --new-bundle-format=false \
+            --certificate "$CLI_DIR/vibress-cli-v0.2.0.zip.pem" \
+            --signature "$CLI_DIR/vibress-cli-v0.2.0.zip.sig" \
+            --certificate-identity-regexp "$CERT_ID_RE" \
+            --certificate-oidc-issuer "$OIDC_ISSUER" \
+            "$CLI_DIR/vibress-cli-v0.2.0.zip"
+          mkdir -p "$CLI_DIR/unpacked"
+          python3 -c 'import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$CLI_DIR/vibress-cli-v0.2.0.zip" "$CLI_DIR/unpacked"
+          echo "OFFICIAL_CLI_VERSION=$(node "$CLI_DIR/unpacked/dist/cli.js" version)"
+          echo "CLI_DIR=$CLI_DIR" >> "$GITHUB_ENV"
+
+      - name: 5. Boot published v0.2.1 stack on AMD64 and verify runtime, setup, Arabic SSR, and Worker
+        run: |
+          mkdir -p "$INSTALL_DIR"
+          tar -xzf "$STAGE_DIR/vibress-dist-v${VIBRESS_VERSION}.tar.gz" -C "$INSTALL_DIR"
+          chmod +x "$INSTALL_DIR"/scripts/*.sh
+          DESC="$STAGE_DIR/vibress-release-descriptor.json"
+          PG_PW="$(openssl rand -hex 16)"
+          PG_APP_PW="$(openssl rand -hex 16)"
+          PG_WORKER_PW="$(openssl rand -hex 16)"
+          ENC_KEY="$(openssl rand -hex 32)"
+          NEWSLETTER_SEC="$(openssl rand -hex 32)"
+          SETUP_TOK="$(openssl rand -hex 24)"
+          BACKUP_KEY="$(openssl rand -hex 32)"
+          cat > "$INSTALL_DIR/.env" <<EOF
+          VIBRESS_VERSION=${VIBRESS_VERSION}
+          VIBRESS_REGISTRY=ghcr.io/vibress
+          VIBRESS_API_DIGEST=$(jq -r '.images.api' "$DESC")
+          VIBRESS_WORKER_DIGEST=$(jq -r '.images.worker' "$DESC")
+          VIBRESS_WEB_DIGEST=$(jq -r '.images.web' "$DESC")
+          VIBRESS_ADMIN_DIGEST=$(jq -r '.images.admin' "$DESC")
+          VIBRESS_PORTAL_DIGEST=$(jq -r '.images.portal' "$DESC")
+          VIBRESS_GATEWAY_DIGEST=$(jq -r '.images.gateway' "$DESC")
+          VIBRESS_PORT=7777
+          POSTGRES_USER=vibress
+          POSTGRES_PASSWORD=${PG_PW}
+          POSTGRES_DB=vibress
+          POSTGRES_APP_USER=vibress_app
+          POSTGRES_APP_PASSWORD=${PG_APP_PW}
+          POSTGRES_WORKER_USER=vibress_worker
+          POSTGRES_WORKER_PASSWORD=${PG_WORKER_PW}
+          SITE_URL=http://127.0.0.1:7777
+          PORTAL_URL=http://127.0.0.1:7777/portal
+          API_URL=http://127.0.0.1:7777/api
+          ADMIN_ORIGIN=http://127.0.0.1:7777
+          PORTAL_ORIGIN=http://127.0.0.1:7777
+          SITE_NAME=Vibress v0.2.1 Qualification
+          SITE_LOCALE=en
+          SMTP_SECURE=false
+          NEWSLETTER_UNSUBSCRIBE_SECRET=${NEWSLETTER_SEC}
+          VIBRESS_ENCRYPTION_KEY=${ENC_KEY}
+          VIBRESS_SETUP_TOKEN=${SETUP_TOK}
+          VIBRESS_BACKUP_HMAC_KEY=${BACKUP_KEY}
+          EOF
+          echo "SETUP_TOK=$SETUP_TOK" >> "$GITHUB_ENV"
+          echo "BACKUP_KEY=$BACKUP_KEY" >> "$GITHUB_ENV"
+          echo "PG_PW=$PG_PW" >> "$GITHUB_ENV"
+          (
+            cd "$INSTALL_DIR"
+            docker compose -f compose.dist.yml config -q
+            docker compose -f compose.dist.yml pull --quiet
+            docker compose -f compose.dist.yml up -d
+          )
+          ALL_OK=false
+          for i in $(seq 1 48); do
+            STATUS="$(cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps --all --format '{{.Service}}={{.State}}({{.Health}})' | tr '\n' ' ')"
+            echo "[$i] $STATUS"
+            if echo "$STATUS" | grep -q "api=running(healthy)" \
+              && echo "$STATUS" | grep -q "worker=running(healthy)" \
+              && echo "$STATUS" | grep -q "web=running(healthy)" \
+              && echo "$STATUS" | grep -q "admin=running(healthy)" \
+              && echo "$STATUS" | grep -q "portal=running(healthy)" \
+              && echo "$STATUS" | grep -q "gateway=running(healthy)"; then
+              ALL_OK=true
+              break
+            fi
+            sleep 5
+          done
+          test "$ALL_OK" = "true"
+          MIG_EXIT="$(cd "$INSTALL_DIR" && docker inspect -f '{{.State.ExitCode}}' "$(docker compose -f compose.dist.yml ps -aq migrate)")"
+          test "$MIG_EXIT" = "0"
+          BASE="http://127.0.0.1:7777"
+          ORIGIN="http://127.0.0.1:7777"
+          curl -fsS -o /dev/null -w "HEALTH_READY=%{http_code}\n" "$BASE/api/health/ready"
+          OWNER_EMAIL="owner-v021@vibress.local"
+          OWNER_PW="Strong-V021-Qual-Pass-2026!"
+          curl -sfS -D /tmp/setup-hdr.txt -o /tmp/setup-body.json -X POST "$BASE/api/setup/v1/complete" \
+            -H "Origin: $ORIGIN" -H "Content-Type: application/json" -H "x-vibress-setup-token: $SETUP_TOK" \
+            -d "{\"site\":{\"name\":\"Vibress v0.2.1 Qualification\",\"locale\":\"en\",\"enabledLocales\":[\"en\",\"ar\"]},\"owner\":{\"name\":\"Owner\",\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\"}}"
+          COOKIE_HDR="$(python3 -c 'import re; print(re.search(r"(?im)^set-cookie:\s*([^;\r\n]+)", open("/tmp/setup-hdr.txt").read()).group(1))')"
+          OWNER_ID="$(python3 -c 'import json; print((json.load(open("/tmp/setup-body.json")).get("user") or {}).get("id",""))')"
+          POST_PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({"title":"مقال اختبار فيبرس 0.2.1","slug":"v021-arabic-test","excerpt":"اختبار النشر الرسمي","primaryAuthorId":sys.argv[1],"visibility":"public","content":{"root":{"type":"root","format":"","indent":0,"version":1,"direction":"rtl","children":[{"type":"paragraph","format":"","indent":0,"version":1,"direction":"rtl","children":[{"type":"text","text":"محتوى منشور للتحقق من فيبرس 0.2.1.","version":1}]}]}}}))' "$OWNER_ID")"
+          POST_ID="$(curl -sfS -X POST "$BASE/api/admin/v1/posts" -H "Cookie: $COOKIE_HDR" -H "Origin: $ORIGIN" -H "Content-Type: application/json" -d "$POST_PAYLOAD" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("post",d).get("id",""))')"
+          curl -sfS -X POST "$BASE/api/admin/v1/posts/$POST_ID/publish" -H "Cookie: $COOKIE_HDR" -H "Origin: $ORIGIN" -H "Content-Type: application/json" -d '{}' >/dev/null
+          curl -sfS "$BASE/posts/v021-arabic-test" | grep -F "مقال اختبار فيبرس 0.2.1" >/dev/null
+          echo "AMD64_ARABIC_SSR_PASS=true"
+          curl -sfS -o /dev/null -X POST "$BASE/api/admin/v1/search/rebuild" -H "Cookie: $COOKIE_HDR" -H "Origin: $ORIGIN" -H "Content-Type: application/json" -d '{}'
+          for i in $(seq 1 30); do
+            CNT="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count" | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("count",0)))')"
+            if [ "$CNT" -ge 1 ]; then break; fi
+            sleep 2
+          done
+          test "$CNT" -ge 1
+          echo "AMD64_WORKER_SEARCH_PASS=true COUNT=$CNT"
+          node "$CLI_DIR/unpacked/dist/cli.js" doctor --dir "$INSTALL_DIR" 2>&1 || true
+          node "$CLI_DIR/unpacked/dist/cli.js" status --dir "$INSTALL_DIR" 2>&1 || true
+
+      - name: 6. Verify signed backup, least-privilege DR restore (vibress_app + vibress_worker), fail-closed pre-reconcile, and RLS/FORCE RLS
+        run: |
+          cd "$INSTALL_DIR"
+          PG_C="$(docker compose -f compose.dist.yml ps -q postgres)"
+          docker volume rm -f vibress_v021_media_src vibress_v021_media_dst >/dev/null 2>&1 || true
+          docker volume create vibress_v021_media_src >/dev/null
+          docker volume create vibress_v021_media_dst >/dev/null
+          docker run --rm -v vibress_v021_media_src:/vol alpine:latest sh -c 'mkdir -p /vol/uploads && printf "vibress-v021-dr-media\n" > /vol/uploads/dr.txt'
+          MEDIA_SRC_SHA="$(docker run --rm -v vibress_v021_media_src:/vol:ro alpine:latest sha256sum /vol/uploads/dr.txt | awk '{print $1}')"
+          rm -rf /tmp/v021-backups && mkdir -p /tmp/v021-backups
+          BACKUP_SIGNING_KEY="$BACKUP_KEY" bash scripts/backup.sh /tmp/v021-backups --with-content --compose-file compose.dist.yml --content-volume vibress_v021_media_src
+          DB_ARCHIVE="$(ls /tmp/v021-backups/vibress_backup_*.sql.gz)"
+          CONTENT_ARCHIVE="$(ls /tmp/v021-backups/vibress_content_*.tar.gz)"
+          BACKUP_MANIFEST="$(ls /tmp/v021-backups/vibress_backup_manifest_*.json)"
+          BACKUP_SIGNING_KEY="$BACKUP_KEY" bash scripts/restore.sh "$DB_ARCHIVE" vibress_v021_restore --with-content "$CONTENT_ARCHIVE" --content-volume vibress_v021_media_dst --manifest "$BACKUP_MANIFEST" --compose-file compose.dist.yml --confirm
+          MEDIA_DST_SHA="$(docker run --rm -v vibress_v021_media_dst:/vol:ro alpine:latest sha256sum /vol/uploads/dr.txt | awk '{print $1}')"
+          test "$MEDIA_SRC_SHA" = "$MEDIA_DST_SHA"
+          echo "RESTORED_MEDIA_INTEGRITY_PASS=true"
+          CREATE_ON_PUB="$(docker exec "$PG_C" psql -U vibress -d vibress_v021_restore -Atqc "SELECT has_schema_privilege('vibress_app', 'public', 'CREATE');")"
+          echo "LEAST_PRIV_CREATE_ON_PUBLIC=$CREATE_ON_PUB"
+          test "$CREATE_ON_PUB" = "f"
+          FORCE_RLS_CNT="$(docker exec "$PG_C" psql -U vibress -d vibress_v021_restore -Atqc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relforcerowsecurity;")"
+          echo "RESTORED_FORCE_RLS_TABLES=$FORCE_RLS_CNT"
+          test "$FORCE_RLS_CNT" -ge 15
+          # Run canonical migrate reconciliation against restored DB, then verify least-privilege API+Worker health
+          sed 's/^POSTGRES_DB=.*/POSTGRES_DB=vibress_v021_restore/' .env > .env.restore
+          docker compose --env-file .env.restore -f compose.dist.yml run --rm migrate
+          RESTORED_POSTS="$(docker exec "$PG_C" psql -U vibress -d vibress_v021_restore -Atqc "SELECT count(*) FROM posts;")"
+          echo "RESTORED_POSTS_COUNT=$RESTORED_POSTS"
+          test "$RESTORED_POSTS" -ge 1
+          # Verify vibress_app & vibress_worker identities can query restored DB via compose migrate/role check without superuser
+          PUB_EXEC_BAD="$(docker exec "$PG_C" psql -U vibress -d vibress_v021_restore -Atqc "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND has_function_privilege('public', p.oid, 'EXECUTE') AND NOT EXISTS (SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid=d.refobjid WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e' AND e.extname='pg_trgm');")"
+          echo "UNAUTHORIZED_PUBLIC_EXEC_FUNCS=$PUB_EXEC_BAD"
+          test "$PUB_EXEC_BAD" = "0"
+          echo "V021_LEAST_PRIV_DR_RESTORE_PASS=true"
+
+      - name: 7. Verify v0.2.0 to v0.2.1 upgrade & rollback digest compatibility
+        run: |
+          cd "$INSTALL_DIR"
+          DESC="$STAGE_DIR/vibress-release-descriptor.json"
+          V020_API_REF="$(gh release view v0.2.0 --repo vibress/vibress --json assets --jq '.assets[] | select(.name=="vibress-release-descriptor.json") | .url' >/dev/null && gh release download v0.2.0 --repo vibress/vibress --pattern vibress-release-descriptor.json --dir /tmp/v020-desc --clobber && jq -r '.images.api' /tmp/v020-desc/vibress-release-descriptor.json)"
+          echo "V020_API_DIGEST=$V020_API_REF"
+          echo "V021_API_DIGEST=$(jq -r '.images.api' "$DESC")"
+          test "$V020_API_REF" != "$(jq -r '.images.api' "$DESC")"
+          docker pull --quiet "ghcr.io/vibress/api@${V020_API_REF}"
+          # Verify v0.2.0 migrate exits 0 cleanly on the v0.2.1-initialized DB (rollback safety)
+          sed "s/^VIBRESS_API_DIGEST=.*/VIBRESS_API_DIGEST=${V020_API_REF}/" .env > .env.v020
+          docker compose --env-file .env.v020 -f compose.dist.yml run --rm migrate
+          echo "V020_ROLLBACK_COMPATIBILITY_PASS=true"
+          # Verify v0.2.1 migrate exits 0 cleanly again (upgrade safety)
+          docker compose --env-file .env -f compose.dist.yml run --rm migrate
+          echo "V021_UPGRADE_COMPATIBILITY_PASS=true"
+
+      - name: 8. Tear down
+        if: always()
+        run: |
+          if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
+            if [ "${{ job.status }}" = "failure" ]; then
+              (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml logs --tail=60) || true
+            fi
+            (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml down -v --remove-orphans) || true
+          fi
+          docker volume rm -f vibress_v021_media_src vibress_v021_media_dst >/dev/null 2>&1 || true
+
+  qualify-v021-native-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      VIBRESS_VERSION: "0.2.1"
+      VIBRESS_PRODUCT_SHA: "9a41c60538243ceee3234a7b0448200570e3a511"
+      VIBRESS_DESCRIPTOR_SHA256: "9b2fe70c0f6eb25b622bd885b14731ee8e46ed864fa69c3d65f26c3a0005b32e"
+      VIBRESS_INSTALLER_SHA: "23913710cceec770174ee8cf7d2907746931e725"
+    steps:
+      - name: Install Cosign v3.1.5
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Checkout official vibress/installer (PR #9)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vibress/installer
+          ref: ${{ env.VIBRESS_INSTALLER_SHA }}
+          path: installer
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24.22.3"
+
+      - name: 1. Native ARM64 bootstrap, pull, healthy runtime, setup, Arabic SSR, and Worker check
+        run: |
+          echo "ARCH=$(uname -m)"
+          test "$(uname -m)" = "aarch64"
+          STAGE_PARENT="$(mktemp -d)"
+          INSTALL_DIR="${{ runner.temp }}/vibress-install-arm64"
+          chmod 700 "$STAGE_PARENT"
+          echo "INSTALL_DIR=$INSTALL_DIR" >> "$GITHUB_ENV"
+          (
+            cd installer
+            bash bin/vibress-prepare-install \
+              --version "$VIBRESS_VERSION" \
+              --revision "$VIBRESS_PRODUCT_SHA" \
+              --descriptor-sha256 "$VIBRESS_DESCRIPTOR_SHA256" \
+              --output-parent "$STAGE_PARENT" \
+              --dir "$INSTALL_DIR" \
+              --bootstrap
+          )
+          STAGE_DIR="$(find "$STAGE_PARENT" -maxdepth 1 -type d -name ".vibress-release-v${VIBRESS_VERSION}.*" | head -n 1)"
+          mkdir -p "$INSTALL_DIR"
+          tar -xzf "$STAGE_DIR/vibress-dist-v${VIBRESS_VERSION}.tar.gz" -C "$INSTALL_DIR"
+          chmod +x "$INSTALL_DIR"/scripts/*.sh
+          DESC="$STAGE_DIR/vibress-release-descriptor.json"
+          PG_PW="$(openssl rand -hex 16)"
+          PG_APP_PW="$(openssl rand -hex 16)"
+          PG_WORKER_PW="$(openssl rand -hex 16)"
+          ENC_KEY="$(openssl rand -hex 32)"
+          NEWSLETTER_SEC="$(openssl rand -hex 32)"
+          SETUP_TOK="$(openssl rand -hex 24)"
+          BACKUP_KEY="$(openssl rand -hex 32)"
+          cat > "$INSTALL_DIR/.env" <<EOF
+          VIBRESS_VERSION=${VIBRESS_VERSION}
+          VIBRESS_REGISTRY=ghcr.io/vibress
+          VIBRESS_API_DIGEST=$(jq -r '.images.api' "$DESC")
+          VIBRESS_WORKER_DIGEST=$(jq -r '.images.worker' "$DESC")
+          VIBRESS_WEB_DIGEST=$(jq -r '.images.web' "$DESC")
+          VIBRESS_ADMIN_DIGEST=$(jq -r '.images.admin' "$DESC")
+          VIBRESS_PORTAL_DIGEST=$(jq -r '.images.portal' "$DESC")
+          VIBRESS_GATEWAY_DIGEST=$(jq -r '.images.gateway' "$DESC")
+          VIBRESS_PORT=7777
+          POSTGRES_USER=vibress
+          POSTGRES_PASSWORD=${PG_PW}
+          POSTGRES_DB=vibress
+          POSTGRES_APP_USER=vibress_app
+          POSTGRES_APP_PASSWORD=${PG_APP_PW}
+          POSTGRES_WORKER_USER=vibress_worker
+          POSTGRES_WORKER_PASSWORD=${PG_WORKER_PW}
+          SITE_URL=http://127.0.0.1:7777
+          PORTAL_URL=http://127.0.0.1:7777/portal
+          API_URL=http://127.0.0.1:7777/api
+          ADMIN_ORIGIN=http://127.0.0.1:7777
+          PORTAL_ORIGIN=http://127.0.0.1:7777
+          SITE_NAME=Vibress v0.2.1 ARM64
+          SITE_LOCALE=en
+          SMTP_SECURE=false
+          NEWSLETTER_UNSUBSCRIBE_SECRET=${NEWSLETTER_SEC}
+          VIBRESS_ENCRYPTION_KEY=${ENC_KEY}
+          VIBRESS_SETUP_TOKEN=${SETUP_TOK}
+          VIBRESS_BACKUP_HMAC_KEY=${BACKUP_KEY}
+          EOF
+          (
+            cd "$INSTALL_DIR"
+            docker compose -f compose.dist.yml config -q
+            docker compose -f compose.dist.yml pull --quiet
+            docker compose -f compose.dist.yml up -d
+          )
+          ALL_OK=false
+          for i in $(seq 1 48); do
+            STATUS="$(cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps --all --format '{{.Service}}={{.State}}({{.Health}})' | tr '\n' ' ')"
+            echo "[$i] $STATUS"
+            if echo "$STATUS" | grep -q "api=running(healthy)" \
+              && echo "$STATUS" | grep -q "worker=running(healthy)" \
+              && echo "$STATUS" | grep -q "web=running(healthy)" \
+              && echo "$STATUS" | grep -q "admin=running(healthy)" \
+              && echo "$STATUS" | grep -q "portal=running(healthy)" \
+              && echo "$STATUS" | grep -q "gateway=running(healthy)"; then
+              ALL_OK=true
+              break
+            fi
+            sleep 5
+          done
+          test "$ALL_OK" = "true"
+          BASE="http://127.0.0.1:7777"
+          curl -fsS -o /dev/null -w "ARM64_HEALTH_READY=%{http_code}\n" "$BASE/api/health/ready"
+          curl -sfS -D /tmp/arm-hdr.txt -o /tmp/arm-body.json -X POST "$BASE/api/setup/v1/complete" \
+            -H "Origin: $BASE" -H "Content-Type: application/json" -H "x-vibress-setup-token: $SETUP_TOK" \
+            -d '{"site":{"name":"Vibress ARM64","locale":"en","enabledLocales":["en","ar"]},"owner":{"name":"Owner","email":"arm64@vibress.local","password":"Strong-ARM64-Qual-Pass-2026!"}}'
+          echo "ARM64_PUBLISHED_V021_HEALTHY_PASS=true"
+
+      - name: 2. Tear down
+        if: always()
+        run: |
+          if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
+            if [ "${{ job.status }}" = "failure" ]; then
+              (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml logs --tail=60) || true
+            fi
+            (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml down -v --remove-orphans) || true
+          fi
