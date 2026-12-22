@@ -278,5 +278,44 @@ describe("backup and restore wrapper consolidation", () => {
         "restoring unverified backups without an authenticated manifest is forbidden",
       );
     });
+
+    it("scripts/restore.sh revokes CREATE on public schema from PUBLIC instead of granting ALL", () => {
+      const dir = makeTempDir("vibress-restore-schema-acl-");
+      const { archivePath, filename, sha256 } = createBackupArchive(dir);
+      fs.writeFileSync(`${archivePath}.sha256`, `${sha256}  ${filename}\n`);
+      const stubBin = path.join(dir, "bin");
+      const sqlCapture = path.join(dir, "captured.sql");
+      fs.mkdirSync(stubBin);
+
+      fs.writeFileSync(
+        path.join(stubBin, "psql"),
+        `#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = "-" ]; then
+    cat > "$CAPTURE_SQL"
+    exit 0
+  fi
+done
+echo "1"
+`,
+      );
+      fs.chmodSync(path.join(stubBin, "psql"), 0o755);
+
+      const result = runScript(path.join(scriptsDir, "restore.sh"), [archivePath, "vibress_test_restore", "--confirm"], {
+        PATH: `${stubBin}${path.delimiter}${process.env.PATH}`,
+        POSTGRES_HOST: "127.0.0.1",
+        POSTGRES_USER: "vibress_owner",
+        CAPTURE_SQL: sqlCapture,
+      });
+
+      expect(result.status).toBe(0);
+      const captured = fs.readFileSync(sqlCapture, "utf8");
+      expect(captured).toContain('GRANT ALL ON SCHEMA public TO "vibress_owner";');
+      expect(captured).toContain("REVOKE CREATE ON SCHEMA public FROM PUBLIC;");
+      expect(captured).toContain("REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC");
+      expect(captured).toContain("pg_trgm");
+      expect(captured.toLowerCase()).not.toContain("grant all on schema public to public");
+      expect(result.stdout).toContain("node dist/migrate.js");
+    });
   });
 });
