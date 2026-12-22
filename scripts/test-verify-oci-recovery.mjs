@@ -76,6 +76,18 @@ test('accepts valid partial-publication recovery run metadata', () => {
   assert.equal(res.verified, true);
   assert.equal(res.productSha, SHA);
   assert.equal(res.promotionPlanArtifact, `promotion-plan-${SHA}-1`);
+
+  // When a run has run_attempt > 1, artifacts uploaded by attempt 1 remain valid
+  // as long as the promotion plan and all 12 SBOMs match the same attempt <= run_attempt.
+  const rerunRes = verifyRecoveryRunMetadata({
+    run: makeRun({ run_attempt: 2 }),
+    jobs: makeJobs(),
+    artifacts: makeArtifacts(),
+    expected: makeExpected(),
+  });
+  assert.equal(rerunRes.verified, true);
+  assert.equal(rerunRes.attempt, '1');
+  assert.equal(rerunRes.promotionPlanArtifact, `promotion-plan-${SHA}-1`);
 });
 
 test('rejects wrong repository, workflow, branch, sha, run id, and invalid inputs', () => {
