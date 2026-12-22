@@ -1,0 +1,222 @@
+name: Verify P0 Least-Privilege DR Restore (PR 323)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/verify-p0-dr-least-privilege.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-p0-dr-least-privilege:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VIBRESS_VERSION: "0.2.0"
+      VIBRESS_PRODUCT_SHA: "bd159bfa8931c8fbee707e67d1a014996cf86bf7"
+      VIBRESS_DESCRIPTOR_SHA256: "ad025f4ed9e2902757a4bdc95c7264ff84472072aa3fde1cea32d48483a05543"
+    steps:
+      - name: Checkout PR 323 fixed scripts/restore.sh
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Cosign v3.1.5
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Checkout vibress/installer main (merged PR 9)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vibress/installer
+          ref: main
+          path: installer
+          persist-credentials: false
+
+      - name: Stage verified published v0.2.0 distribution
+        run: |
+          STAGE_PARENT="$(mktemp -d)"
+          INSTALL_DIR="${{ runner.temp }}/vibress-p0"
+          chmod 700 "$STAGE_PARENT"
+          echo "STAGE_PARENT=$STAGE_PARENT" >> "$GITHUB_ENV"
+          echo "INSTALL_DIR=$INSTALL_DIR" >> "$GITHUB_ENV"
+          (
+            cd installer
+            bash bin/vibress-prepare-install \
+              --version "$VIBRESS_VERSION" \
+              --revision "$VIBRESS_PRODUCT_SHA" \
+              --descriptor-sha256 "$VIBRESS_DESCRIPTOR_SHA256" \
+              --output-parent "$STAGE_PARENT" \
+              --dir "$INSTALL_DIR" \
+              --bootstrap
+          )
+          STAGE_DIR="$(find "$STAGE_PARENT" -maxdepth 1 -type d -name ".vibress-release-v${VIBRESS_VERSION}.*" | head -n 1)"
+          mkdir -p "$INSTALL_DIR"
+          tar -xzf "$STAGE_DIR/vibress-dist-v${VIBRESS_VERSION}.tar.gz" -C "$INSTALL_DIR"
+          # Overlay the FIXED scripts/restore.sh from PR #323
+          cp scripts/restore.sh "$INSTALL_DIR/scripts/restore.sh"
+          chmod +x "$INSTALL_DIR"/scripts/*.sh
+          echo "STAGE_DIR=$STAGE_DIR" >> "$GITHUB_ENV"
+
+      - name: Prove P0 least-privilege DR restore with vibress_app and vibress_worker
+        run: |
+          API_DIGEST="$(jq -r '.images.api' "$STAGE_DIR/vibress-release-descriptor.json")"
+          WORKER_DIGEST="$(jq -r '.images.worker' "$STAGE_DIR/vibress-release-descriptor.json")"
+          WEB_DIGEST="$(jq -r '.images.web' "$STAGE_DIR/vibress-release-descriptor.json")"
+          ADMIN_DIGEST="$(jq -r '.images.admin' "$STAGE_DIR/vibress-release-descriptor.json")"
+          PORTAL_DIGEST="$(jq -r '.images.portal' "$STAGE_DIR/vibress-release-descriptor.json")"
+          GATEWAY_DIGEST="$(jq -r '.images.gateway' "$STAGE_DIR/vibress-release-descriptor.json")"
+          PG_PW="$(openssl rand -hex 16)"
+          PG_APP_PW="$(openssl rand -hex 16)"
+          PG_WORKER_PW="$(openssl rand -hex 16)"
+          ENC_KEY="$(openssl rand -hex 32)"
+          NEWSLETTER_SEC="$(openssl rand -hex 32)"
+          SETUP_TOK="$(openssl rand -hex 24)"
+          BACKUP_KEY="$(openssl rand -hex 32)"
+          OWNER_EMAIL="p0-dr@vibress.local"
+          OWNER_PW="P0-Dr-Verify-$(openssl rand -hex 8)!A"
+          cat > "$INSTALL_DIR/.env" <<EOF
+          VIBRESS_VERSION=${VIBRESS_VERSION}
+          VIBRESS_REGISTRY=ghcr.io/vibress
+          VIBRESS_API_DIGEST=${API_DIGEST}
+          VIBRESS_WORKER_DIGEST=${WORKER_DIGEST}
+          VIBRESS_WEB_DIGEST=${WEB_DIGEST}
+          VIBRESS_ADMIN_DIGEST=${ADMIN_DIGEST}
+          VIBRESS_PORTAL_DIGEST=${PORTAL_DIGEST}
+          VIBRESS_GATEWAY_DIGEST=${GATEWAY_DIGEST}
+          VIBRESS_PORT=7777
+          POSTGRES_USER=vibress
+          POSTGRES_PASSWORD=${PG_PW}
+          POSTGRES_DB=vibress
+          POSTGRES_APP_USER=vibress_app
+          POSTGRES_APP_PASSWORD=${PG_APP_PW}
+          POSTGRES_WORKER_USER=vibress_worker
+          POSTGRES_WORKER_PASSWORD=${PG_WORKER_PW}
+          SITE_URL=http://127.0.0.1:7777
+          PORTAL_URL=http://127.0.0.1:7777/portal
+          API_URL=http://127.0.0.1:7777/api
+          ADMIN_ORIGIN=http://127.0.0.1:7777
+          PORTAL_ORIGIN=http://127.0.0.1:7777
+          SITE_NAME=Vibress P0 DR Verification
+          SITE_LOCALE=en
+          SMTP_SECURE=false
+          NEWSLETTER_UNSUBSCRIBE_SECRET=${NEWSLETTER_SEC}
+          VIBRESS_ENCRYPTION_KEY=${ENC_KEY}
+          VIBRESS_SETUP_TOKEN=${SETUP_TOK}
+          VIBRESS_BACKUP_HMAC_KEY=${BACKUP_KEY}
+          BACKUP_SIGNING_KEY=${BACKUP_KEY}
+          EOF
+          cd "$INSTALL_DIR"
+          docker compose -f compose.dist.yml pull --quiet
+          docker compose -f compose.dist.yml up -d
+          for i in $(seq 1 48); do
+            STATUS="$(docker compose -f compose.dist.yml ps --all --format '{{.Service}}={{.State}}({{.Health}})' | tr '\n' ' ')"
+            if echo "$STATUS" | grep -q "api=running(healthy)" && echo "$STATUS" | grep -q "worker=running(healthy)" && echo "$STATUS" | grep -q "gateway=running(healthy)"; then
+              break
+            fi
+            sleep 5
+          done
+          BASE="http://127.0.0.1:7777"
+          curl -sfS -D /tmp/p0-hdr.txt -o /tmp/p0-setup.json -X POST "$BASE/api/setup/v1/complete" \
+            -H "Origin: $BASE" -H "Content-Type: application/json" -H "x-vibress-setup-token: $SETUP_TOK" \
+            -d "{\"site\":{\"name\":\"Vibress P0\",\"locale\":\"en\",\"enabledLocales\":[\"en\",\"ar\"]},\"owner\":{\"name\":\"P0 Owner\",\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\"}}"
+          COOKIE_HDR="$(python3 -c 'import re; m=re.search(r"(?im)^set-cookie:\s*([^;\r\n]+)", open("/tmp/p0-hdr.txt").read()); assert m; print(m.group(1))')"
+          OWNER_ID="$(python3 -c 'import json; print(json.load(open("/tmp/p0-setup.json"))["user"]["id"])')"
+          PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({"title":"اختبار استعادة P0","slug":"p0-dr-rtl","excerpt":"p0","primaryAuthorId":sys.argv[1],"visibility":"public","content":{"root":{"type":"root","format":"","indent":0,"version":1,"direction":"rtl","children":[{"type":"paragraph","format":"","indent":0,"version":1,"direction":"rtl","children":[{"type":"text","text":"أقل صلاحية بعد الاستعادة.","version":1}]}]}}}))' "$OWNER_ID")"
+          POST_ID="$(curl -sfS -X POST "$BASE/api/admin/v1/posts" -H "Cookie: $COOKIE_HDR" -H "Origin: $BASE" -H "Content-Type: application/json" -d "$PAYLOAD" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("post",d)["id"])')"
+          curl -sfS -X POST "$BASE/api/admin/v1/posts/$POST_ID/publish" -H "Cookie: $COOKIE_HDR" -H "Origin: $BASE" -H "Content-Type: application/json" -d '{}' >/dev/null
+          curl -sfS -X POST "$BASE/api/admin/v1/search/rebuild" -H "Cookie: $COOKIE_HDR" -H "Origin: $BASE" -H "Content-Type: application/json" -d '{}' >/dev/null
+          for i in $(seq 1 20); do
+            CNT="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count" | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("count",0)))')"
+            if [ "$CNT" -ge 1 ]; then break; fi
+            sleep 2
+          done
+          test "$CNT" -ge 1
+          # Backup and restore into brand-new DB using FIXED scripts/restore.sh
+          mkdir -p /tmp/p0-backups
+          BACKUP_SIGNING_KEY="$BACKUP_KEY" bash scripts/backup.sh /tmp/p0-backups --compose-file compose.dist.yml
+          DB_ARCHIVE="$(ls /tmp/p0-backups/vibress_backup_*.sql.gz)"
+          BACKUP_MANIFEST="$(ls /tmp/p0-backups/vibress_backup_manifest_*.json)"
+          BACKUP_SIGNING_KEY="$BACKUP_KEY" bash scripts/restore.sh "$DB_ARCHIVE" vibress_p0_restored --manifest "$BACKUP_MANIFEST" --compose-file compose.dist.yml --confirm
+          # Run idempotent node dist/migrate.js (owner role) to reconcile least-privilege runtime roles on restored DB
+          BACKEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q postgres)" | awk '{print $1}')"
+          FRONTEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q gateway)" | awk '{print $1}')"
+          docker run --rm --network "$BACKEND_NET" \
+            -e NODE_ENV=production \
+            -e VIBRESS_VERSION=0.2.0 \
+            -e DATABASE_URL="postgresql://vibress:${PG_PW}@postgres:5432/vibress_p0_restored" \
+            -e REDIS_URL="redis://redis:6379" \
+            -e POSTGRES_APP_USER=vibress_app \
+            -e POSTGRES_APP_PASSWORD="${PG_APP_PW}" \
+            -e POSTGRES_WORKER_USER=vibress_worker \
+            -e POSTGRES_WORKER_PASSWORD="${PG_WORKER_PW}" \
+            -e SITE_URL="http://127.0.0.1:7791" \
+            -e ADMIN_ORIGIN="http://127.0.0.1:7791" \
+            -e PORTAL_ORIGIN="http://127.0.0.1:7791" \
+            -e NEWSLETTER_UNSUBSCRIBE_SECRET="$NEWSLETTER_SEC" \
+            -e VIBRESS_ENCRYPTION_KEY="$ENC_KEY" \
+            -e VIBRESS_SETUP_TOKEN="$SETUP_TOK" \
+            "ghcr.io/vibress/api@${API_DIGEST}" node dist/migrate.js
+          echo "P0_MIGRATE_RECONCILE_LEAST_PRIV_OK=true"
+          # Verify vibress_app CANNOT create objects in schema public (fail-closed effective privilege check)
+          PG_C="$(docker compose -f compose.dist.yml ps -q postgres)"
+          CAN_CREATE="$(docker exec "$PG_C" psql -U vibress -d vibress_p0_restored -Atqc "SELECT has_schema_privilege('vibress_app', 'public', 'CREATE') OR has_schema_privilege('vibress_worker', 'public', 'CREATE');")"
+          echo "LEAST_PRIV_CREATE_ON_PUBLIC=$CAN_CREATE"
+          test "$CAN_CREATE" = "f"
+          # Verify RLS FORCE RLS preserved on restored DB
+          FORCE_RLS="$(docker exec "$PG_C" psql -U vibress -d vibress_p0_restored -Atqc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relforcerowsecurity;")"
+          echo "RESTORED_FORCE_RLS_TABLES=$FORCE_RLS"
+          test "$FORCE_RLS" -gt 0
+          # Boot restored API container as LEAST-PRIVILEGE vibress_app (ZERO owner workaround!)
+          docker run -d --name vibress-p0-restored-api --network "$BACKEND_NET" -p 127.0.0.1:7791:7780 \
+            -e NODE_ENV=production \
+            -e VIBRESS_VERSION=0.2.0 \
+            -e API_PORT=7780 \
+            -e DATABASE_URL="postgresql://vibress_app:${PG_APP_PW}@postgres:5432/vibress_p0_restored" \
+            -e REDIS_URL="redis://redis:6379" \
+            -e SITE_URL="http://127.0.0.1:7791" \
+            -e ADMIN_ORIGIN="http://127.0.0.1:7791" \
+            -e PORTAL_ORIGIN="http://127.0.0.1:7791" \
+            -e NEWSLETTER_UNSUBSCRIBE_SECRET="$NEWSLETTER_SEC" \
+            -e VIBRESS_ENCRYPTION_KEY="$ENC_KEY" \
+            -e VIBRESS_SETUP_TOKEN="$SETUP_TOK" \
+            "ghcr.io/vibress/api@${API_DIGEST}"
+          docker network connect "$FRONTEND_NET" vibress-p0-restored-api
+          # Boot restored WORKER container as LEAST-PRIVILEGE vibress_worker (ZERO owner workaround!)
+          docker run -d --name vibress-p0-restored-worker --network "$BACKEND_NET" -p 127.0.0.1:7792:7782 \
+            -e NODE_ENV=production \
+            -e VIBRESS_VERSION=0.2.0 \
+            -e DATABASE_URL="postgresql://vibress_worker:${PG_WORKER_PW}@postgres:5432/vibress_p0_restored" \
+            -e REDIS_URL="redis://redis:6379" \
+            -e SITE_URL="http://127.0.0.1:7791" \
+            -e ADMIN_ORIGIN="http://127.0.0.1:7791" \
+            -e PORTAL_ORIGIN="http://127.0.0.1:7791" \
+            -e NEWSLETTER_UNSUBSCRIBE_SECRET="$NEWSLETTER_SEC" \
+            -e VIBRESS_ENCRYPTION_KEY="$ENC_KEY" \
+            -e VIBRESS_SETUP_TOKEN="$SETUP_TOK" \
+            "ghcr.io/vibress/worker@${WORKER_DIGEST}"
+          docker network connect "$FRONTEND_NET" vibress-p0-restored-worker
+          for i in $(seq 1 20); do
+            if curl -sfS http://127.0.0.1:7791/health/ready >/dev/null 2>&1 && curl -sfS http://127.0.0.1:7792/health/ready >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          curl -sfS http://127.0.0.1:7791/health/ready >/dev/null
+          curl -sfS http://127.0.0.1:7792/health/ready >/dev/null
+          echo "P0_RESTORED_API_AND_WORKER_LEAST_PRIV_HEALTHY=true"
+          BAD_R="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:7791/api/admin/v1/auth/login -H "Origin: http://127.0.0.1:7791" -H "Content-Type: application/json" -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"wrong\"}")"
+          test "$BAD_R" = "401"
+          OK_R="$(curl -s -c /tmp/p0-cookies.txt -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:7791/api/admin/v1/auth/login -H "Origin: http://127.0.0.1:7791" -H "Content-Type: application/json" -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\"}")"
+          test "$OK_R" = "200"
+          curl -sfS -b /tmp/p0-cookies.txt "http://127.0.0.1:7791/api/admin/v1/posts" | grep -F "p0-dr-rtl" >/dev/null
+          R_CNT="$(curl -sfS -b /tmp/p0-cookies.txt "http://127.0.0.1:7791/api/admin/v1/search/index-count" | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("count",0)))')"
+          test "$R_CNT" -ge 1
+          echo "P0_LEAST_PRIV_RESTORED_RUNTIME_PASS=true COUNT=$R_CNT"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f vibress-p0-restored-api vibress-p0-restored-worker >/dev/null 2>&1 || true
+          if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
+            (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml down -v --remove-orphans) || true
+          fi
