@@ -34,6 +34,16 @@ on:
         required: false
         type: string
         default: ""
+      reuse_oci_run_id:
+        description: Optional prior ghcr-publish run ID whose already-published immutable OCI images are verified and reused (no rebuild/push)
+        required: false
+        type: string
+        default: ""
+      product_sha:
+        description: Optional original 40-char product source SHA when reusing OCI artifacts from reuse_oci_run_id (defaults to expected_sha)
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -69,16 +79,21 @@ jobs:
           node --test scripts/test-release-publisher.mjs
           node --test scripts/test-verify-detached-release-authority.mjs
           node --test scripts/test-verify-release-trust-snapshot.mjs
+          node --test scripts/test-verify-oci-recovery.mjs
           python3 -B scripts/test-check-container-release-admission.py
           node scripts/ghcr-publish-admission.mjs admit
 
   validate-oci-and-sboms:
     needs: admission
+    if: inputs.reuse_oci_run_id == ''
     uses: ./.github/workflows/container-distribution-validation.yml
 
   publish:
     needs: [admission, validate-oci-and-sboms]
     if: >-
+      always() &&
+      needs.admission.result == 'success' &&
+      (inputs.reuse_oci_run_id != '' || needs.validate-oci-and-sboms.result == 'success') &&
       github.repository == 'vibress/vibress' &&
       !inputs.dry_run &&
       (
@@ -169,31 +184,110 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout original product source for OCI recovery (if reuse_oci_run_id set)
+        if: inputs.reuse_oci_run_id != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.product_sha != '' && inputs.product_sha || inputs.expected_sha }}
+          path: product-src
+          persist-credentials: false
       - name: Download verified promotion plan, SBOMs, & OCI candidates
+        if: inputs.reuse_oci_run_id == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: promotion-plan-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/promotion
           digest-mismatch: error
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - if: inputs.reuse_oci_run_id == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: oci-*-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/scanned-oci
           merge-multiple: false
           digest-mismatch: error
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - if: inputs.reuse_oci_run_id == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: sbom-*-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sboms
           merge-multiple: false
           digest-mismatch: error
+      - name: Verify prior immutable OCI recovery run and download promotion plan
+        if: inputs.reuse_oci_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_OCI_RUN_ID: ${{ inputs.reuse_oci_run_id }}
+          PRODUCT_SHA: ${{ inputs.product_sha != '' && inputs.product_sha || inputs.expected_sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
+        run: |
+          RECOVERY_META="$(node scripts/verify-oci-recovery.mjs verify-run)"
+          echo "$RECOVERY_META"
+          PLAN_ART="$(echo "$RECOVERY_META" | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log(d.promotionPlanArtifact);')"
+          mkdir -p "${{ runner.temp }}/promotion"
+          gh run download "$REUSE_OCI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$PLAN_ART" --dir "${{ runner.temp }}/promotion"
+          node scripts/ghcr-publish-admission.mjs verify-plan \
+            "${{ runner.temp }}/promotion/promotion-plan.json" \
+            "${{ runner.temp }}/promotion/supply-chain-evidence.json" \
+            "$PRODUCT_SHA"
+      - name: Verify existing live GHCR digests, Cosign signatures, and SBOM attestations (no rebuild/push)
+        if: inputs.reuse_oci_run_id != ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          runner_temp = Path(os.environ["RUNNER_TEMP"])
+          plan = json.loads((runner_temp / "promotion/promotion-plan.json").read_text())
+          tag = os.environ["RELEASE_TAG"]
+          cert_ref_pattern = (
+              "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$"
+              if os.environ.get("RELEASE_CHANNEL") == "core-rc"
+              else "^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$"
+          )
+          live = {}
+          for img in plan["images"]:
+              comp = img["component"]
+              repo = img["proposedRepository"]
+              expected_index = img["index"]
+              raw = subprocess.check_output(["skopeo", "inspect", "--raw", f"docker://{repo}:{tag}"])
+              actual_index = "sha256:" + hashlib.sha256(raw).hexdigest()
+              if actual_index != expected_index:
+                  raise SystemExit(f"Live digest mismatch for {repo}:{tag}: {actual_index} != {expected_index}")
+              live[comp] = actual_index
+              targets = [f"{repo}@{expected_index}"] + [f"{repo}@{m['digest']}" for m in img["manifests"]]
+              for target in targets:
+                  subprocess.run([
+                      "cosign", "verify",
+                      "--certificate-identity-regexp", cert_ref_pattern,
+                      "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
+                      target,
+                  ], check=True)
+              for m in img["manifests"]:
+                  subprocess.run([
+                      "cosign", "verify-attestation",
+                      "--type", "cyclonedx",
+                      "--certificate-identity-regexp", cert_ref_pattern,
+                      "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
+                      f"{repo}@{m['digest']}",
+                  ], check=True)
+          (runner_temp / "live-digests.json").write_text(json.dumps(live))
+          PY
+          node scripts/verify-oci-recovery.mjs check-digests \
+            "${{ runner.temp }}/promotion/promotion-plan.json" \
+            "${{ runner.temp }}/live-digests.json" \
+            "${{ runner.temp }}/read-back-digests.json"
       - name: Verify promotion plan and 12 SBOM bindings
+        if: inputs.reuse_oci_run_id == ''
         run: |
           node scripts/ghcr-publish-admission.mjs verify-plan \
             "${{ runner.temp }}/promotion/promotion-plan.json" \
             "${{ runner.temp }}/promotion/supply-chain-evidence.json" \
             "$GITHUB_SHA"
       - name: Push immutable digests (no tag overwrite), sign, attest SBOMs, & read back
+        if: inputs.reuse_oci_run_id == ''
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
@@ -275,6 +369,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
           CLI_ARCHIVE_SHA256: ${{ inputs.cli_archive_sha256 }}
+          REUSE_OCI_RUN_ID: ${{ inputs.reuse_oci_run_id }}
         run: |
           CERT_REF_PATTERN='^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$'
           if [ "$RELEASE_CHANNEL" = "core-rc" ]; then
@@ -286,32 +381,36 @@ jobs:
             --pattern "vibress-cli-${RELEASE_TAG}.zip" \
             --dir "${{ runner.temp }}"
           printf '%s  %s\n' "$CLI_ARCHIVE_SHA256" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip" | sha256sum -c -
-          cosign sign-blob --yes \
+          cosign sign-blob --yes --new-bundle-format=false \
             --output-certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
             --output-signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
             "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
-          cosign verify-blob \
+          cosign verify-blob --new-bundle-format=false \
             --certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
             --signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
             --certificate-identity-regexp "$CERT_REF_PATTERN" \
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
             "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
 
+          SRC_ROOT="."
+          if [ -n "${REUSE_OCI_RUN_ID:-}" ]; then
+            SRC_ROOT="product-src"
+          fi
           mkdir -p "${{ runner.temp }}/release-dist/scripts" "${{ runner.temp }}/release-dist/infrastructure"
-          cp compose.dist.yml "${{ runner.temp }}/release-dist/"
-          cp scripts/install.sh scripts/backup.sh scripts/restore.sh scripts/backup-database.sh scripts/restore-database.sh "${{ runner.temp }}/release-dist/scripts/"
-          cp infrastructure/env.prod.example "${{ runner.temp }}/release-dist/infrastructure/"
+          cp "${SRC_ROOT}/compose.dist.yml" "${{ runner.temp }}/release-dist/"
+          cp "${SRC_ROOT}/scripts/install.sh" "${SRC_ROOT}/scripts/backup.sh" "${SRC_ROOT}/scripts/restore.sh" "${SRC_ROOT}/scripts/backup-database.sh" "${SRC_ROOT}/scripts/restore-database.sh" "${{ runner.temp }}/release-dist/scripts/"
+          cp "${SRC_ROOT}/infrastructure/env.prod.example" "${{ runner.temp }}/release-dist/infrastructure/"
           tar -C "${{ runner.temp }}/release-dist" -czf "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" .
           node scripts/release-descriptor.mjs build \
             "${{ runner.temp }}/promotion/promotion-plan.json" \
             "${{ runner.temp }}/promotion/supply-chain-evidence.json" \
-            compose.dist.yml \
+            "${SRC_ROOT}/compose.dist.yml" \
             "$RELEASE_TAG" \
             "${{ runner.temp }}/vibress-release-descriptor.json" \
             "${{ runner.temp }}/read-back-digests.json" \
             "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" \
             "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
-          cosign sign-blob --yes \
+          cosign sign-blob --yes --new-bundle-format=false \
             --output-certificate "${{ runner.temp }}/vibress-release-descriptor.json.pem" \
             --output-signature "${{ runner.temp }}/vibress-release-descriptor.json.sig" \
             "${{ runner.temp }}/vibress-release-descriptor.json"
@@ -348,10 +447,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_CHANNEL: ${{ inputs.release_channel }}
+          REUSE_OCI_RUN_ID: ${{ inputs.reuse_oci_run_id }}
+          PRODUCT_SHA: ${{ inputs.product_sha != '' && inputs.product_sha || inputs.expected_sha }}
         run: |
+          SRC_ROOT="."
+          TARGET_SHA="$GITHUB_SHA"
+          if [ -n "${REUSE_OCI_RUN_ID:-}" ]; then
+            SRC_ROOT="product-src"
+            TARGET_SHA="$PRODUCT_SHA"
+          fi
           node scripts/release-publisher.mjs publish \
             "$RELEASE_TAG" \
-            "$GITHUB_SHA" \
-            compose.dist.yml \
+            "$TARGET_SHA" \
+            "${SRC_ROOT}/compose.dist.yml" \
             "${{ runner.temp }}" \
             "${{ runner.temp }}/recovery"

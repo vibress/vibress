@@ -102,6 +102,7 @@ function defaultVerifyCosignBlob({ filePath, certPath, sigPath }) {
     'cosign',
     [
       'verify-blob',
+      '--new-bundle-format=false',
       '--certificate',
       certPath,
       '--signature',
