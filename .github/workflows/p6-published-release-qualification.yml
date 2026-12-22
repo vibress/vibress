@@ -399,9 +399,10 @@ jobs:
           # Also verify official CLI backup command help/availability
           node "$CLI_DIR/unpacked/dist/cli.js" backup --help >/dev/null
           echo "CLI_BACKUP_CMD_OK=true"
-          # Boot a SEPARATE disposable API container pointed at vibress_ext_restored
-          NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q postgres)" | awk '{print $1}')"
-          docker run -d --name vibress-ext-restored-api --network "$NET" -p 127.0.0.1:7789:7780 \
+          # Boot a SEPARATE disposable API container connected to both backend (internal) and frontend (published port)
+          BACKEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q postgres)" | awk '{print $1}')"
+          FRONTEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q gateway)" | awk '{print $1}')"
+          docker run -d --name vibress-ext-restored-api --network "$BACKEND_NET" -p 127.0.0.1:7789:7780 \
             -e NODE_ENV=production \
             -e VIBRESS_VERSION=0.2.0 \
             -e API_PORT=7780 \
@@ -414,11 +415,15 @@ jobs:
             -e VIBRESS_ENCRYPTION_KEY="$ENC_KEY" \
             -e VIBRESS_SETUP_TOKEN="$SETUP_TOK" \
             "ghcr.io/vibress/api@${API_DIGEST}"
+          docker network connect "$FRONTEND_NET" vibress-ext-restored-api
           for i in $(seq 1 20); do
             if curl -sfS http://127.0.0.1:7789/health/ready >/dev/null 2>&1; then break; fi
             sleep 2
           done
-          curl -sfS http://127.0.0.1:7789/health/ready >/dev/null
+          if ! curl -sfS http://127.0.0.1:7789/health/ready >/dev/null; then
+            docker logs --tail=60 vibress-ext-restored-api || true
+            exit 1
+          fi
           # Verify wrong password rejected (401) and valid login succeeds (200) against RESTORED DB
           BAD_R="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:7789/api/admin/v1/auth/login -H "Origin: http://127.0.0.1:7789" -H "Content-Type: application/json" -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"wrong\"}")"
           test "$BAD_R" = "401"
