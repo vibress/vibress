@@ -845,7 +845,7 @@ jobs:
           $CLI_BIN restart --dir /tmp/eco-cli-install
           CLI_RESTART_OK=0
           for i in $(seq 1 30); do
-            if curl -sf -o /dev/null "$BASE/nginx-health"; then
+            if curl -sf -o /dev/null "$BASE/api/health/ready"; then
               CLI_RESTART_OK=1
               break
             fi
