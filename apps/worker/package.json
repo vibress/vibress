@@ -26,7 +26,7 @@
     "@vibress/posts": "workspace:*",
     "@vibress/queue": "workspace:*",
     "@vibress/revisions": "workspace:*",
-    "bullmq": "^5.7.8",
+    "bullmq": "6.9.0",
     "ioredis": "^5.4.1",
     "@vibress/newsletters": "workspace:*",
     "@vibress/email": "workspace:*",
