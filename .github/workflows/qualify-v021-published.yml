@@ -259,7 +259,11 @@ jobs:
         run: |
           cd "$INSTALL_DIR"
           DESC="$STAGE_DIR/vibress-release-descriptor.json"
-          V020_API_REF="$(gh release view v0.2.0 --repo vibress/vibress --json assets --jq '.assets[] | select(.name=="vibress-release-descriptor.json") | .url' >/dev/null && gh release download v0.2.0 --repo vibress/vibress --pattern vibress-release-descriptor.json --dir /tmp/v020-desc --clobber && jq -r '.images.api' /tmp/v020-desc/vibress-release-descriptor.json)"
+          mkdir -p /tmp/v020-desc
+          curl --fail --silent --show-error --location \
+            --output /tmp/v020-desc/vibress-release-descriptor.json \
+            "https://github.com/vibress/vibress/releases/download/v0.2.0/vibress-release-descriptor.json"
+          V020_API_REF="$(jq -r '.images.api' /tmp/v020-desc/vibress-release-descriptor.json)"
           echo "V020_API_DIGEST=$V020_API_REF"
           echo "V021_API_DIGEST=$(jq -r '.images.api' "$DESC")"
           test "$V020_API_REF" != "$(jq -r '.images.api' "$DESC")"
