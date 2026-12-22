@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { verifyReleaseDescriptor } from './release-descriptor.mjs';
 
 const SHA_RE = /^[0-9a-f]{40}$/;
+const SEMVER_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const GA_SIGNER_REGEX = '^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/main$';
 const CORE_RC_SIGNER_REGEX = '^https://github.com/vibress/vibress/.github/workflows/ghcr-publish.yml@refs/heads/(main|readiness/production-go)$';
 const SIGNER_REGEX = process.env.RELEASE_CHANNEL === 'core-rc' ? CORE_RC_SIGNER_REGEX : GA_SIGNER_REGEX;
@@ -37,17 +38,19 @@ function isConfirmedNotFoundError(err) {
   return /\bHTTP 404\b/i.test(text) || /\b404\b.*Not Found/i.test(text) || /"status"\s*:\s*"404"/.test(text);
 }
 
-export function expectedAssetNames(releaseTag) {
+export function expectedAssetNames(releaseTag, cliReleaseTag = releaseTag) {
+  const cliTag = cliReleaseTag || releaseTag;
+  requireCond(SEMVER_TAG_RE.test(cliTag), `invalid semver cliReleaseTag: ${cliTag}`);
   return [
     'vibress-release-descriptor.json',
     'vibress-release-descriptor.json.pem',
     'vibress-release-descriptor.json.sig',
     `vibress-dist-${releaseTag}.tar.gz`,
     'SHA256SUMS',
-    `vibress-cli-${releaseTag}.zip`,
-    `vibress-cli-${releaseTag}.zip.pem`,
-    `vibress-cli-${releaseTag}.zip.sig`,
-    `vibress-cli-${releaseTag}.zip.sha256`,
+    `vibress-cli-${cliTag}.zip`,
+    `vibress-cli-${cliTag}.zip.pem`,
+    `vibress-cli-${cliTag}.zip.sig`,
+    `vibress-cli-${cliTag}.zip.sha256`,
   ];
 }
 
@@ -134,6 +137,7 @@ function reverifyPublishedRelease({ repo, releaseTag, expectedSha, assetNames, g
 export function reconcileAndPublishRelease({
   repo,
   releaseTag,
+  cliReleaseTag = releaseTag,
   expectedSha,
   expectedVersion,
   composePath,
@@ -147,8 +151,10 @@ export function reconcileAndPublishRelease({
   uploadAssets,
   verifyCosignBlob = defaultVerifyCosignBlob,
 }) {
+  const cliTag = cliReleaseTag || releaseTag;
   requireCond(SHA_RE.test(expectedSha ?? ''), 'expectedSha must be a 40-char commit SHA');
-  const assetNames = expectedAssetNames(releaseTag);
+  requireCond(SEMVER_TAG_RE.test(cliTag), `invalid semver cliReleaseTag: ${cliTag}`);
+  const assetNames = expectedAssetNames(releaseTag, cliTag);
   const existing = getRelease(releaseTag);
 
   if (!existing) {
@@ -201,9 +207,9 @@ export function reconcileAndPublishRelease({
     'vibress-release-descriptor.json.pem',
     'vibress-release-descriptor.json.sig',
     `vibress-dist-${releaseTag}.tar.gz`,
-    `vibress-cli-${releaseTag}.zip`,
-    `vibress-cli-${releaseTag}.zip.pem`,
-    `vibress-cli-${releaseTag}.zip.sig`,
+    `vibress-cli-${cliTag}.zip`,
+    `vibress-cli-${cliTag}.zip.pem`,
+    `vibress-cli-${cliTag}.zip.sig`,
   ];
 
   fs.mkdirSync(stageDir, { recursive: true });
@@ -237,7 +243,7 @@ export function reconcileAndPublishRelease({
 
   const descPath = path.join(stageDir, 'vibress-release-descriptor.json');
   const distPath = path.join(stageDir, `vibress-dist-${releaseTag}.tar.gz`);
-  const cliPath = path.join(stageDir, `vibress-cli-${releaseTag}.zip`);
+  const cliPath = path.join(stageDir, `vibress-cli-${cliTag}.zip`);
 
   verifyCosignBlob({
     filePath: descPath,
@@ -258,12 +264,15 @@ export function reconcileAndPublishRelease({
     cliArchivePath: cliPath,
   });
   requireCond(desc.revision === expectedSha, `descriptor revision ${desc.revision} !== ${expectedSha}`);
+  if (desc.cliReleaseTag !== undefined) {
+    requireCond(desc.cliReleaseTag === cliTag, `descriptor cliReleaseTag ${desc.cliReleaseTag} !== ${cliTag}`);
+  }
 
   const expectedSums = `${sha256Hex(distPath)}  vibress-dist-${releaseTag}.tar.gz\n${sha256Hex(descPath)}  vibress-release-descriptor.json\n`;
-  const expectedCliSum = `${sha256Hex(cliPath)}  vibress-cli-${releaseTag}.zip\n`;
+  const expectedCliSum = `${sha256Hex(cliPath)}  vibress-cli-${cliTag}.zip\n`;
 
   const sumsPath = path.join(stageDir, 'SHA256SUMS');
-  const cliSumPath = path.join(stageDir, `vibress-cli-${releaseTag}.zip.sha256`);
+  const cliSumPath = path.join(stageDir, `vibress-cli-${cliTag}.zip.sha256`);
 
   const missingToUpload = [...missingSignedToUpload];
   if (existingNames.has('SHA256SUMS')) {
@@ -277,16 +286,16 @@ export function reconcileAndPublishRelease({
     missingToUpload.push(sumsPath);
   }
 
-  if (existingNames.has(`vibress-cli-${releaseTag}.zip.sha256`)) {
+  if (existingNames.has(`vibress-cli-${cliTag}.zip.sha256`)) {
     requireCond(
       fs.readFileSync(cliSumPath, 'utf8') === expectedCliSum,
-      `existing vibress-cli-${releaseTag}.zip.sha256 does not match verified CLI archive`,
+      `existing vibress-cli-${cliTag}.zip.sha256 does not match verified CLI archive`,
     );
   } else {
     if (fs.existsSync(cliSumPath)) {
       requireCond(
         fs.readFileSync(cliSumPath, 'utf8') === expectedCliSum,
-        `recovered vibress-cli-${releaseTag}.zip.sha256 does not match verified CLI archive`,
+        `recovered vibress-cli-${cliTag}.zip.sha256 does not match verified CLI archive`,
       );
     } else {
       fs.writeFileSync(cliSumPath, expectedCliSum, 'utf8');
@@ -311,7 +320,7 @@ function isMainModule(metaUrl, entryArg) {
 }
 
 if (isMainModule(import.meta.url, process.argv[1])) {
-  const [, , mode, releaseTag, expectedSha, composePath, stageDir, recoveryDirArg] = process.argv;
+  const [, , mode, releaseTag, expectedSha, composePath, stageDir, recoveryDirArg, cliReleaseTagArg] = process.argv;
   const repo = process.env.GITHUB_REPOSITORY || 'vibress/vibress';
   const getRelease = (tag) => {
     try {
@@ -329,6 +338,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
     const result = reconcileAndPublishRelease({
       repo,
       releaseTag,
+      cliReleaseTag: cliReleaseTagArg || process.env.CLI_RELEASE_TAG || releaseTag,
       expectedSha,
       expectedVersion: releaseTag.replace(/^v/, ''),
       composePath,
@@ -364,7 +374,7 @@ if (isMainModule(import.meta.url, process.argv[1])) {
     });
     console.log(JSON.stringify(result));
   } else {
-    console.error('Usage: node scripts/release-publisher.mjs publish <tag> <sha> <composePath> <stageDir> [recoveryDir]');
+    console.error('Usage: node scripts/release-publisher.mjs publish <tag> <sha> <composePath> <stageDir> [recoveryDir] [cliReleaseTag]');
     process.exit(2);
   }
 }

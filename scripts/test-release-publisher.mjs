@@ -289,6 +289,122 @@ test('DIST-R01/R02: rejects missing asset without recoveryDir, tampered existing
 
 test('core-rc channel marks v0.2.0 as prerelease and never promotes latest', () => {
   assert.deepEqual(getReleaseCreateFlags('v0.2.0', 'core-rc'), ['--prerelease', '--latest=false']);
+  assert.deepEqual(getReleaseCreateFlags('v0.2.1', 'core-rc'), ['--prerelease', '--latest=false']);
   assert.deepEqual(getReleaseCreateFlags('v1.2.0-rc.1', 'ga'), ['--prerelease', '--latest=false']);
   assert.deepEqual(getReleaseCreateFlags('v1.2.0', 'ga'), []);
+});
+
+test('Decision 03: supports independent cliReleaseTag v0.2.0 for Core v0.2.1 and rejects unsafe inputs or mismatches', (t) => {
+  const names = expectedAssetNames('v0.2.1', 'v0.2.0');
+  assert.ok(names.includes('vibress-dist-v0.2.1.tar.gz'));
+  assert.ok(names.includes('vibress-cli-v0.2.0.zip'));
+  assert.ok(names.includes('vibress-cli-v0.2.0.zip.pem'));
+  assert.ok(names.includes('vibress-cli-v0.2.0.zip.sig'));
+  assert.ok(names.includes('vibress-cli-v0.2.0.zip.sha256'));
+  assert.ok(!names.includes('vibress-cli-v0.2.1.zip'));
+
+  for (const bad of ['../v0.2.0', '0.2.0', 'v0.2.0/foo']) {
+    assert.throws(() => expectedAssetNames('v0.2.1', bad), /invalid semver cliReleaseTag/);
+  }
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rel-pub-cli-reuse-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const composePath = path.join(dir, 'compose.dist.yml');
+  fs.writeFileSync(composePath, 'services:\n  api:\n    image: ghcr.io/vibress/api@sha256:' + '1'.repeat(64) + '\n');
+  const planPath = path.join(dir, 'promotion-plan.json');
+  const readBack = Object.fromEntries(COMPONENTS.map((c, i) => [c, `sha256:${String(i).repeat(64)}`]));
+  fs.writeFileSync(
+    planPath,
+    JSON.stringify({
+      schemaVersion: 1,
+      revision: REV,
+      version: '0.2.1',
+      images: COMPONENTS.map((c) => ({ component: c, index: readBack[c] })),
+    }),
+  );
+  const sbomPath = path.join(dir, 'supply-chain-evidence.json');
+  fs.writeFileSync(sbomPath, JSON.stringify({ schemaVersion: 1, revision: REV }));
+  const originDir = path.join(dir, 'origin');
+  fs.mkdirSync(originDir);
+  const distPath = path.join(originDir, 'vibress-dist-v0.2.1.tar.gz');
+  const cliPath = path.join(originDir, 'vibress-cli-v0.2.0.zip');
+  fs.writeFileSync(distPath, 'dist-021');
+  fs.writeFileSync(cliPath, 'cli-020');
+  const desc = buildReleaseDescriptor({
+    planPath,
+    sbomEvidencePath: sbomPath,
+    composePath,
+    releaseTag: 'v0.2.1',
+    readBackDigests: readBack,
+    bundlePath: distPath,
+    cliArchivePath: cliPath,
+    cliReleaseTag: 'v0.2.0',
+  });
+  const descPath = path.join(originDir, 'vibress-release-descriptor.json');
+  fs.writeFileSync(descPath, JSON.stringify(desc, null, 2) + '\n');
+  fs.writeFileSync(`${descPath}.pem`, 'cert-desc');
+  fs.writeFileSync(`${descPath}.sig`, 'sig-desc');
+  fs.writeFileSync(`${cliPath}.pem`, 'cert-cli');
+  fs.writeFileSync(`${cliPath}.sig`, 'sig-cli');
+  fs.writeFileSync(
+    path.join(originDir, 'SHA256SUMS'),
+    `${sha256(fs.readFileSync(distPath))}  vibress-dist-v0.2.1.tar.gz\n${sha256(fs.readFileSync(descPath))}  vibress-release-descriptor.json\n`,
+  );
+  fs.writeFileSync(
+    path.join(originDir, 'vibress-cli-v0.2.0.zip.sha256'),
+    `${sha256(fs.readFileSync(cliPath))}  vibress-cli-v0.2.0.zip\n`,
+  );
+
+  // Resume succeeds with cliReleaseTag: v0.2.0
+  const releaseAssets = new Set(names.slice(0, 3));
+  const res = reconcileAndPublishRelease({
+    repo: 'vibress/vibress',
+    releaseTag: 'v0.2.1',
+    cliReleaseTag: 'v0.2.0',
+    expectedSha: REV,
+    expectedVersion: '0.2.1',
+    composePath,
+    stageDir: path.join(dir, 'stage-ok'),
+    recoveryDir: originDir,
+    getRelease: () => ({ targetCommitish: REV, isPrerelease: true, assets: [...releaseAssets].map((name) => ({ name })) }),
+    apiGetJson: () => ({ object: { type: 'commit', sha: REV } }),
+    downloadAsset: (_tag, name, outDir) => fs.copyFileSync(path.join(originDir, name), path.join(outDir, name)),
+    createRelease: () => {
+      throw new Error('must not recreate');
+    },
+    uploadAssets: (_tag, paths) => {
+      for (const p of paths) releaseAssets.add(path.basename(p));
+    },
+    verifyCosignBlob: () => {},
+  });
+  assert.equal(res.mode, 'resumed');
+  assert.equal(releaseAssets.size, names.length);
+
+  // Descriptor cliReleaseTag mismatch must fail closed
+  const mismatchDir = path.join(dir, 'mismatch');
+  fs.cpSync(originDir, mismatchDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(mismatchDir, 'vibress-release-descriptor.json'),
+    JSON.stringify({ ...desc, cliReleaseTag: 'v0.1.9' }, null, 2) + '\n',
+  );
+  assert.throws(
+    () =>
+      reconcileAndPublishRelease({
+        repo: 'vibress/vibress',
+        releaseTag: 'v0.2.1',
+        cliReleaseTag: 'v0.2.0',
+        expectedSha: REV,
+        expectedVersion: '0.2.1',
+        composePath,
+        stageDir: path.join(dir, 'stage-bad'),
+        recoveryDir: mismatchDir,
+        getRelease: () => ({ targetCommitish: REV, isPrerelease: true, assets: [] }),
+        apiGetJson: () => ({ object: { type: 'commit', sha: REV } }),
+        downloadAsset: () => {},
+        createRelease: () => {},
+        uploadAssets: () => {},
+        verifyCosignBlob: () => {},
+      }),
+    /descriptor cliReleaseTag v0\.1\.9 !== v0\.2\.0/,
+  );
 });
