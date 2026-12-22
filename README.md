@@ -5,14 +5,14 @@
 [Brand guidelines](docs/design/VIBRESS_BRAND_GUIDELINES.md)
 
 [![CI](https://github.com/vibress/vibress/actions/workflows/ci.yml/badge.svg)](https://github.com/vibress/vibress/actions/workflows/ci.yml)
-[![Development version: 0.2.0](https://img.shields.io/badge/version-0.2.0-blue)](package.json)
+[![Development version: 0.2.1](https://img.shields.io/badge/version-0.2.1-blue)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node: >=24.22.3](https://img.shields.io/badge/Node-%3E%3D24.22.3-brightgreen.svg)](package.json)
 [![pnpm: >=11.17.0](https://img.shields.io/badge/pnpm-%3E%3D11.17.0-orange.svg)](package.json)
 
 **Vibress** is an open-source, self-hostable content management system (CMS) and publishing platform designed for modern content creation and publishing.
 
-Vibress is currently in development, with `0.2.0` planned as its first public release.
+Vibress `v0.2.0` is published as an early-development self-hosted Release Candidate prerelease; `0.2.1` is the corrective least-privilege disaster recovery candidate (not yet published).
 
 The name **Vibress** represents:
 - **Vibe**: Modern, AI-assisted development and creator workflows.

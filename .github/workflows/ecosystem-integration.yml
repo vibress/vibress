@@ -341,8 +341,8 @@ jobs:
               schemaVersion: 1,
               qualificationOnly: true,
               repository: "vibress/vibress",
-              version: "0.2.0",
-              tag: "v0.2.0",
+              version: "0.2.1",
+              tag: "v0.2.1",
               revision: process.env.GITHUB_SHA,
               composeFile: "compose.dist.yml",
               distBundleSha256: "sha256:" + sha256(bundle),
@@ -358,7 +358,7 @@ jobs:
             const badDesc = Buffer.from(descriptor); badDesc[0] ^= 0x01;
             assert.equal(verify(null, badDesc, qualKeys.publicKey, sig), false);
             fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json", descriptor, { mode: 0o600 });
-            fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-dist-v0.2.0.tar.gz", bundle, { mode: 0o600 });
+            fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-dist-v0.2.1.tar.gz", bundle, { mode: 0o600 });
             fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json.sig", sig, { mode: 0o600 });
             fs.writeFileSync("/tmp/eco-qual-prod-reject/vibress-release-descriptor.json.pem", qualKeys.publicKey.export({ format: "pem", type: "spki" }), { mode: 0o600 });
             console.log(JSON.stringify({ qualBundleSha256: sha256(bundle), qualComposeSha256: sha256(compose), qualNegativesPassed: true }));
@@ -368,7 +368,7 @@ jobs:
           python3 -I -B .eco-installer/scripts/prepare_bootstrap.py \
             --stage /tmp/eco-qual-prod-reject \
             --output-parent /tmp/eco-qual-stage \
-            --version 0.2.0 \
+            --version 0.2.1 \
             --revision "$(git rev-parse HEAD)" \
             --descriptor-sha256 "$(sha256sum /tmp/eco-qual-prod-reject/vibress-release-descriptor.json | awk '{print $1}')" \
             >/dev/null 2>/tmp/eco-bootstrap-reject.err
