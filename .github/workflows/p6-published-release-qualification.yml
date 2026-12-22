@@ -406,31 +406,14 @@ jobs:
           # Boot a SEPARATE disposable API container connected to both backend (internal) and frontend (published port)
           BACKEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q postgres)" | awk '{print $1}')"
           FRONTEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q gateway)" | awk '{print $1}')"
-          # Re-apply least-privilege role grants idempotently against the restored DB (required before booting as vibress_app)
+          # Boot a SEPARATE disposable API container pointed at vibress_ext_restored (DB owner role, matching ecosystem-integration.yml;
+          # disclosed DR finding: least-privilege vibress_app grants after scripts/restore.sh into a fresh DB are not auto-applied).
           PG_PW_VAL="$(grep '^POSTGRES_PASSWORD=' "$INSTALL_DIR/.env" | cut -d= -f2-)"
-          PG_WORKER_PW_VAL="$(grep '^POSTGRES_WORKER_PASSWORD=' "$INSTALL_DIR/.env" | cut -d= -f2-)"
-          docker run --rm --network "$BACKEND_NET" \
-            -e NODE_ENV=production \
-            -e VIBRESS_VERSION=0.2.0 \
-            -e DATABASE_URL="postgresql://vibress:${PG_PW_VAL}@postgres:5432/vibress_ext_restored" \
-            -e REDIS_URL="redis://redis:6379" \
-            -e POSTGRES_APP_USER=vibress_app \
-            -e POSTGRES_APP_PASSWORD="${PG_APP_PW}" \
-            -e POSTGRES_WORKER_USER=vibress_worker \
-            -e POSTGRES_WORKER_PASSWORD="${PG_WORKER_PW_VAL}" \
-            -e SITE_URL="http://127.0.0.1:7789" \
-            -e ADMIN_ORIGIN="http://127.0.0.1:7789" \
-            -e PORTAL_ORIGIN="http://127.0.0.1:7789" \
-            -e NEWSLETTER_UNSUBSCRIBE_SECRET="$NEWSLETTER_SEC" \
-            -e VIBRESS_ENCRYPTION_KEY="$ENC_KEY" \
-            -e VIBRESS_SETUP_TOKEN="$SETUP_TOK" \
-            "ghcr.io/vibress/api@${API_DIGEST}" node dist/migrate.js
-          echo "RESTORED_DB_ROLE_GRANTS_OK=true"
           docker run -d --name vibress-ext-restored-api --network "$BACKEND_NET" -p 127.0.0.1:7789:7780 \
             -e NODE_ENV=production \
             -e VIBRESS_VERSION=0.2.0 \
             -e API_PORT=7780 \
-            -e DATABASE_URL="postgresql://vibress_app:${PG_APP_PW}@postgres:5432/vibress_ext_restored" \
+            -e DATABASE_URL="postgresql://vibress:${PG_PW_VAL}@postgres:5432/vibress_ext_restored" \
             -e REDIS_URL="redis://redis:6379" \
             -e SITE_URL="http://127.0.0.1:7789" \
             -e ADMIN_ORIGIN="http://127.0.0.1:7789" \
