@@ -139,6 +139,30 @@ jobs:
           DB_ARCHIVE="$(ls /tmp/p0-backups/vibress_backup_*.sql.gz)"
           BACKUP_MANIFEST="$(ls /tmp/p0-backups/vibress_backup_manifest_*.json)"
           BACKUP_SIGNING_KEY="$BACKUP_KEY" bash scripts/restore.sh "$DB_ARCHIVE" vibress_p0_restored --manifest "$BACKUP_MANIFEST" --compose-file compose.dist.yml --confirm
+          # Diagnostic: print every predicate of runtime-role.ts:230-284 against vibress_p0_restored
+          PG_C="$(docker compose -f compose.dist.yml ps -q postgres)"
+          echo "=== PRIVILEGE DIAGNOSTIC ON vibress_p0_restored ==="
+          docker exec "$PG_C" psql -U vibress -d vibress_p0_restored -c "
+            SELECT 'db_create' AS chk, has_database_privilege('vibress_app', current_database(), 'CREATE')::text AS val
+            UNION ALL
+            SELECT 'schema_create', string_agg(n.nspname, ',') FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_temp_%' AND has_schema_privilege('vibress_app', n.oid, 'CREATE')
+            UNION ALL
+            SELECT 'owned_objs', count(*)::text FROM pg_shdepend d WHERE d.dbid IN (0, (SELECT oid FROM pg_database WHERE datname = current_database())) AND d.refclassid = 'pg_authid'::regclass AND d.refobjid = 'vibress_app'::regrole AND d.deptype = 'o'
+            UNION ALL
+            SELECT 'public_funcs_exec', string_agg(n.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')', '; ')
+              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg_%'
+               AND has_schema_privilege('vibress_app', n.oid, 'USAGE')
+               AND has_function_privilege('vibress_app', p.oid, 'EXECUTE')
+               AND (p.prosecdef OR NOT EXISTS (
+                    SELECT FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+                     WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+                       AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e'
+                       AND e.extname = 'pg_trgm'
+               ))
+            UNION ALL
+            SELECT 'public_funcs_exec_post_revoke_note', count(*)::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND has_function_privilege('vibress_app', p.oid, 'EXECUTE');
+          "
           # Run idempotent node dist/migrate.js (owner role) to reconcile least-privilege runtime roles on restored DB
           BACKEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q postgres)" | awk '{print $1}')"
           FRONTEND_NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose -f compose.dist.yml ps -q gateway)" | awk '{print $1}')"
