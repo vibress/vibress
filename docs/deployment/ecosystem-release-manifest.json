@@ -96,11 +96,11 @@
       "repository": "vibress/installer",
       "classification": "supporting_development",
       "branch": "main",
-      "sha": "88ee57259a09f8ea33a539cb6340ec69567fc8b5",
-      "tree": "255e4299bc47e94e0fb236970e2122a41a9be8f3",
+      "sha": "23913710cceec770174ee8cf7d2907746931e725",
+      "tree": "5ed16d86bffc826a86ad203fab8a1d556ecdf812",
       "version": "preflight-foundation",
       "dependsOn": ["vibress/vibress"],
-      "notes": "Official installer entrypoint and preflight verification; no independently published artifact yet."
+      "notes": "Official installer entrypoint and preflight verification with explicit Cosign v2.x/v3.x compatibility gate (PR #9)."
     },
     {
       "repository": "vibress/docs",
@@ -188,7 +188,7 @@
     "2. Publish @vibress/plugin-sdk via gated npm-sdk-rc-publish.yml with explicit NPM_APPROVED_SHA and provenance verification.",
     "3. Update vibress/plugins/catalog/plugins.json to reference the newly published SDK version.",
     "4. Publish Core 0.2.0 OCI images (linux/amd64, linux/arm64) via gated ghcr-publish.yml and record digests/SBOMs.",
-    "5. Create Core v0.2.0 release notes referencing verified Core/Studio/SDK SHAs and digests (Studio remains 0.1.0).",
+    "5. Create Core v0.2.1 corrective RC release notes referencing verified Core/Studio/CLI/SDK SHAs and digests (Studio remains 0.1.0, CLI remains 0.2.0, Plugin SDK remains 1.2.0-rc.2).",
     "6. Align vibress/cli, vibress/installer, vibress/themes, and vibress/docs to published digests and run post-publish smoke."
   ]
 }
