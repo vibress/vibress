@@ -63,7 +63,11 @@ function checkLinks(source, content) {
 }
 if (!fs.existsSync(docsRoot)) { console.error('Roadmap docs directory is missing'); process.exit(1); }
 walk(docsRoot);
-if (mdFiles.length === 0) {
+const hasLegacyMarkdownRoadmap = fs.existsSync(path.join(docsRoot, 'MILESTONE-TRACKER.md'));
+if (!hasLegacyMarkdownRoadmap) {
+  for (const file of mdFiles) {
+    checkLinks(file, fs.readFileSync(file, 'utf8'));
+  }
   const requiredJson = [
     'execution/universal-platform-2026-11-21/EPIC-EXECUTION-LEDGER.json',
     'execution/universal-platform-2026-11-21/REPOSITORY-INVENTORY.json',
@@ -94,8 +98,8 @@ if (mdFiles.length === 0) {
     for (const issue of issues) console.error(' - ' + issue);
     process.exit(1);
   }
-  console.log('Roadmap contract validation PASSED (markdown docs retired; JSON/SQL contracts verified)');
-  console.log(JSON.stringify({ markdownFiles: 0, jsonContracts: requiredJson.length, sqlContracts: requiredSql.length }, null, 2));
+  console.log('Roadmap contract validation PASSED (legacy markdown roadmap retired; links and JSON/SQL contracts verified)');
+  console.log(JSON.stringify({ markdownFiles: mdFiles.length, jsonContracts: requiredJson.length, sqlContracts: requiredSql.length }, null, 2));
   process.exit(0);
 }
 const expectedIds = Array.from({ length: 13 }, (_, i) => 'M' + String(i).padStart(2, '0'));
