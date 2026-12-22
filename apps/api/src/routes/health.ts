@@ -71,7 +71,7 @@ export async function healthRoutes(
     const config = getConfig();
     return {
       status: "ok",
-      version: config.system.version || process.env.VIBRESS_VERSION || "0.2.0",
+      version: config.system.version || process.env.VIBRESS_VERSION || "0.2.1",
       commit: process.env.GIT_SHA || "dev",
       environment: config.env,
     };
@@ -81,7 +81,7 @@ export async function healthRoutes(
     const config = getConfig();
     return {
       status: "ok",
-      version: config.system.version || process.env.VIBRESS_VERSION || "0.2.0",
+      version: config.system.version || process.env.VIBRESS_VERSION || "0.2.1",
       commit: process.env.GIT_SHA || "dev",
       environment: config.env,
     };
@@ -108,7 +108,7 @@ export async function healthRoutes(
     return {
       name: "Vibress API",
       status: "ok",
-      version: config.system.version || process.env.VIBRESS_VERSION || "0.2.0",
+      version: config.system.version || process.env.VIBRESS_VERSION || "0.2.1",
       commit: process.env.GIT_SHA || "dev",
     };
   });
