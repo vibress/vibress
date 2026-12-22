@@ -781,7 +781,7 @@ elif [ "${RESTORE_MODE}" = "host" ]; then
   fi
 fi
 
-SCHEMA_RESET_SQL="DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO \"${PG_USER}\"; GRANT ALL ON SCHEMA public TO public;"
+SCHEMA_RESET_SQL="DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO \"${PG_USER}\"; REVOKE CREATE ON SCHEMA public FROM PUBLIC;"
 
 echo "Applying transactional database restore (-X -v ON_ERROR_STOP=1 --single-transaction -f -)..."
 
@@ -805,6 +805,7 @@ elif [ "${RESTORE_MODE}" = "host" ]; then
     -d "${TARGET_DB}"
 fi
 echo "✓ Database restored into '${TARGET_DB}' successfully."
+echo "Note: Reconcile least-privilege runtime roles (e.g. run 'node dist/migrate.js' with owner credentials) before starting api/worker against a freshly restored database."
 
 # --- Step 7: Execute Content Restore If Requested ---
 if [ "${WITH_CONTENT}" -eq 1 ]; then
