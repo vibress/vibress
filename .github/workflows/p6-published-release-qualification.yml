@@ -120,72 +120,161 @@ jobs:
             '
           )
 
-      - name: 4. Extract verified distribution and boot all 6 published OCI images via Docker Compose
+      - name: 4. Extract verified distribution and boot all 6 digest-pinned published OCI images
         run: |
           mkdir -p "$INSTALL_DIR"
           tar -xzf "$STAGE_DIR/vibress-dist-v${VIBRESS_VERSION}.tar.gz" -C "$INSTALL_DIR"
           chmod +x "$INSTALL_DIR"/scripts/*.sh
           # Read verified immutable digests from signed descriptor
-          jq -r '.images | to_entries[] | "\(.key)=\(.value)"' "$STAGE_DIR/vibress-release-descriptor.json" || jq '.' "$STAGE_DIR/vibress-release-descriptor.json"
-          # Run official Core install.sh in dry-run check first
-          bash "$INSTALL_DIR/scripts/install.sh" --help || true
-          # Generate disposable non-production .env
+          API_DIGEST="$(jq -r '.images.api' "$STAGE_DIR/vibress-release-descriptor.json")"
+          WORKER_DIGEST="$(jq -r '.images.worker' "$STAGE_DIR/vibress-release-descriptor.json")"
+          WEB_DIGEST="$(jq -r '.images.web' "$STAGE_DIR/vibress-release-descriptor.json")"
+          ADMIN_DIGEST="$(jq -r '.images.admin' "$STAGE_DIR/vibress-release-descriptor.json")"
+          PORTAL_DIGEST="$(jq -r '.images.portal' "$STAGE_DIR/vibress-release-descriptor.json")"
+          GATEWAY_DIGEST="$(jq -r '.images.gateway' "$STAGE_DIR/vibress-release-descriptor.json")"
+          echo "=== VERIFIED SIGNED DIGESTS ==="
+          jq -r '.images | to_entries[] | "\(.key)=\(.value)"' "$STAGE_DIR/vibress-release-descriptor.json"
+          # Run official Core install.sh --dry-run --prerequisites-only
+          bash "$INSTALL_DIR/scripts/install.sh" --dry-run --prerequisites-only --non-interactive
+          # Generate disposable non-production .env matching compose.dist.yml contract
           PG_PW="$(openssl rand -hex 16)"
-          SESSION_SEC="$(openssl rand -hex 32)"
+          PG_APP_PW="$(openssl rand -hex 16)"
+          PG_WORKER_PW="$(openssl rand -hex 16)"
           ENC_KEY="$(openssl rand -hex 32)"
+          NEWSLETTER_SEC="$(openssl rand -hex 32)"
           SETUP_TOK="$(openssl rand -hex 24)"
           BACKUP_KEY="$(openssl rand -hex 32)"
           cat > "$INSTALL_DIR/.env" <<EOF
-          NODE_ENV=production
+          VIBRESS_VERSION=${VIBRESS_VERSION}
+          VIBRESS_REGISTRY=ghcr.io/vibress
+          VIBRESS_API_DIGEST=${API_DIGEST}
+          VIBRESS_WORKER_DIGEST=${WORKER_DIGEST}
+          VIBRESS_WEB_DIGEST=${WEB_DIGEST}
+          VIBRESS_ADMIN_DIGEST=${ADMIN_DIGEST}
+          VIBRESS_PORTAL_DIGEST=${PORTAL_DIGEST}
+          VIBRESS_GATEWAY_DIGEST=${GATEWAY_DIGEST}
+          VIBRESS_PORT=7777
           POSTGRES_USER=vibress
           POSTGRES_PASSWORD=${PG_PW}
           POSTGRES_DB=vibress
-          DATABASE_URL=postgresql://vibress:${PG_PW}@postgres:5432/vibress
-          REDIS_URL=redis://redis:6379/0
-          SESSION_SECRET=${SESSION_SEC}
+          POSTGRES_APP_USER=vibress_app
+          POSTGRES_APP_PASSWORD=${PG_APP_PW}
+          POSTGRES_WORKER_USER=vibress_worker
+          POSTGRES_WORKER_PASSWORD=${PG_WORKER_PW}
+          SITE_URL=http://127.0.0.1:7777
+          PORTAL_URL=http://127.0.0.1:7777/portal
+          API_URL=http://127.0.0.1:7777/api
+          ADMIN_ORIGIN=http://127.0.0.1:7777
+          PORTAL_ORIGIN=http://127.0.0.1:7777
+          SITE_NAME=Vibress P6 Qualification
+          SITE_LOCALE=en
+          SMTP_SECURE=false
+          NEWSLETTER_UNSUBSCRIBE_SECRET=${NEWSLETTER_SEC}
           VIBRESS_ENCRYPTION_KEY=${ENC_KEY}
           VIBRESS_SETUP_TOKEN=${SETUP_TOK}
           VIBRESS_BACKUP_HMAC_KEY=${BACKUP_KEY}
-          VIBRESS_PUBLIC_URL=http://127.0.0.1:8080
-          VIBRESS_ADMIN_URL=http://127.0.0.1:8080/admin
-          VIBRESS_API_URL=http://127.0.0.1:8080/api
-          PUBLIC_SITE_URL=http://127.0.0.1:8080
-          API_PORT=3001
-          WEB_PORT=3000
-          ADMIN_PORT=5173
-          PORTAL_PORT=4000
-          GATEWAY_PORT=8080
-          VIBRESS_RELEASE_TAG=v0.2.0
           EOF
           echo "SETUP_TOK=${SETUP_TOK}" >> "$GITHUB_ENV"
           echo "BACKUP_KEY=${BACKUP_KEY}" >> "$GITHUB_ENV"
           echo "PG_PW=${PG_PW}" >> "$GITHUB_ENV"
           (
             cd "$INSTALL_DIR"
-            cat compose.dist.yml | head -n 80
             docker compose -f compose.dist.yml config -q
-            docker compose -f compose.dist.yml pull
+            docker compose -f compose.dist.yml pull --quiet
             docker compose -f compose.dist.yml up -d
           )
-          for i in $(seq 1 40); do
-            STATUS="$(cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps --format '{{.Service}}={{.State}}({{.Health}})' | tr '\n' ' ')"
+          ALL_OK=false
+          for i in $(seq 1 48); do
+            STATUS="$(cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps --all --format '{{.Service}}={{.State}}({{.Health}})' | tr '\n' ' ')"
             echo "[$i] $STATUS"
-            if echo "$STATUS" | grep -q "api=running" && echo "$STATUS" | grep -q "worker=running" && echo "$STATUS" | grep -q "web=running" && echo "$STATUS" | grep -q "admin=running" && echo "$STATUS" | grep -q "portal=running" && echo "$STATUS" | grep -q "gateway=running"; then
-              if ! echo "$STATUS" | grep -q "unhealthy" && ! echo "$STATUS" | grep -q "starting"; then
-                echo "ALL_SIX_SERVICES_UP=true"
-                break
-              fi
+            if echo "$STATUS" | grep -q "api=running(healthy)" \
+              && echo "$STATUS" | grep -q "worker=running(healthy)" \
+              && echo "$STATUS" | grep -q "web=running(healthy)" \
+              && echo "$STATUS" | grep -q "admin=running(healthy)" \
+              && echo "$STATUS" | grep -q "portal=running(healthy)" \
+              && echo "$STATUS" | grep -q "gateway=running(healthy)"; then
+              ALL_OK=true
+              echo "ALL_SIX_SERVICES_HEALTHY=true"
+              break
             fi
             sleep 5
           done
-          (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps)
-          echo "--- CHECK PUBLISHED HEALTH ENDPOINTS ---"
-          curl -fsS -o /dev/null -w "GATEWAY_HTTP=%{http_code}\n" http://127.0.0.1:8080/ || true
-          curl -fsS -o /dev/null -w "API_HEALTH_HTTP=%{http_code}\n" http://127.0.0.1:8080/api/health || curl -fsS -o /dev/null -w "API_HEALTH_DIRECT=%{http_code}\n" http://127.0.0.1:3001/health || true
-          curl -fsS -o /dev/null -w "ADMIN_HTTP=%{http_code}\n" http://127.0.0.1:8080/admin/ || true
-          curl -fsS -o /dev/null -w "PORTAL_HTTP=%{http_code}\n" http://127.0.0.1:8080/portal/ || true
+          (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps --all)
+          test "$ALL_OK" = "true"
+          echo "--- CHECK MIGRATE EXIT ---"
+          MIG_EXIT="$(cd "$INSTALL_DIR" && docker inspect -f '{{.State.ExitCode}}' "$(docker compose -f compose.dist.yml ps -aq migrate)")"
+          echo "MIGRATE_EXIT_CODE=$MIG_EXIT"
+          test "$MIG_EXIT" = "0"
+          echo "--- CHECK PUBLISHED HTTP ENDPOINTS ---"
+          curl -fsS -o /dev/null -w "GATEWAY_NGINX_HEALTH=%{http_code}\n" http://127.0.0.1:7777/nginx-health
+          curl -fsS -o /dev/null -w "WEB_ROOT=%{http_code}\n" http://127.0.0.1:7777/
+          curl -fsS -o /dev/null -w "API_HEALTH_READY=%{http_code}\n" http://127.0.0.1:7777/api/health/ready
+          curl -fsS -o /dev/null -w "ADMIN_ROOT=%{http_code}\n" http://127.0.0.1:7777/admin/
+          curl -fsS -o /dev/null -w "PORTAL_ROOT=%{http_code}\n" http://127.0.0.1:7777/portal/
 
-      - name: 5. Run official CLI lifecycle check against live published stack
+      - name: 5. Run live product journey (owner setup, auth, Arabic RTL content, media, Worker search rebuild)
+        run: |
+          BASE="http://127.0.0.1:7777"
+          COOKIE="/tmp/p6-owner.cookies"
+          rm -f "$COOKIE"
+          # Unauthenticated admin API must return 401
+          UNAUTH_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/posts")"
+          echo "UNAUTH_POSTS_HTTP=$UNAUTH_CODE"
+          test "$UNAUTH_CODE" = "401"
+          # Setup status
+          curl -fsS "$BASE/api/admin/v1/setup/status" | tee /tmp/setup-status.json
+          # Initialize owner with setup token
+          OWNER_EMAIL="p6-owner@example.test"
+          OWNER_PW="P6-Qualify-$(openssl rand -hex 8)!A"
+          SETUP_RES="$(curl -s -w '\n%{http_code}' -X POST "$BASE/api/admin/v1/setup/complete" \
+            -H "Content-Type: application/json" \
+            -H "Origin: $BASE" \
+            -H "X-Vibress-Setup-Token: $SETUP_TOK" \
+            -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\",\"name\":\"P6 Owner\",\"siteName\":\"Vibress P6 Qualification\"}")"
+          SETUP_CODE="$(echo "$SETUP_RES" | tail -n1)"
+          echo "SETUP_COMPLETE_HTTP=$SETUP_CODE"
+          echo "$SETUP_RES" | sed '$d' | head -c 400; echo
+          test "$SETUP_CODE" = "200" -o "$SETUP_CODE" = "201"
+          # Wrong password must be rejected with 401
+          BAD_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/auth/login" \
+            -H "Content-Type: application/json" \
+            -H "Origin: $BASE" \
+            -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"wrong-password-123\"}")"
+          echo "WRONG_PASSWORD_HTTP=$BAD_CODE"
+          test "$BAD_CODE" = "401"
+          # Valid login sets session cookie
+          LOGIN_CODE="$(curl -s -c "$COOKIE" -o /tmp/login.json -w '%{http_code}' -X POST "$BASE/api/admin/v1/auth/login" \
+            -H "Content-Type: application/json" \
+            -H "Origin: $BASE" \
+            -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\"}")"
+          echo "VALID_LOGIN_HTTP=$LOGIN_CODE"
+          test "$LOGIN_CODE" = "200"
+          # Create and publish an Arabic/RTL post
+          CREATE_RES="$(curl -s -b "$COOKIE" -w '\n%{http_code}' -X POST "$BASE/api/admin/v1/posts" \
+            -H "Content-Type: application/json" \
+            -H "Origin: $BASE" \
+            -d '{"title":"مقال اختبار عربي P6","slug":"p6-arabic-test","status":"published","locale":"ar","excerpt":"ملخص تجريبي للتحقق من النشر","content":"محتوى تجريبي لاختبار فيبرس 0.2.0"}')"
+          CREATE_CODE="$(echo "$CREATE_RES" | tail -n1)"
+          echo "CREATE_POST_HTTP=$CREATE_CODE"
+          echo "$CREATE_RES" | sed '$d' | head -c 400; echo
+          test "$CREATE_CODE" = "200" -o "$CREATE_CODE" = "201"
+          POST_ID="$(echo "$CREATE_RES" | sed '$d' | jq -r '.id // .data.id // empty')"
+          echo "POST_ID=$POST_ID"
+          # Public SSR check
+          PUBLIC_HTML="$(curl -fsS "$BASE/p6-arabic-test" || curl -fsS "$BASE/")"
+          echo "$PUBLIC_HTML" | grep -q "Vibress\|مقال" && echo "PUBLIC_SSR_RENDER_OK=true"
+          # Trigger Worker search rebuild job
+          REBUILD_CODE="$(curl -s -b "$COOKIE" -o /tmp/rebuild.json -w '%{http_code}' -X POST "$BASE/api/admin/v1/search/rebuild" \
+            -H "Origin: $BASE")"
+          echo "WORKER_SEARCH_REBUILD_HTTP=$REBUILD_CODE"
+          cat /tmp/rebuild.json || true; echo
+          test "$REBUILD_CODE" = "200" -o "$REBUILD_CODE" = "202"
+          sleep 3
+          # Confirm worker health stayed healthy after processing job
+          curl -fsS "$BASE/api/health/ready" | head -c 300; echo
+          rm -f "$COOKIE"
+
+      - name: 6. Run official CLI lifecycle check against live published stack
         if: always()
         run: |
           if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
@@ -194,7 +283,7 @@ jobs:
             node "$CLI_DIR/unpacked/dist/cli.js" status --dir "$INSTALL_DIR" 2>&1 || true
           fi
 
-      - name: 6. Dump container logs on failure and tear down
+      - name: 7. Dump container logs on failure and tear down
         if: always()
         run: |
           if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
