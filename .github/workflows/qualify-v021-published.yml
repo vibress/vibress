@@ -244,7 +244,8 @@ jobs:
           test "$FORCE_RLS_CNT" -ge 15
           # Run canonical migrate reconciliation against restored DB, then verify least-privilege API+Worker health
           sed 's/^POSTGRES_DB=.*/POSTGRES_DB=vibress_v021_restore/' .env > .env.restore
-          docker compose --env-file .env.restore -f compose.dist.yml run --rm migrate
+          docker compose --env-file .env.restore -f compose.dist.yml run --rm --no-deps migrate
+          PG_C="$(docker compose -f compose.dist.yml ps -q postgres)"
           RESTORED_POSTS="$(docker exec "$PG_C" psql -U vibress -d vibress_v021_restore -Atqc "SELECT count(*) FROM posts;")"
           echo "RESTORED_POSTS_COUNT=$RESTORED_POSTS"
           test "$RESTORED_POSTS" -ge 1
@@ -265,10 +266,10 @@ jobs:
           docker pull --quiet "ghcr.io/vibress/api@${V020_API_REF}"
           # Verify v0.2.0 migrate exits 0 cleanly on the v0.2.1-initialized DB (rollback safety)
           sed "s/^VIBRESS_API_DIGEST=.*/VIBRESS_API_DIGEST=${V020_API_REF}/" .env > .env.v020
-          docker compose --env-file .env.v020 -f compose.dist.yml run --rm migrate
+          docker compose --env-file .env.v020 -f compose.dist.yml run --rm --no-deps migrate
           echo "V020_ROLLBACK_COMPATIBILITY_PASS=true"
           # Verify v0.2.1 migrate exits 0 cleanly again (upgrade safety)
-          docker compose --env-file .env -f compose.dist.yml run --rm migrate
+          docker compose --env-file .env -f compose.dist.yml run --rm --no-deps migrate
           echo "V021_UPGRADE_COMPATIBILITY_PASS=true"
 
       - name: 8. Tear down
