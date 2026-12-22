@@ -380,8 +380,12 @@ jobs:
           test -s /tmp/cli-logs.txt
           echo "CLI_LOGS_OK=true"
           node "$CLI_DIR/unpacked/dist/cli.js" restart --dir "$INSTALL_DIR" worker
-          sleep 6
-          # Verify search index state persisted across worker restart
+          for i in $(seq 1 30); do
+            if curl -sfS "$BASE/api/health/ready" >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          curl -sfS "$BASE/api/health/ready" >/dev/null
+          # Verify search index state persisted across full stack restart
           CNT_AFTER="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count" | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("count",0)))')"
           echo "WORKER_RESTART_PERSISTED_COUNT=$CNT_AFTER"
           test "$CNT_AFTER" -ge 1
