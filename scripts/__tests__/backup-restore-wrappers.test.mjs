@@ -312,6 +312,8 @@ echo "1"
       const captured = fs.readFileSync(sqlCapture, "utf8");
       expect(captured).toContain('GRANT ALL ON SCHEMA public TO "vibress_owner";');
       expect(captured).toContain("REVOKE CREATE ON SCHEMA public FROM PUBLIC;");
+      expect(captured).toContain("REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC");
+      expect(captured).toContain("pg_trgm");
       expect(captured.toLowerCase()).not.toContain("grant all on schema public to public");
       expect(result.stdout).toContain("node dist/migrate.js");
     });

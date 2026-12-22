@@ -783,10 +783,33 @@ fi
 
 SCHEMA_RESET_SQL="DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO \"${PG_USER}\"; REVOKE CREATE ON SCHEMA public FROM PUBLIC;"
 
+# Reconcile default PUBLIC function EXECUTE grants left by pg_dump --no-privileges.
+# Invoker-only pg_trgm extension routines remain accessible; all other public-schema
+# functions lose implicit PUBLIC EXECUTE so least-privilege runtime roles pass
+# effective-privilege verification without weakening runtime checks.
+REVOKE_PUBLIC_FUNC_SQL="DO \$\$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT p.oid::regprocedure AS sig
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+        WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+          AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e'
+          AND e.extname = 'pg_trgm'
+      )
+  LOOP
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', r.sig);
+  END LOOP;
+END \$\$;"
+
 echo "Applying transactional database restore (-X -v ON_ERROR_STOP=1 --single-transaction -f -)..."
 
 if [ "${RESTORE_MODE}" = "compose" ]; then
-  ( printf '%s\n' "${SCHEMA_RESET_SQL}"; gunzip -c "${BACKUP_FILE}" ) | "${COMPOSE_CMD[@]}" exec -T \
+  ( printf '%s\n' "${SCHEMA_RESET_SQL}"; gunzip -c "${BACKUP_FILE}"; printf '\n%s\n' "${REVOKE_PUBLIC_FUNC_SQL}" ) | "${COMPOSE_CMD[@]}" exec -T \
     "${POSTGRES_SERVICE}" \
     sh -c 'PGPASSWORD="${POSTGRES_PASSWORD}" psql -X -v ON_ERROR_STOP=1 --single-transaction -f - -U "$1" -d "$2"' _ "${PG_USER}" "${TARGET_DB}"
 elif [ "${RESTORE_MODE}" = "host" ]; then
@@ -794,7 +817,7 @@ elif [ "${RESTORE_MODE}" = "host" ]; then
     echo "Error: psql client is required for host restore mode but was not found in PATH." >&2
     exit 1
   fi
-  ( printf '%s\n' "${SCHEMA_RESET_SQL}"; gunzip -c "${BACKUP_FILE}" ) | psql \
+  ( printf '%s\n' "${SCHEMA_RESET_SQL}"; gunzip -c "${BACKUP_FILE}"; printf '\n%s\n' "${REVOKE_PUBLIC_FUNC_SQL}" ) | psql \
     -X \
     -v ON_ERROR_STOP=1 \
     --single-transaction \
