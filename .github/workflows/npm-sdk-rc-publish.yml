@@ -196,7 +196,19 @@ jobs:
           export VIBRESS_CORE_RC_EVIDENCE_JSON
           node scripts/evaluate-release-gates.mjs --scope=1_core_cms_framework_ga_m00_m08 --require-rc
       - name: Publish @vibress/plugin-sdk RC via npm Trusted Publishing (OIDC + provenance, rc dist-tag only)
+        env:
+          # One-time first-publish bootstrap uses secrets.NPM_BOOTSTRAP_TOKEN (npm-production env only).
+          # Once deleted after first publish, this step falls back cleanly to npm Trusted Publishing (OIDC).
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
         run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "NPM_BOOTSTRAP_TOKEN secret not set; removing registry.npmjs.org _authToken entry to use npm Trusted Publishing (OIDC)."
+            NPMRC_FILE="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+            if [ -f "$NPMRC_FILE" ]; then
+              sed -i '\|^//registry\.npmjs\.org/:_authToken=|d' "$NPMRC_FILE"
+            fi
+          fi
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm --filter @vibress/plugin-sdk build
           pnpm --filter @vibress/plugin-sdk publish --provenance --access public --tag rc --no-git-checks
