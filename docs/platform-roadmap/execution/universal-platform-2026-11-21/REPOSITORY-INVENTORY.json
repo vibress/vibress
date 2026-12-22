@@ -29,7 +29,7 @@
     {
       "directory": "apps/api",
       "packageName": "@vibress/api",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "scripts": [
         "build",
         "dev",
@@ -121,7 +121,7 @@
     {
       "directory": "apps/portal",
       "packageName": "@vibress/portal",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "scripts": [
         "build",
         "dev",
@@ -135,7 +135,7 @@
     {
       "directory": "apps/web",
       "packageName": "@vibress/web",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "scripts": [
         "build",
         "dev",
@@ -156,7 +156,7 @@
     {
       "directory": "apps/worker",
       "packageName": "@vibress/worker",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "scripts": [
         "build",
         "dev",

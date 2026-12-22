@@ -67,20 +67,20 @@ echo "8. Signed-bundle dry-run verifies compose.dist.yml SHA-256 and digests wit
 BUNDLE="${TMP_BASE}/bundle"
 mkdir -p "$BUNDLE/stage"
 cp "${ROOT_DIR}/compose.dist.yml" "$BUNDLE/stage/compose.dist.yml"
-tar -C "$BUNDLE/stage" -czf "$BUNDLE/vibress-dist-v0.2.0.tar.gz" compose.dist.yml
+tar -C "$BUNDLE/stage" -czf "$BUNDLE/vibress-dist-v0.2.1.tar.gz" compose.dist.yml
 if command -v sha256sum >/dev/null 2>&1; then
   COMPOSE_SHA="sha256:$(sha256sum "$BUNDLE/stage/compose.dist.yml" | awk '{print $1}')"
-  BUNDLE_SHA="sha256:$(sha256sum "$BUNDLE/vibress-dist-v0.2.0.tar.gz" | awk '{print $1}')"
+  BUNDLE_SHA="sha256:$(sha256sum "$BUNDLE/vibress-dist-v0.2.1.tar.gz" | awk '{print $1}')"
 else
   COMPOSE_SHA="sha256:$(shasum -a 256 "$BUNDLE/stage/compose.dist.yml" | awk '{print $1}')"
-  BUNDLE_SHA="sha256:$(shasum -a 256 "$BUNDLE/vibress-dist-v0.2.0.tar.gz" | awk '{print $1}')"
+  BUNDLE_SHA="sha256:$(shasum -a 256 "$BUNDLE/vibress-dist-v0.2.1.tar.gz" | awk '{print $1}')"
 fi
 cat > "$BUNDLE/vibress-release-descriptor.json" <<EOF
 {
   "schemaVersion": 1,
   "repository": "vibress/vibress",
-  "version": "0.2.0",
-  "tag": "v0.2.0",
+  "version": "0.2.1",
+  "tag": "v0.2.1",
   "composeSha256": "${COMPOSE_SHA}",
   "distBundleSha256": "${BUNDLE_SHA}",
   "images": {
@@ -94,9 +94,9 @@ cat > "$BUNDLE/vibress-release-descriptor.json" <<EOF
 }
 EOF
 if command -v sha256sum >/dev/null 2>&1; then
-  (cd "$BUNDLE" && sha256sum vibress-dist-v0.2.0.tar.gz vibress-release-descriptor.json > SHA256SUMS)
+  (cd "$BUNDLE" && sha256sum vibress-dist-v0.2.1.tar.gz vibress-release-descriptor.json > SHA256SUMS)
 else
-  (cd "$BUNDLE" && shasum -a 256 vibress-dist-v0.2.0.tar.gz vibress-release-descriptor.json > SHA256SUMS)
+  (cd "$BUNDLE" && shasum -a 256 vibress-dist-v0.2.1.tar.gz vibress-release-descriptor.json > SHA256SUMS)
 fi
 DIST_DIR="${TMP_BASE}/dist-install"
 bash "$INSTALLER" --dir "$DIST_DIR" --bundle-dir "$BUNDLE" --insecure-skip-signature-verification --non-interactive --dry-run
@@ -107,11 +107,11 @@ fi
 
 echo "9. Tampered bundle tarball fails closed even with updated SHA256SUMS"
 echo "evil" > "$BUNDLE/stage/evil.txt"
-tar -C "$BUNDLE/stage" -czf "$BUNDLE/vibress-dist-v0.2.0.tar.gz" compose.dist.yml evil.txt
+tar -C "$BUNDLE/stage" -czf "$BUNDLE/vibress-dist-v0.2.1.tar.gz" compose.dist.yml evil.txt
 if command -v sha256sum >/dev/null 2>&1; then
-  (cd "$BUNDLE" && sha256sum vibress-dist-v0.2.0.tar.gz vibress-release-descriptor.json > SHA256SUMS)
+  (cd "$BUNDLE" && sha256sum vibress-dist-v0.2.1.tar.gz vibress-release-descriptor.json > SHA256SUMS)
 else
-  (cd "$BUNDLE" && shasum -a 256 vibress-dist-v0.2.0.tar.gz vibress-release-descriptor.json > SHA256SUMS)
+  (cd "$BUNDLE" && shasum -a 256 vibress-dist-v0.2.1.tar.gz vibress-release-descriptor.json > SHA256SUMS)
 fi
 TAMPERED_DIR="${TMP_BASE}/tampered-install"
 if bash "$INSTALLER" --dir "$TAMPERED_DIR" --bundle-dir "$BUNDLE" --insecure-skip-signature-verification --non-interactive --dry-run 2>/dev/null; then
