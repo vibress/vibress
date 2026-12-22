@@ -212,69 +212,180 @@ jobs:
           curl -fsS -o /dev/null -w "ADMIN_ROOT=%{http_code}\n" http://127.0.0.1:7777/admin/
           curl -fsS -o /dev/null -w "PORTAL_ROOT=%{http_code}\n" http://127.0.0.1:7777/portal/
 
-      - name: 5. Run live product journey (owner setup, auth, Arabic RTL content, media, Worker search rebuild)
+      - name: 5. Run live product journey (setup, auth, Arabic RTL post, Worker search rebuild)
         run: |
           BASE="http://127.0.0.1:7777"
-          COOKIE="/tmp/p6-owner.cookies"
-          rm -f "$COOKIE"
+          ORIGIN="$BASE"
+          rm -f /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/search-rebuild.json
           # Unauthenticated admin API must return 401
-          UNAUTH_CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/posts")"
-          echo "UNAUTH_POSTS_HTTP=$UNAUTH_CODE"
-          test "$UNAUTH_CODE" = "401"
-          # Setup status
-          curl -fsS "$BASE/api/admin/v1/setup/status" | tee /tmp/setup-status.json
-          # Initialize owner with setup token
-          OWNER_EMAIL="p6-owner@example.test"
+          UNAUTH_THEMES="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/themes")"
+          UNAUTH_POSTS="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/v1/posts")"
+          echo "UNAUTH_THEMES_HTTP=$UNAUTH_THEMES UNAUTH_POSTS_HTTP=$UNAUTH_POSTS"
+          test "$UNAUTH_THEMES" = "401"
+          test "$UNAUTH_POSTS" = "401"
+          # Setup status & preflight
+          STATUS_BEFORE="$(curl -sfS "$BASE/api/setup/v1/status")"
+          echo "STATUS_BEFORE=$STATUS_BEFORE"
+          echo "$STATUS_BEFORE" | grep -F '"installed":false' >/dev/null
+          PREFLIGHT="$(curl -sfS -H "Origin: $ORIGIN" -H "x-vibress-setup-token: $SETUP_TOK" "$BASE/api/setup/v1/preflight")"
+          echo "PREFLIGHT=$PREFLIGHT"
+          echo "$PREFLIGHT" | grep -F '"ready":true' >/dev/null
+          # Atomic first-run setup (bilingual en + ar locales)
+          OWNER_EMAIL="p6-owner@vibress.local"
           OWNER_PW="P6-Qualify-$(openssl rand -hex 8)!A"
-          SETUP_RES="$(curl -s -w '\n%{http_code}' -X POST "$BASE/api/admin/v1/setup/complete" \
+          curl -sfS -D /tmp/setup-headers.txt -o /tmp/setup-body.json \
+            -X POST "$BASE/api/setup/v1/complete" \
+            -H "Origin: $ORIGIN" \
             -H "Content-Type: application/json" \
-            -H "Origin: $BASE" \
-            -H "X-Vibress-Setup-Token: $SETUP_TOK" \
-            -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\",\"name\":\"P6 Owner\",\"siteName\":\"Vibress P6 Qualification\"}")"
-          SETUP_CODE="$(echo "$SETUP_RES" | tail -n1)"
-          echo "SETUP_COMPLETE_HTTP=$SETUP_CODE"
-          echo "$SETUP_RES" | sed '$d' | head -c 400; echo
-          test "$SETUP_CODE" = "200" -o "$SETUP_CODE" = "201"
-          # Wrong password must be rejected with 401
-          BAD_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/auth/login" \
+            -H "x-vibress-setup-token: $SETUP_TOK" \
+            -d "{\"site\":{\"name\":\"Vibress P6 Qualification\",\"description\":\"Published v0.2.0 qualification\",\"locale\":\"en\",\"enabledLocales\":[\"en\",\"ar\"]},\"owner\":{\"name\":\"P6 Owner\",\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\"}}"
+          COOKIE_HDR="$(python3 -c '
+          import re
+          hdr = open("/tmp/setup-headers.txt").read()
+          m = re.search(r"(?im)^set-cookie:\s*([^;\r\n]+)", hdr)
+          assert m, "missing session cookie"
+          print(m.group(1))
+          ')"
+          OWNER_ID="$(python3 -c 'import json; d=json.load(open("/tmp/setup-body.json")); print((d.get("user") or {}).get("id",""))')"
+          echo "OWNER_ID=$OWNER_ID"
+          test -n "$OWNER_ID"
+          STATUS_AFTER="$(curl -sfS "$BASE/api/setup/v1/status")"
+          echo "STATUS_AFTER=$STATUS_AFTER"
+          echo "$STATUS_AFTER" | grep -F '"installed":true' >/dev/null
+          # Setup replay must fail closed (409)
+          REPLAY_CODE="$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST "$BASE/api/setup/v1/complete" \
+            -H "Origin: $ORIGIN" \
             -H "Content-Type: application/json" \
-            -H "Origin: $BASE" \
+            -H "x-vibress-setup-token: $SETUP_TOK" \
+            -d '{"site":{"name":"X","locale":"en"},"owner":{"name":"X","email":"x@vibress.local","password":"Another-Long-Password-2026!"}}')"
+          echo "SETUP_REPLAY_HTTP=$REPLAY_CODE"
+          test "$REPLAY_CODE" = "409"
+          # Wrong password must return 401
+          BAD_LOGIN="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/auth/login" \
+            -H "Origin: $ORIGIN" -H "Content-Type: application/json" \
             -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"wrong-password-123\"}")"
-          echo "WRONG_PASSWORD_HTTP=$BAD_CODE"
-          test "$BAD_CODE" = "401"
-          # Valid login sets session cookie
-          LOGIN_CODE="$(curl -s -c "$COOKIE" -o /tmp/login.json -w '%{http_code}' -X POST "$BASE/api/admin/v1/auth/login" \
-            -H "Content-Type: application/json" \
-            -H "Origin: $BASE" \
-            -d "{\"email\":\"$OWNER_EMAIL\",\"password\":\"$OWNER_PW\"}")"
-          echo "VALID_LOGIN_HTTP=$LOGIN_CODE"
-          test "$LOGIN_CODE" = "200"
-          # Create and publish an Arabic/RTL post
-          CREATE_RES="$(curl -s -b "$COOKIE" -w '\n%{http_code}' -X POST "$BASE/api/admin/v1/posts" \
-            -H "Content-Type: application/json" \
-            -H "Origin: $BASE" \
-            -d '{"title":"مقال اختبار عربي P6","slug":"p6-arabic-test","status":"published","locale":"ar","excerpt":"ملخص تجريبي للتحقق من النشر","content":"محتوى تجريبي لاختبار فيبرس 0.2.0"}')"
-          CREATE_CODE="$(echo "$CREATE_RES" | tail -n1)"
-          echo "CREATE_POST_HTTP=$CREATE_CODE"
-          echo "$CREATE_RES" | sed '$d' | head -c 400; echo
-          test "$CREATE_CODE" = "200" -o "$CREATE_CODE" = "201"
-          POST_ID="$(echo "$CREATE_RES" | sed '$d' | jq -r '.id // .data.id // empty')"
-          echo "POST_ID=$POST_ID"
-          # Public SSR check
-          PUBLIC_HTML="$(curl -fsS "$BASE/p6-arabic-test" || curl -fsS "$BASE/")"
-          echo "$PUBLIC_HTML" | grep -q "Vibress\|مقال" && echo "PUBLIC_SSR_RENDER_OK=true"
-          # Trigger Worker search rebuild job
-          REBUILD_CODE="$(curl -s -b "$COOKIE" -o /tmp/rebuild.json -w '%{http_code}' -X POST "$BASE/api/admin/v1/search/rebuild" \
-            -H "Origin: $BASE")"
-          echo "WORKER_SEARCH_REBUILD_HTTP=$REBUILD_CODE"
-          cat /tmp/rebuild.json || true; echo
-          test "$REBUILD_CODE" = "200" -o "$REBUILD_CODE" = "202"
-          sleep 3
-          # Confirm worker health stayed healthy after processing job
-          curl -fsS "$BASE/api/health/ready" | head -c 300; echo
-          rm -f "$COOKIE"
+          echo "WRONG_PASSWORD_HTTP=$BAD_LOGIN"
+          test "$BAD_LOGIN" = "401"
+          # Bad origin must return 403
+          BAD_ORIGIN="$(curl -s -o /dev/null -w '%{http_code}' \
+            -X POST "$BASE/api/admin/v1/themes/vibress-default/activate" \
+            -H "Cookie: $COOKIE_HDR" -H "Origin: https://evil.example")"
+          echo "BAD_ORIGIN_HTTP=$BAD_ORIGIN"
+          test "$BAD_ORIGIN" = "403"
+          # Create, publish, and SSR-render an Arabic/RTL post
+          POST_PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({
+            "title": "مقال اختبار عربي P6",
+            "slug": "p6-arabic-test",
+            "excerpt": "ملخص تجريبي للتحقق من النشر",
+            "primaryAuthorId": sys.argv[1],
+            "visibility": "public",
+            "content": {
+              "root": {
+                "type": "root", "format": "", "indent": 0, "version": 1, "direction": "rtl",
+                "children": [{
+                  "type": "paragraph", "format": "", "indent": 0, "version": 1, "direction": "rtl",
+                  "children": [{"type": "text", "text": "محتوى تجريبي لاختبار فيبرس 0.2.0 المنشور.", "version": 1}]
+                }]
+              }
+            }
+          }))' "$OWNER_ID")"
+          POST_RESP="$(curl -sfS -X POST "$BASE/api/admin/v1/posts" \
+            -H "Cookie: $COOKIE_HDR" -H "Origin: $ORIGIN" -H "Content-Type: application/json" \
+            -d "$POST_PAYLOAD")"
+          POST_ID="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d.get("post",d).get("id",""))' "$POST_RESP")"
+          echo "CREATED_POST_ID=$POST_ID"
+          test -n "$POST_ID"
+          curl -sfS -X POST "$BASE/api/admin/v1/posts/$POST_ID/publish" \
+            -H "Cookie: $COOKIE_HDR" -H "Origin: $ORIGIN" -H "Content-Type: application/json" -d '{}' >/dev/null
+          POST_HTTP="$(curl -s -o /tmp/rendered-post.html -w '%{http_code}' "$BASE/posts/p6-arabic-test")"
+          echo "PUBLIC_POST_HTTP=$POST_HTTP"
+          test "$POST_HTTP" = "200"
+          grep -F "مقال اختبار عربي P6" /tmp/rendered-post.html >/dev/null
+          echo "ARABIC_SSR_RENDER_OK=true"
+          # Worker durable search rebuild + PG16 verification + idempotent 2nd rebuild
+          SEARCH_UNAUTH="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/search/rebuild")"
+          echo "SEARCH_REBUILD_UNAUTH_HTTP=$SEARCH_UNAUTH"
+          test "$SEARCH_UNAUTH" = "401"
+          REBUILD_CODE="$(curl -s -o /tmp/search-rebuild.json -w '%{http_code}' \
+            -X POST "$BASE/api/admin/v1/search/rebuild" \
+            -H "Cookie: $COOKIE_HDR" -H "Origin: $ORIGIN" -H "Content-Type: application/json" -d '{}')"
+          echo "SEARCH_REBUILD_HTTP=$REBUILD_CODE BODY=$(cat /tmp/search-rebuild.json)"
+          test "$REBUILD_CODE" = "202"
+          SEARCH_COUNT=0
+          for i in $(seq 1 30); do
+            RESP="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count")"
+            SEARCH_COUNT="$(python3 -c 'import json,sys; print(int(json.loads(sys.argv[1]).get("count",0)))' "$RESP")"
+            if [ "$SEARCH_COUNT" -ge 1 ]; then break; fi
+            sleep 2
+          done
+          echo "SEARCH_INDEX_COUNT_AFTER_WORKER=$SEARCH_COUNT"
+          test "$SEARCH_COUNT" -ge 1
+          PG_C="$(cd "$INSTALL_DIR" && docker compose -f compose.dist.yml ps -q postgres)"
+          BEFORE_TS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "SELECT coalesce(extract(epoch from max(updated_at))::text,'0') FROM search_documents WHERE slug='p6-arabic-test';")"
+          REBUILD2_CODE="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/v1/search/rebuild" -H "Cookie: $COOKIE_HDR" -H "Origin: $ORIGIN" -H "Content-Type: application/json" -d '{}')"
+          test "$REBUILD2_CODE" = "202"
+          REBUILD2_DONE=0
+          for i in $(seq 1 30); do
+            AFTER_TS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "SELECT coalesce(extract(epoch from max(updated_at))::text,'0') FROM search_documents WHERE slug='p6-arabic-test';")"
+            if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) > float(sys.argv[2]) else 1)' "$AFTER_TS" "$BEFORE_TS"; then
+              REBUILD2_DONE=1; break
+            fi
+            sleep 1
+          done
+          echo "REBUILD2_DONE=$REBUILD2_DONE"
+          test "$REBUILD2_DONE" = "1"
+          RESP2="$(curl -sfS -H "Cookie: $COOKIE_HDR" "$BASE/api/admin/v1/search/index-count")"
+          SEARCH_COUNT_2="$(python3 -c 'import json,sys; print(int(json.loads(sys.argv[1]).get("count",0)))' "$RESP2")"
+          echo "SEARCH_INDEX_COUNT_AFTER_SECOND_REBUILD=$SEARCH_COUNT_2"
+          test "$SEARCH_COUNT" = "$SEARCH_COUNT_2"
+          echo "WORKER_SEARCH_IDEMPOTENCY_OK=true"
+          rm -f /tmp/setup-headers.txt /tmp/setup-body.json /tmp/rendered-post.html /tmp/search-rebuild.json
 
-      - name: 6. Run official CLI lifecycle check against live published stack
+      - name: 6. Run HMAC-signed product backup, tamper rejections, and restore verification
+        run: |
+          cd "$INSTALL_DIR"
+          PG_C="$(docker compose -f compose.dist.yml ps -q postgres)"
+          QUERY="SELECT 'posts:'||count(*) FROM posts UNION ALL SELECT 'search:'||count(*) FROM search_documents ORDER BY 1;"
+          SRC_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress -Atqc "$QUERY" | tr '\n' ' ')"
+          echo "SRC_COUNTS=$SRC_COUNTS"
+          docker volume rm -f vibress_p6_media_src vibress_p6_media_dst >/dev/null 2>&1 || true
+          docker volume create vibress_p6_media_src >/dev/null
+          docker volume create vibress_p6_media_dst >/dev/null
+          docker run --rm -v vibress_p6_media_src:/vol alpine:latest sh -c 'mkdir -p /vol/uploads && printf "vibress-p6-media-integrity-2026\n" > /vol/uploads/hello.txt'
+          MEDIA_SRC_SHA256="$(docker run --rm -v vibress_p6_media_src:/vol:ro alpine:latest sha256sum /vol/uploads/hello.txt | awk '{print $1}')"
+          rm -rf /tmp/p6-backups && mkdir -p /tmp/p6-backups
+          BACKUP_SIGNING_KEY="$BACKUP_KEY" \
+            bash scripts/backup.sh /tmp/p6-backups --with-content --compose-file compose.dist.yml --content-volume vibress_p6_media_src
+          DB_ARCHIVE="$(ls /tmp/p6-backups/vibress_backup_*.sql.gz)"
+          CONTENT_ARCHIVE="$(ls /tmp/p6-backups/vibress_content_*.tar.gz)"
+          BACKUP_MANIFEST="$(ls /tmp/p6-backups/vibress_backup_manifest_*.json)"
+          test -f "${BACKUP_MANIFEST}.sig"
+          set +e
+          bash scripts/restore.sh "$DB_ARCHIVE" vibress_p6_restore --manifest "$BACKUP_MANIFEST" --compose-file compose.dist.yml --confirm >/dev/null 2>/tmp/p6-r1.err
+          R1=$?
+          BACKUP_SIGNING_KEY="wrong-key" bash scripts/restore.sh "$DB_ARCHIVE" vibress_p6_restore --manifest "$BACKUP_MANIFEST" --compose-file compose.dist.yml --confirm >/dev/null 2>/tmp/p6-r2.err
+          R2=$?
+          cp "${BACKUP_MANIFEST}.sig" /tmp/p6-orig.sig
+          printf 'deadbeef\n' > "${BACKUP_MANIFEST}.sig"
+          BACKUP_SIGNING_KEY="$BACKUP_KEY" bash scripts/restore.sh "$DB_ARCHIVE" vibress_p6_restore --manifest "$BACKUP_MANIFEST" --compose-file compose.dist.yml --confirm >/dev/null 2>/tmp/p6-r3.err
+          R3=$?
+          mv /tmp/p6-orig.sig "${BACKUP_MANIFEST}.sig"
+          set -e
+          test "$R1" -ne 0 && grep -F "BACKUP_SIGNING_KEY is not configured" /tmp/p6-r1.err >/dev/null
+          test "$R2" -ne 0 && grep -F "verification FAILED" /tmp/p6-r2.err >/dev/null
+          test "$R3" -ne 0 && grep -F "verification FAILED" /tmp/p6-r3.err >/dev/null
+          echo "BACKUP_TAMPER_REJECTIONS_OK=true"
+          BACKUP_SIGNING_KEY="$BACKUP_KEY" \
+            bash scripts/restore.sh "$DB_ARCHIVE" vibress_p6_restore --with-content "$CONTENT_ARCHIVE" --content-volume vibress_p6_media_dst --manifest "$BACKUP_MANIFEST" --compose-file compose.dist.yml --confirm
+          MEDIA_DST_SHA256="$(docker run --rm -v vibress_p6_media_dst:/vol:ro alpine:latest sha256sum /vol/uploads/hello.txt | awk '{print $1}')"
+          test "$MEDIA_SRC_SHA256" = "$MEDIA_DST_SHA256"
+          DST_COUNTS="$(docker exec "$PG_C" psql -U vibress -d vibress_p6_restore -Atqc "$QUERY" | tr '\n' ' ')"
+          echo "DST_COUNTS=$DST_COUNTS"
+          test "$SRC_COUNTS" = "$DST_COUNTS"
+          echo "SIGNED_BACKUP_RESTORE_OK=true"
+
+      - name: 7. Run official CLI lifecycle check against live published stack
         if: always()
         run: |
           if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
@@ -283,7 +394,7 @@ jobs:
             node "$CLI_DIR/unpacked/dist/cli.js" status --dir "$INSTALL_DIR" 2>&1 || true
           fi
 
-      - name: 7. Dump container logs on failure and tear down
+      - name: 8. Dump container logs on failure and tear down
         if: always()
         run: |
           if [ -d "${INSTALL_DIR:-}" ] && [ -f "$INSTALL_DIR/compose.dist.yml" ]; then
@@ -292,3 +403,4 @@ jobs:
             fi
             (cd "$INSTALL_DIR" && docker compose -f compose.dist.yml down -v --remove-orphans) || true
           fi
+          docker volume rm -f vibress_p6_media_src vibress_p6_media_dst >/dev/null 2>&1 || true
