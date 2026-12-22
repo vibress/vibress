@@ -381,7 +381,7 @@ jobs:
             --pattern "vibress-cli-${RELEASE_TAG}.zip" \
             --dir "${{ runner.temp }}"
           printf '%s  %s\n' "$CLI_ARCHIVE_SHA256" "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip" | sha256sum -c -
-          cosign sign-blob --yes --new-bundle-format=false \
+          cosign sign-blob --yes --new-bundle-format=false --use-signing-config=false \
             --output-certificate "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.pem" \
             --output-signature "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip.sig" \
             "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
@@ -410,7 +410,7 @@ jobs:
             "${{ runner.temp }}/read-back-digests.json" \
             "${{ runner.temp }}/vibress-dist-${RELEASE_TAG}.tar.gz" \
             "${{ runner.temp }}/vibress-cli-${RELEASE_TAG}.zip"
-          cosign sign-blob --yes --new-bundle-format=false \
+          cosign sign-blob --yes --new-bundle-format=false --use-signing-config=false \
             --output-certificate "${{ runner.temp }}/vibress-release-descriptor.json.pem" \
             --output-signature "${{ runner.temp }}/vibress-release-descriptor.json.sig" \
             "${{ runner.temp }}/vibress-release-descriptor.json"
