@@ -18,13 +18,13 @@
     "@vibress/themes": "workspace:*",
     "@vibress/themes-registry": "workspace:*",
     "next": "^15.5.29",
-    "react": "^18.3.1",
+    "react": "^19.3.1",
     "react-dom": "^18.3.1",
     "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
-    "@types/react": "^18.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^18.3.0",
     "eslint-config-next": "^15.5.28",
     "typescript": "^5.5.3"
