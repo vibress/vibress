@@ -11,16 +11,12 @@ export const VIBRESS_CREATED_AT_LABEL = "io.vibress.created-at";
 export const VIBRESS_MAX_AGE_SECONDS_LABEL = "io.vibress.max-age-seconds";
 
 const DEFAULT_MAX_AGE_SECONDS = 7200; // 2 hours
-const PERSISTENT_PROJECT_PREFIXES = new Set([
-  "vibress",
-  "vibress-dogfood",
-  "vibress-prod",
-  "vibress-production",
-]);
+const PERSISTENT_PROJECT_PATTERN = /^vibress(?:-(?:dogfood|prod|production)(?:$|[-_].*))?$/;
 
 export function isPersistentProject(projectName) {
   const normalized = String(projectName ?? "").trim().toLowerCase();
-  return PERSISTENT_PROJECT_PREFIXES.has(normalized);
+  if (!normalized) return false;
+  return PERSISTENT_PROJECT_PATTERN.test(normalized);
 }
 
 export function isPidAlive(pid) {
@@ -100,7 +96,13 @@ export function assessDisposableStaleness(
     if (Number.isFinite(createdMs) && Number.isFinite(maxAgeSec) && maxAgeSec > 0) {
       const ageSec = (nowMs - createdMs) / 1000;
       if (ageSec > maxAgeSec) {
-        return { stale: true, reason: `exceeded-max-age:${Math.floor(ageSec)}s>${maxAgeSec}s` };
+        // Never auto-remove a running container solely because maxAge expired.
+        // Flag for explicit operator review to avoid killing active long tests.
+        return {
+          stale: false,
+          reviewRequired: true,
+          reason: `review-required:exceeded-max-age:${Math.floor(ageSec)}s>${maxAgeSec}s`,
+        };
       }
     }
     return { stale: false, reason: "active-or-unverified-owner" };

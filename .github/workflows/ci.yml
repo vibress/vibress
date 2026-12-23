@@ -319,6 +319,10 @@ jobs:
           RECOVERY_AUTHORITY_S3_SECRET_KEY: "minioadmin"
         run: pnpm exec vitest run --no-file-parallelism --config vitest.unit.config.ts --shard=${{ matrix.shard }}/2
 
+      - name: Test disposable resource lifecycle helpers
+        if: steps.disposable_identity.outcome == 'success' && matrix.shard == 1
+        run: node --test scripts/__tests__/dev-resources-lifecycle.test.mjs
+
   integration-tests:
     name: Integration tests (shard ${{ matrix.shard }}/2)
     if: ${{ needs.changes.outputs.run_integration == 'true' }}

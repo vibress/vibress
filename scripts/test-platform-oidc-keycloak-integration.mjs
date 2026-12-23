@@ -77,7 +77,8 @@ async function waitFor(check, label, timeoutMs = 240_000) {
 }
 function reportKeycloakStartupFailure() {
   try {
-    const logs = docker(["logs", "--tail", "120", keycloakName], true);
+    const target = keycloakContainerId || keycloakName;
+    const logs = docker(["logs", "--tail", "120", target], true);
     const sanitized = [adminPassword, clientSecret, userPassword, postgresPassword]
       .reduce((text, secret) => text.replaceAll(secret, "[REDACTED]"), logs);
     if (sanitized) console.error(`Disposable Keycloak startup diagnostics:\n${sanitized}`);
@@ -92,6 +93,7 @@ function mappedPort(name, target) {
   return Number(match[1]);
 }
 
+let primaryError = null;
 try {
   const realm = {
     realm: "vibress-test", enabled: true, accessTokenLifespan: 600,
@@ -160,7 +162,17 @@ try {
     VIBRESS_OIDC_USER_PASSWORD: userPassword,
   };
   run("pnpm", ["exec", "vitest", "run", "--config", "vitest.oidc-keycloak.config.mjs"], { env });
+} catch (error) {
+  primaryError = error;
+  reportKeycloakStartupFailure();
+  throw error;
 } finally {
-  await cleanup.run();
-  cleanup.dispose();
+  try {
+    await cleanup.run();
+  } catch (cleanupError) {
+    console.error("[oidc-keycloak] cleanup error:", cleanupError);
+    if (!primaryError) throw cleanupError;
+  } finally {
+    cleanup.dispose();
+  }
 }

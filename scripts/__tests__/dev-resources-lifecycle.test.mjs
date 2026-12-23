@@ -131,8 +131,10 @@ test("running disposable container on another host is protected until max-age ex
       currentHost: "dev-mac",
     },
   );
-  assert.equal(expired.stale, true);
-  assert.match(expired.reason, /exceeded-max-age/);
+  // Active running containers must NEVER be auto-removed solely due to max age.
+  assert.equal(expired.stale, false);
+  assert.equal(expired.reviewRequired, true);
+  assert.match(expired.reason, /review-required:exceeded-max-age/);
 });
 
 test("removeOwnedDisposableContainer removes by immutable ID and refuses mismatch/persistent", () => {
@@ -193,7 +195,21 @@ test("removeOwnedDisposableContainer refuses persistent projects and non-disposa
 
   assert.equal(isPersistentProject("vibress"), true);
   assert.equal(isPersistentProject("vibress-dogfood"), true);
+  assert.equal(isPersistentProject("vibress-dogfood-2"), true);
+  assert.equal(isPersistentProject("vibress-prod-eu"), true);
+  assert.equal(isPersistentProject("vibress-production_1"), true);
   assert.equal(isPersistentProject("vibress-oidc-test"), false);
+});
+
+test("failed network inspection is never misclassified as empty/cleanable", () => {
+  assert.equal(
+    isDisposableVibressNetwork({
+      name: "vibress-qa-perf-net",
+      containers: null,
+      inspectError: true,
+    }),
+    false,
+  );
 });
 
 test("dev-resources filters never match persistent stacks or unrelated projects", () => {

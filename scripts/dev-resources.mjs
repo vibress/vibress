@@ -29,16 +29,12 @@ import {
   VIBRESS_RUN_ID_LABEL,
   assessDisposableStaleness,
   isPersistentProject,
+  removeOwnedDisposableContainer,
 } from "./lib/disposable-docker.mjs";
 
 const REPO_ROOT = process.cwd();
 const DISPOSABLE_NAME_PATTERNS = [
-  /^vibress-pg16-/,
-  /^vibress-qa-pg16-/,
-  /^vibress-oidc-/,
-  /^vibress-stabilization-/,
-  /^a03-(api|worker)$/,
-  /^a06-redis-/,
+  /^vibress-(?:pg16|qa-pg16|oidc|stabilization)-/,
 ];
 const VIBRESS_NETWORK_PATTERNS = [
   /^vibress-qa-/,
@@ -74,6 +70,7 @@ export function isDisposableContainerRecord(record, options = {}) {
 }
 
 export function isDisposableVibressNetwork(net) {
+  if (net.inspectError || !Number.isInteger(net.containers)) return false;
   if (net.containers > 0) return false;
   if (net.name === "vibress_default" || net.name.startsWith("vibress-dogfood_")) {
     return false;
@@ -87,68 +84,68 @@ function listDockerContainers() {
   });
   if (!namesOut) return [];
   const names = namesOut.split(/\r?\n/).filter(Boolean);
-  const out = runCmd(
-    "docker",
-    [
-      "inspect",
-      "--format",
+  const results = [];
+  for (const rawTarget of names) {
+    const line = runCmd(
+      "docker",
       [
-        "{{.Id}}",
-        "{{.Name}}",
-        "{{.State.Status}}",
-        `{{index .Config.Labels "com.docker.compose.project"}}`,
-        `{{index .Config.Labels "${VIBRESS_DISPOSABLE_LABEL}"}}`,
-        `{{index .Config.Labels "${VIBRESS_RUN_ID_LABEL}"}}`,
-        `{{index .Config.Labels "${VIBRESS_OWNER_PID_LABEL}"}}`,
-        `{{index .Config.Labels "${VIBRESS_HOST_LABEL}"}}`,
-        `{{index .Config.Labels "${VIBRESS_CREATED_AT_LABEL}"}}`,
-        `{{index .Config.Labels "${VIBRESS_MAX_AGE_SECONDS_LABEL}"}}`,
-        `{{index .Config.Labels "com.docker.compose.project.config_files"}}`,
-      ].join("|"),
-      ...names,
-    ],
-    { allowFail: true },
-  );
-  if (!out) return [];
-  return out
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((line) => {
-      const [
-        id,
-        rawName,
-        state,
-        project,
-        disposable,
-        runId,
-        ownerPid,
-        host,
-        createdAt,
-        maxAgeSeconds,
-        configFiles,
-      ] = line.split("|");
-      const name = rawName.replace(/^\//, "");
-      return {
-        id,
-        name,
-        state,
-        status: state,
-        project,
-        disposable,
-        runId,
-        ownerPid,
-        host,
-        createdAt,
-        maxAgeSeconds,
-        configFiles,
-      };
-    })
-    .filter(
-      (c) =>
-        c.disposable === "true" ||
-        c.project?.startsWith("vibress") ||
-        DISPOSABLE_NAME_PATTERNS.some((re) => re.test(c.name)),
+        "inspect",
+        "--format",
+        [
+          "{{.Id}}",
+          "{{.Name}}",
+          "{{.State.Status}}",
+          `{{index .Config.Labels "com.docker.compose.project"}}`,
+          `{{index .Config.Labels "${VIBRESS_DISPOSABLE_LABEL}"}}`,
+          `{{index .Config.Labels "${VIBRESS_RUN_ID_LABEL}"}}`,
+          `{{index .Config.Labels "${VIBRESS_OWNER_PID_LABEL}"}}`,
+          `{{index .Config.Labels "${VIBRESS_HOST_LABEL}"}}`,
+          `{{index .Config.Labels "${VIBRESS_CREATED_AT_LABEL}"}}`,
+          `{{index .Config.Labels "${VIBRESS_MAX_AGE_SECONDS_LABEL}"}}`,
+          `{{index .Config.Labels "com.docker.compose.project.config_files"}}`,
+        ].join("|"),
+        rawTarget,
+      ],
+      { allowFail: true },
     );
+    if (!line) continue;
+    const [
+      id,
+      rawName,
+      state,
+      project,
+      disposable,
+      runId,
+      ownerPid,
+      host,
+      createdAt,
+      maxAgeSeconds,
+      configFiles,
+    ] = line.split("|");
+    const name = rawName.replace(/^\//, "");
+    const record = {
+      id,
+      name,
+      state,
+      status: state,
+      project,
+      disposable,
+      runId,
+      ownerPid,
+      host,
+      createdAt,
+      maxAgeSeconds,
+      configFiles,
+    };
+    if (
+      record.disposable === "true" ||
+      record.project?.startsWith("vibress") ||
+      DISPOSABLE_NAME_PATTERNS.some((re) => re.test(record.name))
+    ) {
+      results.push(record);
+    }
+  }
+  return results;
 }
 
 function listDockerNetworks() {
@@ -159,19 +156,29 @@ function listDockerNetworks() {
   return out
     .split(/\r?\n/)
     .filter((n) => n && n !== "bridge" && n !== "host" && n !== "none")
-    .map((name) => {
-      const countRaw = runCmd(
-        "docker",
-        ["network", "inspect", name, "--format", "{{len .Containers}}"],
-        { allowFail: true },
-      );
-      return { name, containers: Number(countRaw || 0) };
-    })
     .filter(
-      (n) =>
-        n.name.includes("vibress") ||
-        VIBRESS_NETWORK_PATTERNS.some((re) => re.test(n.name)),
-    );
+      (name) =>
+        name.includes("vibress") ||
+        VIBRESS_NETWORK_PATTERNS.some((re) => re.test(name)),
+    )
+    .map((name) => {
+      try {
+        const countRaw = runCmd("docker", [
+          "network",
+          "inspect",
+          name,
+          "--format",
+          "{{len .Containers}}",
+        ]);
+        const parsed = Number.parseInt(countRaw, 10);
+        if (!Number.isInteger(parsed) || parsed < 0) {
+          return { name, containers: null, inspectError: true };
+        }
+        return { name, containers: parsed, inspectError: false };
+      } catch {
+        return { name, containers: null, inspectError: true };
+      }
+    });
 }
 
 function listWorktrees(containers) {
@@ -327,7 +334,32 @@ function cmdClean(args) {
   for (const c of disposableContainers) {
     console.log(`Removing disposable container + anonymous volumes by immutable ID: ${c.name} (${c.id.slice(0, 12)})`);
     try {
-      runCmd("docker", ["rm", "-f", "-v", c.id]);
+      if (c.disposable === "true" && c.runId) {
+        const res = removeOwnedDisposableContainer(c.id, c.runId, {
+          expectedContainerId: c.id,
+        });
+        if (!res.removed && res.reason !== "not-found") {
+          errors.push(`docker rm ${c.name} (${c.id.slice(0, 12)}): ${res.reason} ${res.error || ""}`.trim());
+        }
+      } else {
+        // Legacy unlabeled inactive container: re-verify immutable ID, state, and non-persistent project.
+        const fresh = runCmd("docker", [
+          "inspect",
+          "--format",
+          `{{.Id}}|{{.State.Status}}|{{index .Config.Labels "com.docker.compose.project"}}`,
+          c.id,
+        ]);
+        const [freshId, freshState, freshProject] = fresh.split("|");
+        if (freshId !== c.id || (freshProject && isPersistentProject(freshProject))) {
+          errors.push(`refused removal of ${c.name}: ownership/project guard failed`);
+          continue;
+        }
+        if (freshState !== "exited" && freshState !== "dead" && freshState !== "created") {
+          errors.push(`refused removal of ${c.name}: state changed to ${freshState}`);
+          continue;
+        }
+        runCmd("docker", ["rm", "-f", "-v", freshId]);
+      }
     } catch (err) {
       errors.push(`docker rm ${c.name} (${c.id.slice(0, 12)}): ${String(err?.stderr ?? err?.message ?? err).trim()}`);
     }

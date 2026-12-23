@@ -146,3 +146,47 @@ test("real Docker: stale recovery detects dead owner PID", { skip: !ENABLED }, a
   }
   assert.equal(containerExists(id), false);
 });
+
+test("real Docker: failed execution still cleans up owned container and preserves primary error", { skip: !ENABLED }, async () => {
+  const runId = `lc-fail-${randomBytes(4).toString("hex")}`;
+  const name = `vibress-lc-test-${runId}`;
+  const labels = createRunLabels({ suite: "lifecycle-it", runId });
+  const id = docker(["run", "-d", ...labelsToDockerArgs(labels), "--name", name, IMAGE, "sleep", "120"]);
+  const handler = registerCleanupHandlers(() =>
+    removeOwnedDisposableContainer(id, runId, { expectedContainerId: id }),
+  );
+
+  let caught = null;
+  try {
+    throw new Error("simulated-test-failure-preserve-me");
+  } catch (err) {
+    caught = err;
+  } finally {
+    await handler.run();
+    handler.dispose();
+  }
+
+  assert.match(caught?.message ?? "", /simulated-test-failure-preserve-me/);
+  assert.equal(containerExists(id), false);
+});
+
+test("real Docker: SIGTERM cancellation cleans up owned container", { skip: !ENABLED }, async () => {
+  const runId = `lc-term-${randomBytes(4).toString("hex")}`;
+  const name = `vibress-lc-test-${runId}`;
+  const labels = createRunLabels({ suite: "lifecycle-it", runId });
+  const id = docker(["run", "-d", ...labelsToDockerArgs(labels), "--name", name, IMAGE, "sleep", "120"]);
+
+  const fakeProcess = new EventEmitter();
+  fakeProcess.exitCode = undefined;
+  const handler = registerCleanupHandlers(
+    () => removeOwnedDisposableContainer(id, runId, { expectedContainerId: id }),
+    { processObj: fakeProcess },
+  );
+
+  fakeProcess.emit("SIGTERM");
+  await new Promise((r) => setTimeout(r, 1500));
+  handler.dispose();
+
+  assert.equal(fakeProcess.exitCode, 143);
+  assert.equal(containerExists(id), false);
+});
