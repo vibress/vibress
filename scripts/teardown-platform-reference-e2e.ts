@@ -10,10 +10,9 @@ export default async function globalTeardown(): Promise<void> {
 
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (!databaseUrl) {
-    console.warn(
-      "[platform-reference-e2e] DATABASE_URL missing during teardown; run cleanup manually or re-run with DATABASE_URL",
+    throw new Error(
+      `[platform-reference-e2e] DATABASE_URL is required to clean up persisted E2E state for application "${state.applicationId}" (roles: ${state.runtimeRole}, ${state.readerRole}, ${state.verifierRole}). Re-run teardown with DATABASE_URL set.`,
     );
-    return;
   }
 
   await cleanupPlatformReferenceE2e(databaseUrl, state);

@@ -4,6 +4,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  createRunLabels,
+  labelsToDockerArgs,
+  registerCleanupHandlers,
+  removeOwnedDisposableContainer,
+} from "./lib/disposable-docker.mjs";
 
 const keycloakImage = "quay.io/keycloak/keycloak@sha256:357829ec7c4693397533035092ad13b0644bcc95ded311f33a3738c4d9e9bdba";
 const postgresImage = "postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d";
@@ -18,8 +24,38 @@ const user = "oidc-test-user";
 const userPassword = randomBytes(24).toString("hex");
 const postgresPassword = randomBytes(24).toString("hex");
 const directory = mkdtempSync(join(tmpdir(), "vibress-oidc-keycloak-"));
-let keycloakStarted = false;
-let postgresStarted = false;
+let keycloakContainerId = null;
+let postgresContainerId = null;
+const runLabels = createRunLabels({
+  suite: "oidc-keycloak-integration",
+  runId: suffix,
+});
+const labelArgs = labelsToDockerArgs(runLabels);
+const cleanup = registerCleanupHandlers(() => {
+  const errors = [];
+  if (postgresContainerId) {
+    const res = removeOwnedDisposableContainer(postgresContainerId, suffix, {
+      expectedContainerId: postgresContainerId,
+    });
+    if (!res.removed && res.reason !== "not-found") {
+      errors.push(`postgres cleanup failed (${res.reason}): ${res.error || ""}`);
+    }
+    postgresContainerId = null;
+  }
+  if (keycloakContainerId) {
+    const res = removeOwnedDisposableContainer(keycloakContainerId, suffix, {
+      expectedContainerId: keycloakContainerId,
+    });
+    if (!res.removed && res.reason !== "not-found") {
+      errors.push(`keycloak cleanup failed (${res.reason}): ${res.error || ""}`);
+    }
+    keycloakContainerId = null;
+  }
+  rmSync(directory, { recursive: true, force: true });
+  if (errors.length > 0) {
+    throw new Error(`Disposable OIDC cleanup errors:\n${errors.join("\n")}`);
+  }
+});
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", stdio: "inherit", ...options });
@@ -41,7 +77,8 @@ async function waitFor(check, label, timeoutMs = 240_000) {
 }
 function reportKeycloakStartupFailure() {
   try {
-    const logs = docker(["logs", "--tail", "120", keycloakName], true);
+    const target = keycloakContainerId || keycloakName;
+    const logs = docker(["logs", "--tail", "120", target], true);
     const sanitized = [adminPassword, clientSecret, userPassword, postgresPassword]
       .reduce((text, secret) => text.replaceAll(secret, "[REDACTED]"), logs);
     if (sanitized) console.error(`Disposable Keycloak startup diagnostics:\n${sanitized}`);
@@ -56,6 +93,7 @@ function mappedPort(name, target) {
   return Number(match[1]);
 }
 
+let primaryError = null;
 try {
   const realm = {
     realm: "vibress-test", enabled: true, accessTokenLifespan: 600,
@@ -88,11 +126,10 @@ try {
   const kcMapping = boundKeycloakPort ? `127.0.0.1:${boundKeycloakPort}:8080` : "127.0.0.1::8080";
   const pgMapping = boundPgPort ? `127.0.0.1:${boundPgPort}:5432` : "127.0.0.1::5432";
 
-  docker(["run", "-d", "--name", keycloakName,
+  keycloakContainerId = docker(["run", "-d", ...labelArgs, "--name", keycloakName,
     "-e", `KC_BOOTSTRAP_ADMIN_USERNAME=${adminUser}`, "-e", `KC_BOOTSTRAP_ADMIN_PASSWORD=${adminPassword}`,
     "-p", kcMapping, "-v", `${join(directory, "vibress-test-realm.json")}:/opt/keycloak/data/import/vibress-test-realm.json:ro`,
-    keycloakImage, "start-dev", "--import-realm", "--verbose"]);
-  keycloakStarted = true;
+    keycloakImage, "start-dev", "--import-realm", "--verbose"], true);
   const keycloakPort = mappedPort(keycloakName, "8080/tcp");
   const issuer = `http://127.0.0.1:${keycloakPort}/realms/vibress-test`;
   try {
@@ -103,10 +140,9 @@ try {
     throw error;
   }
 
-  docker(["run", "-d", "--name", postgresName,
+  postgresContainerId = docker(["run", "-d", ...labelArgs, "--name", postgresName,
     "-e", "POSTGRES_PASSWORD=" + postgresPassword,
-    "-p", pgMapping, postgresImage]);
-  postgresStarted = true;
+    "-p", pgMapping, postgresImage], true);
   const postgresPort = mappedPort(postgresName, "5432/tcp");
   await waitFor(async () => docker(["exec", postgresName, "pg_isready", "-U", "postgres"], true).length > 0,
     "disposable PostgreSQL 16");
@@ -126,8 +162,17 @@ try {
     VIBRESS_OIDC_USER_PASSWORD: userPassword,
   };
   run("pnpm", ["exec", "vitest", "run", "--config", "vitest.oidc-keycloak.config.mjs"], { env });
+} catch (error) {
+  primaryError = error;
+  reportKeycloakStartupFailure();
+  throw error;
 } finally {
-  if (postgresStarted) try { docker(["rm", "-f", postgresName]); } catch { /* container may have exited */ }
-  if (keycloakStarted) try { docker(["rm", "-f", keycloakName]); } catch { /* container may have exited */ }
-  rmSync(directory, { recursive: true, force: true });
+  try {
+    await cleanup.run();
+  } catch (cleanupError) {
+    console.error("[oidc-keycloak] cleanup error:", cleanupError);
+    if (!primaryError) throw cleanupError;
+  } finally {
+    cleanup.dispose();
+  }
 }
