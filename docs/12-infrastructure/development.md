@@ -47,6 +47,10 @@ Recommended root scripts:
 ```text
 pnpm dev
 pnpm dev:infra
+pnpm dev:infra:down
+pnpm dev:status
+pnpm dev:stop
+pnpm dev:clean
 pnpm build
 pnpm lint
 pnpm typecheck
@@ -56,6 +60,12 @@ pnpm test:e2e
 pnpm db:migrate
 pnpm db:seed
 ```
+
+### Resource lifecycle commands
+
+- `pnpm dev:status` — inventories Vibress Docker containers (persistent vs. active/stale disposable), empty Vibress networks, git worktrees with container mount checks, and local regenerable caches (`.nx`, `apps/web/.next`).
+- `pnpm dev:stop` — gracefully stops `compose.dev.yml` services and confirmed stale disposable containers while preserving all persistent database, WAL, Redis, and content volumes.
+- `pnpm dev:clean` — **dry-run by default**; previews confirmed stale/disposable Vibress containers, empty Vibress networks, and prunable worktree metadata. Pass `-- --apply` (and optional `--include-caches`) to execute. Active running containers with live owner PIDs, persistent stacks, and unrelated Docker projects are never removed.
 
 ## Environment configuration
 
