@@ -281,7 +281,7 @@ jobs:
           persist-credentials: false
 
       - name: Download built hello-public artifact from qualification job
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ecosystem-candidate-evidence
           path: /tmp/eco-artifact
