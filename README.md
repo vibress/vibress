@@ -22,6 +22,15 @@ The name **Vibress** represents:
 
 ## Key Capabilities
 
+* **Quick Start (`@vibress/cli`):**
+  ```sh
+  npm install -g @vibress/cli
+  vibress install          # English (defaults to ~/vibress-instance & http://localhost:7777)
+  vibress install --lang ar # بالعربية
+  ```
+  Setup URL: `http://localhost:7777/admin/setup` · Setup key (local interactive terminal only): `vibress setup-token`.
+  *(Local evaluation is distinct from production deployment; `PRODUCTION_NO_GO` remains in force.)*
+
 * **Containerized Full-Stack Architecture**: Decoupled Fastify REST API backend, Next.js Server-Side Rendered (SSR) public web, and Vite + React Admin & Member Portal SPAs.
 * **Studio Block Editor**: Collaborative block editor supporting all 13 canonical Studio cards (`Callout`, `Button`, `Bookmark`, `Gallery`, `Video`, `Audio`, `File`, `Divider`, `Product`, `Embed`, `Header`, `Markdown`, `HTML`).
 * **Arabic-First Multilingual & RTL**: Native RTL layout detection, Umm al-Qura Hijri calendar formatting, and multilingual translation management.
